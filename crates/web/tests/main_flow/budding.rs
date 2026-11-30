@@ -773,14 +773,17 @@ fn budding_boot_host_bridge_and_file_entries_present() {
         file_row.contains("\"visibleOn\": \"${item.can_extract}\""),
         "文件行模板缺少解压入口的显隐条件"
     );
-    // 站点删除的确认链已随 Schema 迁到服务端（`site_page.rs`），静态守门跟着挪。
-    let site_page = include_str!("../../src/handlers/ui/site_page.rs");
+    // 站点删除的确认链已随 Schema 迁到服务端（`site_page/overview.rs`），
+    // 静态守门跟着挪。site_page.rs 已按 tab 拆为 site_page/ 子目录（C14 重构）。
+    let site_page_src = include_str!("../../src/handlers/ui/site_page/overview.rs").to_string()
+        + "\n"
+        + include_str!("../../src/handlers/ui/site_page/backup.rs");
     for needle in [
         "\"requireText\": site.domain",
         "\"op\": \"delete\", \"id\": site.id, \"domain\": site.domain",
     ] {
         assert!(
-            site_page.contains(needle),
+            site_page_src.contains(needle),
             "服务端站点 Schema 缺少删除确认链：{needle}"
         );
     }
@@ -861,7 +864,11 @@ fn budding_boot_p1_confirms_and_kill_entry_present() {
 /// - 备份页签的恢复必须走 `SITE_RESTORE` 接口，而不是前端自己调 tar。
 #[test]
 fn site_page_keeps_directory_links_and_restore_entry() {
-    let site_page = include_str!("../../src/handlers/ui/site_page.rs");
+    // site_page.rs 已按 tab 拆为 site_page/ 子目录（C14 重构），
+    // 原来 site_page.rs 单文件里的字符串现在分散在 overview + backup 两个子模块里。
+    let site_page_src = include_str!("../../src/handlers/ui/site_page/overview.rs").to_string()
+        + "\n"
+        + include_str!("../../src/handlers/ui/site_page/backup.rs");
     let js = include_str!("../../static/budding/budding-boot.js");
     for needle in [
         "files?path=",
@@ -870,7 +877,7 @@ fn site_page_keeps_directory_links_and_restore_entry() {
         "\"archive\": archive.name",
         "\"归档与恢复\"",
     ] {
-        assert!(site_page.contains(needle), "站点详情缺入口：{needle}");
+        assert!(site_page_src.contains(needle), "站点详情缺入口：{needle}");
     }
     for needle in ["} else if (op === 'restore') {", "'/backups/restore'"] {
         assert!(js.contains(needle), "skiffSiteWrite 缺恢复分支：{needle}");
@@ -933,7 +940,9 @@ fn budding_boot_a_form_writes_are_declarative() {
     for needle in [
         "\"type\": \"condition\"",
         "\"type\": \"confirm\"",
-        "\"type\": \"request\"",
+        // 写请求 helper 化后（83cbb71），"type": "request" 字面量收进
+        // schema_kit::post_request，containers_page 改为调用 helper。
+        "post_request(",
         "\"component\": \"containers-table\"",
         "\"url\": \"${prefix}/docker/containers\"",
         "dialog_form_button",
@@ -941,6 +950,12 @@ fn budding_boot_a_form_writes_are_declarative() {
     ] {
         assert!(containers.contains(needle), "容器动作链缺失：{needle}");
     }
+    // post_request helper 的返回里必须包含 "type": "request"。
+    let kit = include_str!("../../src/handlers/ui/schema_kit.rs");
+    assert!(
+        kit.contains("\"type\": \"request\""),
+        "post_request helper 应产出 request 动作"
+    );
 
     let tasks = include_str!("../../src/handlers/ui/tasks_page.rs");
     for needle in [
@@ -953,7 +968,10 @@ fn budding_boot_a_form_writes_are_declarative() {
 
     let jobs = include_str!("../../src/handlers/ui/jobs_page.rs");
     for needle in [
-        "\"assign\": \"job\"",
+        // 写请求 helper 化后（83cbb71），"assign": "job" 字面量改为
+        // retry["props"]["assign"] = json!("job") 的 Rust 赋值。
+        "retry[\"props\"][\"assign\"]",
+        "post_request(",
         "\"url\": \"${prefix}/tasks/jobs/${job.data.id}\"",
         "\"title\": \"取消作业\"",
     ] {
