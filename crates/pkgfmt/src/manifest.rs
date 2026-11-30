@@ -372,13 +372,22 @@ pub struct Manifest {
     #[serde(default)]
     pub mount: Vec<ManifestMount>,
     /// 安装确认页的**默认资源授权建议**（`path:/abs` / `container:<name|id>` /
-    /// `project:<p>` / `plugin:<id>`）。
+    /// `project:<p>` / `plugin:<id>` / `bin:<abs>`）。
     ///
     /// 这里只是「建议」，装不装由 admin 在确认页勾选；内核只认安装时落库的
-    /// `object:` grant。`path:` 项要求 `requires` 含 `fs`，`container:`/`project:`
-    /// 要求含 `docker`，`plugin:` 要求含 `interop`。
+    /// `object:` grant。`path:`/`bin:` 项要求 `requires` 含 `fs`/`exec`，
+    /// `container:`/`project:` 要求含 `docker`，`plugin:` 要求含 `interop`。
     #[serde(default)]
     pub resource_hints: Vec<String>,
+    /// `resource_hints` 中**必需**的子集——装不上就跑不起来的那些。
+    ///
+    /// 首次安装时必需项即使用户没勾，内核也会自动授予并在审计里标注
+    /// `required=true`；升级时若旧 manifest 已声明但用户当初没勾，内核也会
+    /// 强制补上（翻案），因为插件新版本可能第一次依赖这条路。
+    ///
+    /// 空字段 = 全部是可选（向后兼容，旧 manifest 没写这字段就是可选）。
+    #[serde(default)]
+    pub required_resources: Vec<String>,
     /// 插件间接口声明：`provides`（对外接口）/ `consumes`（调用白名单）
     #[serde(default)]
     pub interop: InteropDecl,
@@ -399,6 +408,18 @@ pub struct Manifest {
     pub memory_limit_mb: Option<u64>,
     #[serde(default)]
     pub pids_limit: Option<u64>,
+    /// spawn 后壳立即 `exec` 到非 RPC 目标二进制（M2 exec 嵌套，如 realm）：supervisor
+    /// 只跟踪进程生死（stdout/stderr 采集与 SIGTERM 照常），**不做** `/healthz` 探测，
+    /// 也没有任何插件 RPC 面——配置全走内核代管的 `config_schema` 取值。
+    /// true 时强制 `run = "resident"`（无 RPC 面的插件没有 on-demand 拉起触发）。
+    #[serde(default)]
+    pub exec_replace: bool,
+    /// 需要绑定 <1024 特权端口：内核 pre_exec 阶段（进程仍为 root 时）为其 raise
+    /// ambient `CAP_NET_BIND_SERVICE`，跨 setuid 与 execve 保留且不受
+    /// `PR_SET_NO_NEW_PRIVS` 影响（设计见 `docs/plugin/PLUGIN_SERVICE_DESIGN.md` §3）。
+    /// 默认 false——未声明只能 bind ≥ 1024。true 时强制 `run = "resident"`。
+    #[serde(default)]
+    pub requires_cap_net_bind_service: bool,
 }
 
 /// `[[task]]`：插件向内核调度器声明的一条任务。
@@ -676,6 +697,19 @@ impl Manifest {
             ));
         }
 
+        // M2 exec 嵌套与特权端口绑定都强制常驻：前者没有 RPC 面（on-demand 只能由
+        // RPC 拉起，永远轮不到它），后者是常驻转发/监听服务（设计 §3.2 校验规则）。
+        if self.exec_replace && self.run != RunMode::Resident {
+            return Err(PkgError::Manifest(
+                "exec_replace = true 必须配合 run = \"resident\"（无 RPC 面的插件只能常驻）".into(),
+            ));
+        }
+        if self.requires_cap_net_bind_service && self.run != RunMode::Resident {
+            return Err(PkgError::Manifest(
+                "requires_cap_net_bind_service = true 必须配合 run = \"resident\"".into(),
+            ));
+        }
+
         let requires: BTreeSet<Capability> = self.requires.iter().copied().collect();
         if requires.len() != self.requires.len() {
             return Err(PkgError::Manifest("requires 存在重复能力".into()));
@@ -724,6 +758,7 @@ impl Manifest {
             validate_cron(c)?;
         }
 
+        let hint_set: BTreeSet<&String> = self.resource_hints.iter().collect();
         for h in &self.resource_hints {
             validate_resource(h)?;
             let needs = if h.starts_with("path:") {
@@ -737,11 +772,19 @@ impl Manifest {
             };
             if !requires.contains(&needs) {
                 return Err(PkgError::Manifest(format!(
-                    "resource_hints 声明了 {}，但 requires 里没有 {}",
-                    h,
+                    "resource_hints 声明了 {h}，但 requires 里没有 {}",
                     needs.as_str()
                 )));
             }
+        }
+        // required_resources 必须是 resource_hints 的子集——必需项不能声明成可选外的东西。
+        for h in &self.required_resources {
+            if !hint_set.contains(h) {
+                return Err(PkgError::Manifest(format!(
+                    "required_resources 里的 {h} 不在 resource_hints 声明中"
+                )));
+            }
+            validate_resource(h)?;
         }
 
         self.validate_interop(&requires)?;
@@ -1151,6 +1194,14 @@ impl Manifest {
         out
     }
 
+    /// 某个 resource hint 是否是必需的（`required_resources` 显式声明过）。
+    ///
+    /// interop 派生的 `plugin:` hint 永远不是必需的——跨插件调用失败不会让
+    /// 插件自身跑不起来，只会让调用方 API 403，由插件自己优雅降级。
+    pub fn is_required_resource(&self, hint: &str) -> bool {
+        self.required_resources.iter().any(|r| r == hint)
+    }
+
     /// 已声明的权限串（`cap:verb`），安装时逐条向用户确认。
     pub fn permission_strings(&self) -> Vec<String> {
         let mut out = Vec::new();
@@ -1493,6 +1544,40 @@ secret = true
             "run = \"resident\"\nresident_reason = \"需要常驻采集指标\"",
         );
         assert!(Manifest::parse(&good).is_ok());
+    }
+
+    /// exec 嵌套与特权端口声明都强制 resident；未声明时默认 false 不影响既有 manifest。
+    #[test]
+    fn exec_replace_and_cap_bind_require_resident() {
+        // 默认值：旧 manifest 不写这两个字段照常解析。
+        let m = Manifest::parse(OK).unwrap();
+        assert!(!m.exec_replace);
+        assert!(!m.requires_cap_net_bind_service);
+
+        // exec_replace = true 配 on-demand → 拒绝
+        let bad = OK.replace(
+            "run = \"on-demand\"",
+            "run = \"on-demand\"\nexec_replace = true",
+        );
+        let e = Manifest::parse(&bad).unwrap_err().to_string();
+        assert!(e.contains("exec_replace"), "{e}");
+
+        // requires_cap_net_bind_service = true 配 on-demand → 拒绝
+        let bad = OK.replace(
+            "run = \"on-demand\"",
+            "run = \"on-demand\"\nrequires_cap_net_bind_service = true",
+        );
+        let e = Manifest::parse(&bad).unwrap_err().to_string();
+        assert!(e.contains("requires_cap_net_bind_service"), "{e}");
+
+        // 都为 true 且 resident（带 resident_reason）→ 通过
+        let good = OK.replace(
+            "run = \"on-demand\"",
+            "run = \"resident\"\nresident_reason = \"无 RPC 面的常驻转发服务\"\nexec_replace = true\nrequires_cap_net_bind_service = true",
+        );
+        let m = Manifest::parse(&good).unwrap();
+        assert!(m.exec_replace);
+        assert!(m.requires_cap_net_bind_service);
     }
 
     #[test]

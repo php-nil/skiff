@@ -113,6 +113,16 @@ fn run() -> Result<ExitCode> {
             commands::plugin_rpc(&cfg, &id, &method, params.as_deref())?;
             Ok(ExitCode::SUCCESS)
         }
+        cli::Command::PluginGrant { id, grant } => {
+            let cfg = config::Config::load(config_path, dev)?;
+            commands::plugin_grant(&cfg, &id, &grant)?;
+            Ok(ExitCode::SUCCESS)
+        }
+        cli::Command::PluginRevoke { id, grant } => {
+            let cfg = config::Config::load(config_path, dev)?;
+            commands::plugin_revoke(&cfg, &id, &grant)?;
+            Ok(ExitCode::SUCCESS)
+        }
         cli::Command::TokenCreate { name, scopes } => {
             let cfg = config::Config::load(config_path, dev)?;
             commands::token_create(&cfg, &name, &scopes)?;
@@ -213,6 +223,7 @@ fn serve(
 
         let router = skiff_web::router(state.clone());
         server::spawn_supervisor_reaper(state.clone());
+        server::spawn_resident_watchdog(state.clone());
         server::spawn_task_loop(state.clone());
         server::spawn_docker_health(state.clone());
         server::spawn_site_guard(state.clone());

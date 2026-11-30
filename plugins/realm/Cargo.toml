@@ -1,0 +1,14 @@
+[package]
+name = "skiff-plugin-realm"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+# 壳不做任何 RPC：不依赖 skiff-sdk / skiff-plugin-common，只有 JSON 解析。
+# 这是刻意的——exec 之后进程镜像换成 realm，SDK 的 socket 服务没有存在意义。
+[[bin]]
+name = "plugin"
+path = "src/main.rs"
+
+[dependencies]
+serde_json = "1"

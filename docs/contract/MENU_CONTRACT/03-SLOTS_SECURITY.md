@@ -174,6 +174,7 @@ roles = ["admin", "operator", "viewer"]
 | `com.skiff.firewall` | 工具 `tools` | `firewall` 防火墙 | 防火墙规则 / fail2ban（`rules`/`fail2ban`） | — | 已上线（0.1.0，未验收） |
 | `com.skiff.ftp` | 工具 `tools` | `ftp` FTP 管理 | 账号 / 运行状态（`accounts`/`runtime`） | — | 已上线（0.1.0） |
 | `com.skiff.sources` | 工具 `tools` | `sources` 软件源 | 无（单视图 `main`） | — | 后续新增 |
+| `com.skiff.realm` | 工具 `tools` | `realm` Realm 转发 | 无（单视图 `main`） | — | 后续新增 |
 | `com.skiff.testkit` | 工具 `tools` | `testkit` 插件架构测试台 + `testkit-single` 测试台 · 单视图 | 总览与 RPC / 能力面自检 / 菜单与槽位（`main`/`check`/`group`）；单视图 `single` 不出 L3 | `overview.actions` | 测试台 |
 
 说明：

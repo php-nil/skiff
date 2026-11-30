@@ -59,7 +59,7 @@ mkdir -p "$OUT"
 STAGE=$(mktemp -d)
 trap 'rm -rf "$STAGE"' EXIT INT TERM
 
-PLUGINS="guard monitor cron ftp firewall sources testkit"
+PLUGINS="guard monitor cron ftp firewall sources testkit realm"
 BUILT=0
 PUBKEY=""
 for name in $PLUGINS; do
@@ -92,6 +92,16 @@ for name in $PLUGINS; do
     mkdir -p "$work/bin/$ARCH"
     cp "$src" "$work/bin/$ARCH/plugin"
     chmod 0755 "$work/bin/$ARCH/plugin"
+
+    # 包内自带的第三方静态二进制：vendor/<arch>/（出处与许可见插件目录 vendor/README.md）。
+    # realm 等壳会在运行时 exec 包内同目录的旁挂二进制，内核安装解包后 bin/ 全树 0755。
+    if [ -d "$dir/vendor/$ARCH" ]; then
+        for f in "$dir/vendor/$ARCH"/*; do
+            [ -f "$f" ] || continue
+            cp "$f" "$work/bin/$ARCH/$(basename "$f")"
+            chmod 0755 "$work/bin/$ARCH/$(basename "$f")"
+        done
+    fi
 
     version=$(sed -n 's/^version = "\(.*\)"/\1/p' "$dir/manifest.toml" | head -1)
     [ -n "$version" ] || die "$dir/manifest.toml 缺少 version"

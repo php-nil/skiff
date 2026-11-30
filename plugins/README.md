@@ -19,11 +19,14 @@
 | `firewall/` | `com.skiff.firewall` | **firewall（新增能力面）** + interop | 防火墙与 fail2ban：nftables（`inet skiff`）/iptables（`SKIFF` 链）规则查看、增删与端口放行；fail2ban 安装、jail 启停、封禁列表与解封。对外经 interop 提供 `com.skiff.firewall:fail2ban.*`，FTP 等插件按需调用；仅 Native 形态 |
 | `ftp/` | `com.skiff.ftp` | **ftp（新增能力面）** + interop | FTP 管理：站点账号增删改与启停、服务安装/配置/回收/重启；服务配置面板可改监听端口、被动端口范围、连接上限、TLS 模式与证书/私钥路径（保存后立即重载或安装后沿用）；服务配置以内核 `/etc/skiff/ftp-service.json` 为唯一真相；宿主 pure-ftpd，账号 uid/gid 与站点 PHP 容器对齐；**不再安装或维护 fail2ban**，「启用 fail2ban 防护」是可选开关，经 interop 调 `com.skiff.firewall`；仅 Native 形态 |
 | `sources/` | `com.skiff.sources` | fs + exec + `unrestricted` 出网 | 软件源：apk 源与容器镜像源**在同一台机器上当场测速**并由用户选择。判据是真实数据量吞吐（apk 下 3 MB ISO range，镜像走 token → manifest → 3 MB 层 blob），不是响应快；结果带采样字节数，只用于同页比较，不落库、不自动改配置。apk 源写安装器缓存 `<runtime>/cache/apk/.skiff-mirror`，镜像源合并 `/etc/docker/daemon.json` 后 `systemctl reload docker`（SIGHUP，不动容器），失败即回滚 |
+| `realm/` | `com.skiff.realm` | 无能力面（`requires = []`）+ `unrestricted` 出网 | **M2 exec 嵌套**端口转发（设计见 [`docs/plugin/PLUGIN_SERVICE_DESIGN.md`](../docs/plugin/PLUGIN_SERVICE_DESIGN.md)）：内核拉起包内壳 → 壳读内核代管配置渲染 `realm.toml` → exec 包内 vendor 的 realm 静态二进制（`zhboner/realm` v2.9.6 musl，MIT，出处见 `realm/vendor/README.md`）。无插件 RPC：内核不做 `/healthz`，配置经 `skiff plugin config set com.skiff.realm endpoints '[...]'` 写入，看门狗 ≤5s 检测漂移自动重启生效；崩溃自愈同路径，连续失败进熔断 |
 | `testkit/` | `com.skiff.testkit` | fs + identity + interop | 插件架构测试台：多视图/单视图、概览槽位、RPC 成功与失败、能力面授权与越界、主题与 CSP，不执行任何宿主写操作 |
 
 ## 约定
 
 - crate 名 `skiff-plugin-<x>`；包内可执行名固定 `plugin`（`skiff-plugin pack` 按 `bin/<arch>/plugin` 收）。
+- **包内自带第三方静态二进制**放插件目录 `vendor/<arch>/`（出处与许可记在 `vendor/README.md`），
+  `pack.sh` 会拷进包的 `bin/<arch>/`；不要在别处散放二进制。
 - id 用 `com.skiff.<x>`；`[[menu]]` 要求 `api = "1.2"`、槽位 `[[mount]]` 要求 `"1.1"`、随包 schema 要求 `"1.3"`（官方插件均已 `"1.3"`），老包保持 `"1.0"` / `"1.1"` 并走 `[[ui]]` 降级。版本独立 semver。
 - 功能页文件按视图命名：`view = "main"` → `ui/main.html`，其余 `view = "<x>"` → `ui/<x>.html`；同一插件内视图名唯一。路由分工见 `docs/contract/PLUGIN_UI_CONTRACT.md`。
 - `manifest.toml` 的 `key_id` 在源码里是 **64 个 0 的占位**：发布私钥只在打包机/CI secret，
@@ -206,6 +209,8 @@ skiff plugin install /www/skiff/official/com.skiff.monitor-0.1.0.wbpkg \
   `cron` 本身不需要 `fs`/`docker`：它只经内核 `scheduler` 能力面管理任务，**不执行宿主 shell**。
 - `guard`：逐个勾要守护的 `container:<name|id>` 或 `project:<p>`；未授权容器只展示不重启。
 - `sources`：授权面比其他插件重，装前必须逐条看清——`path:/www/runtime/cache/apk`（写安装器源缓存）、`path:/etc/docker`（读写 `daemon.json`）、`bin:/usr/bin/systemctl`（reload）、`bin:/usr/bin/docker`（校验生效）、出网 `unrestricted`（测速要连用户自填的任意镜像域名，无法预列 IP）。不勾 `bin:` 时测速照常、应用会 403；不勾 `path:/etc/docker` 时镜像源只能看不能改。
+- `realm`：**无任何能力面授权**（`requires = []`），安装确认页只有基础信息；转发进程由内核
+  supervisor 托管（独立 UID 降权 + RLIMIT_NPROC/AS + NO_NEW_PRIVS）。配置写法见上表。
 - `testkit`：勾 `path:/proc`（验证授权读与越界拒绝）；要验证 `interop:call` 时再勾
   `plugin:com.skiff.cron`。注意 cron 当前 `[interop].provides` 为空（调度已收归内核），
   `com.skiff.cron:jobs.list` 会被四道闸拒绝，只能验拒绝路径；成功路径需另装声明 provides 的插件。

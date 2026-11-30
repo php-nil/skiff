@@ -426,6 +426,26 @@ struct Failure {
     blocked_until: Option<Instant>,
 }
 
+/// `exec_replace` 插件拉起后的静置窗口：目标二进制没有插件 RPC 面，`/healthz`
+/// 永远不通；窗口内进程退出（配置非法、端口冲突、缺依赖）判失败并带 stderr 尾巴，
+/// 撑过窗口判成功。比 healthz 窗口短，失败路径仍由 ensure 失败计数 + 熔断兜底。
+#[cfg_attr(not(unix), allow(dead_code))]
+const EXEC_REPLACE_SETTLE: Duration = Duration::from_secs(1);
+
+/// 内核代管配置的漂移指纹：spawn 应用成功时记录，看门狗据此发现另一进程
+/// （CLI `plugin config set`）改了配置。只对 `exec_replace` 插件生效。
+fn config_hash(entries: &[(String, String, bool)]) -> u64 {
+    use std::hash::Hasher;
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    for (k, v, secret) in entries {
+        hasher.write(k.as_bytes());
+        hasher.write_u8(0);
+        hasher.write(v.as_bytes());
+        hasher.write_u8(u8::from(*secret));
+    }
+    hasher.finish()
+}
+
 pub struct Supervisor {
     cfg: SupervisorConfig,
     db: Arc<Db>,
@@ -435,6 +455,8 @@ pub struct Supervisor {
     spawn_gates: Mutex<HashMap<String, Arc<Mutex<()>>>>,
     /// 按插件 id 的输出采集状态；跨插件重启保留，用于冻结上一次 stderr 尾巴。
     outputs: Mutex<HashMap<String, Arc<PluginOutput>>>,
+    /// 各插件进程当前应用的内核代管配置指纹（spawn 成功时记录）。
+    applied_config: Mutex<HashMap<String, u64>>,
 }
 
 impl Supervisor {
@@ -446,6 +468,7 @@ impl Supervisor {
             failures: Mutex::new(HashMap::new()),
             spawn_gates: Mutex::new(HashMap::new()),
             outputs: Mutex::new(HashMap::new()),
+            applied_config: Mutex::new(HashMap::new()),
         }
     }
 
@@ -727,6 +750,53 @@ impl Supervisor {
         }
     }
 
+    /// 常驻插件看门狗：内核 tick 调用（`server.rs` 5s 一轮）。
+    ///
+    /// - enabled 且 `run = resident` 的插件不在跑 → `ensure`（M2 `exec_replace` 插件
+    ///   没有 RPC 面，`call()` 永远不会拉起它，首次启动与崩溃自愈都靠这里）；
+    /// - `exec_replace` 插件在跑但内核代管配置与进程应用的不一致（配置写入方是独立
+    ///   CLI 进程，无法直接通知 supervisor）→ stop + ensure 让新配置生效；
+    /// - on-demand 插件照旧由 RPC 拉起 / idle 回收，这里不碰。
+    ///
+    /// 熔断语义与 `ensure` 一致：连续失败 3 次停在 error 态，看门狗不绕过熔断，
+    /// 避免崩溃循环的插件被无限重拉。
+    pub async fn ensure_residents_with<F>(&self, is_busy: F)
+    where
+        F: Fn(&str) -> bool,
+    {
+        let Ok(records) = self.db.list_plugins() else {
+            return;
+        };
+        for rec in records {
+            if !rec.enabled {
+                continue;
+            }
+            let Ok(manifest) = manifest_of(&rec) else {
+                continue;
+            };
+            if manifest.run != skiff_pkgfmt::manifest::RunMode::Resident || is_busy(&rec.id) {
+                continue;
+            }
+
+            self.reap_exited(&rec.id).await;
+            let running = self.running.lock().await.contains_key(&rec.id);
+
+            if manifest.exec_replace {
+                let applied = self.applied_config.lock().await.get(&rec.id).copied();
+                let current = self.db.plugin_config(&rec.id).ok().map(|c| config_hash(&c));
+                if running && applied.is_some() && current.is_some() && applied != current {
+                    info!(plugin = %rec.id, "内核代管配置漂移，重启常驻插件使新配置生效");
+                    self.stop(&rec.id).await;
+                    let _ = self.ensure(&rec).await;
+                } else if !running {
+                    let _ = self.ensure(&rec).await;
+                }
+            } else if !running {
+                let _ = self.ensure(&rec).await;
+            }
+        }
+    }
+
     #[cfg(unix)]
     async fn spawn(
         &self,
@@ -783,6 +853,23 @@ impl Supervisor {
         let run_dir = root.join("run");
         std::fs::create_dir_all(&run_dir).ok();
 
+        // 内核代管的 config_schema 取值落盘为插件可读的 `config.json`（每次 spawn
+        // 重写，db 是唯一真相）。RPC 插件走 `config` capability 读取不受影响；
+        // `exec_replace` 插件没有 RPC 面，只能从这里拿配置（设计 §4.3 配置变更链）。
+        let config_entries = self.db.plugin_config(&rec.id)?;
+        std::fs::write(
+            data_dir.join("config.json"),
+            serde_json::to_vec_pretty(
+                &config_entries
+                    .iter()
+                    .map(|(k, v, _)| (k.clone(), serde_json::Value::String(v.clone())))
+                    .collect::<serde_json::Map<String, serde_json::Value>>(),
+            )
+            .map_err(|e| SupervisorError::Spawn(format!("config.json 序列化失败: {e}")))?,
+        )
+        .map_err(|e| SupervisorError::Spawn(format!("写 config.json 失败: {e}")))?;
+        let applied_hash = config_hash(&config_entries);
+
         let granted = rec
             .grants
             .iter()
@@ -814,10 +901,51 @@ impl Supervisor {
 
         let nofile = 256u64;
         let nproc = manifest.pids_limit.unwrap_or(128);
-        let as_limit = 256u64 * 1024 * 1024;
+        // RLIMIT_AS 默认 256MB 只对 C/Rust 插件安全；托管运行时（Go/JVM/.NET）由
+        // manifest `memory_limit_mb` 显式放开（如 realm 是 Go 二进制，声明 1024）。
+        let as_limit = manifest
+            .memory_limit_mb
+            .filter(|v| *v > 0)
+            .map(|v| v.saturating_mul(1024 * 1024))
+            .unwrap_or(256 * 1024 * 1024);
+        // 特权端口（P5）：ambient raise 必须在 setuid 之前完成——进程仍是 root 时
+        // permitted 才含 CAP_NET_BIND_SERVICE。ambient 跨 setuid 与 execve 保留，
+        // 且不受 NO_NEW_PRIVS 影响（NNP 只拦「文件授予」路径，设计 §3.1）。
+        let cap_bind = manifest.requires_cap_net_bind_service;
         // SAFETY: pre_exec 中只调用 async-signal-safe 的系统调用。
         unsafe {
             cmd.pre_exec(move || {
+                if cap_bind {
+                    // capset 置 permitted+inheritable（ambient raise 的前置条件：
+                    // cap ∈ permitted ∩ inheritable），随后 raise 进 ambient。
+                    let mut header = libc::__user_cap_header_struct {
+                        version: 0x2008_0522, // _LINUX_CAPABILITY_VERSION_3
+                        pid: 0,
+                    };
+                    let mut data = [libc::__user_cap_data_struct {
+                        effective: 0,
+                        permitted: 0,
+                        inheritable: 0,
+                    }; 2];
+                    let bit = 1u32 << libc::CAP_NET_BIND_SERVICE;
+                    data[0].effective |= bit;
+                    data[0].permitted |= bit;
+                    data[0].inheritable |= bit;
+                    if libc::capset(&mut header, data.as_mut_ptr()) != 0 {
+                        return Err(std::io::Error::last_os_error());
+                    }
+                    if libc::prctl(
+                        libc::PR_CAP_AMBIENT,
+                        libc::PR_CAP_AMBIENT_RAISE,
+                        libc::CAP_NET_BIND_SERVICE as libc::c_ulong,
+                        0,
+                        0,
+                    ) != 0
+                    {
+                        // EINVAL 多为内核 < 4.3（不支持 ambient capability）。
+                        return Err(std::io::Error::last_os_error());
+                    }
+                }
                 // 顺序不能反：附加组必须在还是 root 时设置（setgid/setuid 之后就无权改）。
                 // 顺带清掉从父进程继承来的附加组，root 的那些组不该漏给插件。
                 if let Some(gid) = shared {
@@ -835,7 +963,6 @@ impl Supervisor {
                 if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM, 0, 0, 0) != 0 {
                     return Err(std::io::Error::last_os_error());
                 }
-                // RLIMIT_AS 只对 C/Rust 插件安全；托管运行时（Go/JVM/.NET）需 M4 实测后再放开。
                 let limits = [
                     (libc::RLIMIT_AS, as_limit, as_limit),
                     (libc::RLIMIT_NOFILE, nofile, nofile),
@@ -892,21 +1019,37 @@ impl Supervisor {
             drop(stdin);
         }
 
-        let deadline = Instant::now() + self.cfg.health_timeout;
-        let failure = loop {
-            if ipc::healthz(&socket).await {
-                break None;
+        let failure = if manifest.exec_replace {
+            // M2 exec 嵌套：目标二进制不提供插件 RPC，/healthz 永远不通。
+            // 静置窗口内进程退出（配置非法、端口冲突、缺依赖）判失败并带 stderr 尾巴，
+            // 撑过窗口判成功；持续失败由 ensure 失败计数 + 熔断兜底。
+            let deadline = Instant::now() + EXEC_REPLACE_SETTLE;
+            loop {
+                if let Ok(Some(status)) = child.try_wait() {
+                    break Some(format!("插件进程提前退出（{status}）"));
+                }
+                if Instant::now() >= deadline {
+                    break None;
+                }
+                tokio::time::sleep(Duration::from_millis(100)).await;
             }
-            // 起不来的插件通常很快就退出（缺依赖、端口冲突、panic）：提前收口，
-            // 不必空等满 5s，并把 stderr 尾巴带进错误里。
-            if let Ok(Some(status)) = child.try_wait() {
-                break Some(format!("插件进程提前退出（{status}）"));
+        } else {
+            let deadline = Instant::now() + self.cfg.health_timeout;
+            loop {
+                if ipc::healthz(&socket).await {
+                    break None;
+                }
+                // 起不来的插件通常很快就退出（缺依赖、端口冲突、panic）：提前收口，
+                // 不必空等满 5s，并把 stderr 尾巴带进错误里。
+                if let Ok(Some(status)) = child.try_wait() {
+                    break Some(format!("插件进程提前退出（{status}）"));
+                }
+                if Instant::now() >= deadline {
+                    let _ = child.kill().await;
+                    break Some("5s 内 /healthz 未通过，判拉起失败".into());
+                }
+                tokio::time::sleep(Duration::from_millis(100)).await;
             }
-            if Instant::now() >= deadline {
-                let _ = child.kill().await;
-                break Some("5s 内 /healthz 未通过，判拉起失败".into());
-            }
-            tokio::time::sleep(Duration::from_millis(100)).await;
         };
 
         if let Some(reason) = failure {
@@ -923,6 +1066,10 @@ impl Supervisor {
         }
 
         info!(plugin = %rec.id, pid = ?child.id(), "插件已拉起（reduced sandbox）");
+        self.applied_config
+            .lock()
+            .await
+            .insert(rec.id.clone(), applied_hash);
         Ok(Running::new(child, socket, token, output, pumps))
     }
 
@@ -1371,5 +1518,75 @@ mod tests {
             Some("old-crash-reason"),
             "新运行的输出不应覆盖上一次崩溃尾巴"
         );
+    }
+
+    #[test]
+    fn config_hash_distinguishes_values_and_secrets() {
+        let base = vec![("k".to_string(), "v".to_string(), false)];
+        let same = vec![("k".to_string(), "v".to_string(), false)];
+        let value_changed = vec![("k".to_string(), "v2".to_string(), false)];
+        let secret_changed = vec![("k".to_string(), "v".to_string(), true)];
+        assert_eq!(config_hash(&base), config_hash(&same));
+        assert_ne!(config_hash(&base), config_hash(&value_changed));
+        assert_ne!(config_hash(&base), config_hash(&secret_changed));
+    }
+
+    /// 看门狗：enabled 的 resident `exec_replace` 插件由看门狗拉起（`call()` 不会
+    /// 拉起无 RPC 面的插件），spawn 落盘 `config.json`；内核代管配置漂移后重启，
+    /// 新值随下一次 spawn 写进插件 data 目录。
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn ensure_residents_starts_exec_replace_and_restarts_on_drift() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = tempfile::tempdir().unwrap();
+        let sup = supervisor(dir.path());
+        let id = "com.skiff.residentdog";
+        let mut r = rec(id);
+        r.manifest = format!(
+            "id = \"{id}\"\nname = \"Dog\"\nversion = \"1.0.0\"\nkey_id = \"{}\"\n\
+             api = \"1.0\"\nrequires_full_sandbox = false\nrun = \"resident\"\n\
+             resident_reason = \"无 RPC 面的常驻服务\"\nexec_replace = true\n",
+            "0".repeat(64)
+        );
+        sup.db.upsert_plugin(&r).unwrap();
+
+        // 假壳：不退出也不提供 RPC——exec_replace 只看进程生死，不做 /healthz。
+        let bin = crate::install::plugin_version_dir(dir.path(), id, "1.0.0")
+            .join("bin")
+            .join(skiff_pkgfmt::host_arch())
+            .join("plugin");
+        std::fs::create_dir_all(bin.parent().unwrap()).unwrap();
+        std::fs::write(&bin, "#!/bin/sh\nsleep 30\n").unwrap();
+        std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let data_dir = crate::install::plugin_root(dir.path(), id).join("data");
+        std::fs::create_dir_all(&data_dir).unwrap();
+
+        sup.ensure_residents_with(|_| false).await;
+        assert!(sup.is_running(id).await, "看门狗应拉起 resident 插件");
+        assert!(
+            data_dir.join("config.json").exists(),
+            "spawn 应把内核代管配置落盘为 config.json"
+        );
+
+        // 配置漂移 → 看门狗重启，新值写进插件 data 目录。
+        sup.db
+            .set_plugin_config(id, "endpoints", "[{\"listen\":\"127.0.0.1:20000\"}]", false)
+            .unwrap();
+        sup.ensure_residents_with(|_| false).await;
+        assert!(sup.is_running(id).await, "漂移重启后插件应仍在跑");
+        let written = std::fs::read_to_string(data_dir.join("config.json")).unwrap();
+        assert!(
+            written.contains("endpoints"),
+            "config.json 应包含新值: {written}"
+        );
+
+        // 配置未再变化：看门狗不应反复重启（进程 pid 保持不变）。
+        let pid_before = sup.running.lock().await.get(id).and_then(|r| r.child.id());
+        sup.ensure_residents_with(|_| false).await;
+        let pid_after = sup.running.lock().await.get(id).and_then(|r| r.child.id());
+        assert_eq!(pid_before, pid_after, "配置未漂移时看门狗不得重启插件");
+
+        sup.stop(id).await;
     }
 }

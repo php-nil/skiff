@@ -169,6 +169,25 @@ pub fn spawn_site_guard(state: Arc<skiff_app::AppState>) {
     });
 }
 
+/// 常驻插件看门狗：5s 一轮。
+///
+/// 首轮 tick 立即触发，等于内核启动时把 enabled 的 resident 插件全部拉起
+/// （含 `exec_replace` 的 realm 这类无 RPC 面插件——`call()` 永远不会拉起它们）；
+/// 之后承担崩溃自愈与配置漂移重启，熔断语义与 ensure 一致（见 Supervisor 文档）。
+pub fn spawn_resident_watchdog(state: Arc<skiff_app::AppState>) {
+    tokio::spawn(async move {
+        let mut tick = tokio::time::interval(Duration::from_secs(5));
+        tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        loop {
+            tick.tick().await;
+            state
+                .supervisor()
+                .ensure_residents_with(|id| state.jobs().active_job_id("host", id).is_some())
+                .await;
+        }
+    });
+}
+
 pub fn spawn_supervisor_reaper(state: Arc<skiff_app::AppState>) {
     tokio::spawn(async move {
         let mut tick = tokio::time::interval(Duration::from_secs(30));
