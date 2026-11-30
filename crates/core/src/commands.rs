@@ -331,6 +331,100 @@ pub fn plugin_set_enabled(cfg: &Config, id: &str, enabled: bool) -> Result<()> {
     Ok(())
 }
 
+/// `skiff plugin grant <id> <grant>`：为已装插件追加一条授权。
+///
+/// grant 格式：能力权限 `cap:verb`（自动补 `perm:` 前缀），或对象授权
+/// `object:<path|container|project|plugin|bin>`（必须显式写 `object:`）。
+/// 幂等：已存在则跳过，不存在则插入 + 落审计。
+pub fn plugin_grant(cfg: &Config, id: &str, raw_grant: &str) -> Result<()> {
+    let db = open_db(cfg)?;
+    let rec = db
+        .plugin(id)?
+        .ok_or_else(|| anyhow::anyhow!("插件 {id} 未安装"))?;
+    let (kind, value) = parse_grant_arg(raw_grant)?;
+    // 对象 grant 做形式校验（能力权限不校验——capability/verb 是否匹配由内核每次调用判定）。
+    if kind == "object" {
+        skiff_pkgfmt::manifest::validate_resource(&value)
+            .map_err(|e| anyhow::anyhow!("grant {raw_grant} 非法: {e}"))?;
+    }
+    // 幂等检查。
+    if db
+        .grants(id)?
+        .iter()
+        .any(|g| g.kind == kind && g.value == *value)
+    {
+        println!("{id} 已有 {kind}:{value}，跳过");
+        return Ok(());
+    }
+    let grant = skiff_model::Grant {
+        kind: kind.clone(),
+        value: value.clone(),
+    };
+    db.add_grant(id, &grant)?;
+    db.audit(
+        "cli",
+        "local",
+        "plugin.grant",
+        id,
+        "ok",
+        &format!(
+            "追加 {kind}:{value} by skiff plugin grant（插件 {} {})",
+            rec.name, rec.version
+        ),
+    )?;
+    println!("已向 {id} 追加 {kind}:{value}（重启 skiff 或 disable/enable 插件生效）");
+    Ok(())
+}
+
+/// `skiff plugin revoke <id> <grant>`：移除一条授权。幂等，不存在不报错。
+pub fn plugin_revoke(cfg: &Config, id: &str, raw_grant: &str) -> Result<()> {
+    let db = open_db(cfg)?;
+    let _rec = db
+        .plugin(id)?
+        .ok_or_else(|| anyhow::anyhow!("插件 {id} 未安装"))?;
+    let (kind, value) = parse_grant_arg(raw_grant)?;
+    if !db
+        .grants(id)?
+        .iter()
+        .any(|g| g.kind == kind && g.value == *value)
+    {
+        println!("{id} 没有 {kind}:{value}，跳过");
+        return Ok(());
+    }
+    let grant = skiff_model::Grant {
+        kind: kind.clone(),
+        value: value.clone(),
+    };
+    db.remove_grant(id, &grant)?;
+    db.audit(
+        "cli",
+        "local",
+        "plugin.revoke",
+        id,
+        "ok",
+        &format!("移除 {kind}:{value} by skiff plugin revoke"),
+    )?;
+    println!("已从 {id} 移除 {kind}:{value}");
+    Ok(())
+}
+
+/// 解析 grant 参数：
+/// - `object:path:/proc` → ("object", "path:/proc")
+/// - `fs:read` / `docker:containers.list` → ("perm", "fs:read")  （自动补 perm 前缀）
+fn parse_grant_arg(raw: &str) -> Result<(String, String)> {
+    if raw.is_empty() {
+        bail!("grant 不能为空");
+    }
+    match raw.split_once(':') {
+        Some(("object", rest)) => Ok(("object".into(), rest.to_string())),
+        // 显式写 perm: 前缀的也允许。
+        Some(("perm", rest)) => Ok(("perm".into(), rest.to_string())),
+        // 否则按能力权限处理：自动补 perm 前缀（唯一不补的就是 object:）。
+        Some(_) => Ok(("perm".into(), raw.to_string())),
+        None => bail!("grant 格式非法：需要 kind:value 或 cap:verb（缺冒号: {raw:?}）"),
+    }
+}
+
 /// 列出插件 `config_schema` 声明项与当前值。secret 项打码，避免管理台日志/录屏泄露。
 pub fn plugin_config_list(cfg: &Config, id: &str) -> Result<()> {
     let (_, schema, stored) = load_config_view(cfg, id)?;

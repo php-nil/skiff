@@ -54,6 +54,17 @@ pub enum Command {
         method: String,
         params: Option<String>,
     },
+    /// 为已装插件追加一条授权（`plugin grant <id> <perm:cap>` / `plugin grant <id> object:path:/xxx`）。
+    /// 幂等：已存在则静默跳过，不存在则插入并落审计。
+    PluginGrant {
+        id: String,
+        grant: String,
+    },
+    /// 移除一条已装插件的授权。幂等：不存在也不报错，存在则删。
+    PluginRevoke {
+        id: String,
+        grant: String,
+    },
     TokenCreate {
         name: String,
         /// 逗号分隔的 scope；空 = 默认 `docker:read`（最小可用权限）
@@ -97,6 +108,12 @@ Skiff（轻舟）· 极简 Linux 服务器管理面板
   plugin rpc <id> <method> [params-json]
                             调用插件 RPC（自动拉起进程，走 UDS IPC）。
                             params 缺省传 `{}`；返回 JSON 结果
+  plugin grant <id> <grant>
+                            为已装插件追加一条授权，幂等。
+                            grant 形如 `fs:read`（能力权限）或 `object:path:/proc`（对象授权）。
+                            必需项升级会自动补，这条是**紧急修复**入口（插件装好才发现漏勾）。
+  plugin revoke <id> <grant>
+                            移除一条插件授权（仅删库，不自动回收插件已持有状态）。
   trust import <公钥文件> [--label <标签>]
                             把公钥写入信任库（发布包自带的
                             official/public-key.txt 已由首启自动信任）
@@ -254,6 +271,22 @@ pub fn parse(args: Vec<String>) -> Result<Cli, String> {
                 let method = positional.get(3).ok_or("plugin rpc 需要 method")?.clone();
                 let params = positional.get(4).cloned();
                 Command::PluginRpc { id, method, params }
+            }
+            // `grant <id> <grant>` / `revoke <id> <grant>`
+            Some("grant") | Some("revoke") => {
+                let op = positional.get(1).unwrap();
+                let id = positional
+                    .get(2)
+                    .ok_or("plugin grant/revoke 需要插件 id")?
+                    .clone();
+                let grant = positional
+                    .get(3)
+                    .ok_or("plugin grant/revoke 需要 <grant>")?
+                    .clone();
+                match op.as_str() {
+                    "grant" => Command::PluginGrant { id, grant },
+                    _ => Command::PluginRevoke { id, grant },
+                }
             }
             other => return Err(format!("未知 plugin 子命令: {other:?}\n\n{HELP}")),
         },
