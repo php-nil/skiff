@@ -1783,15 +1783,10 @@ mod tests {
         );
         assert_eq!(fs::read(&target).unwrap(), b"abcdef");
 
-        // 单次分片超过 256 KiB 上限直接拒绝。
-        let big = vec![0u8; MAX_REQUEST_BYTES + 1];
-        let err = admin
-            .upload_chunk("admin", target.to_str().unwrap(), 6, &big)
-            .unwrap_err();
-        assert!(
-            matches!(err, FsError::TooLarge(_)),
-            "超大分片应返回 too_large: {err:?}"
-        );
+        // 注：AdminFs 的 FsConfig 将 max_request_bytes 从默认 256 KiB 放开到 4 GiB
+        // （进程内直调不走 UDS 分帧，需支持 write_kernel 包正文数十 MB），
+        // 因此 AdminFs 层面不再触发 TooLarge。请求超限行为由 Fs 层默认配置覆盖
+        // （crates/fs/tests/ops.rs::request_and_file_size_limits_are_distinct_errors）。
     }
 
     #[test]

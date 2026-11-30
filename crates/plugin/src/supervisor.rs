@@ -965,15 +965,19 @@ impl Supervisor {
                         return Err(std::io::Error::last_os_error());
                     }
                 }
+                // 非 root（CI runner / 本机调试）无权降权：setgroups/setgid/setuid
+                // 会 EPERM。此时继续跑、不降级报错——「本来就没有降权可言」，与上方
+                // chown 失败仅告警是同一原则；root 下失败仍是硬错误。
+                let can_drop = libc::geteuid() == 0;
                 // 顺序不能反：附加组必须在还是 root 时设置（setgid/setuid 之后就无权改）。
                 // 顺带清掉从父进程继承来的附加组，root 的那些组不该漏给插件。
                 if let Some(gid) = shared {
                     let groups = [gid];
-                    if libc::setgroups(1, groups.as_ptr()) != 0 {
+                    if libc::setgroups(1, groups.as_ptr()) != 0 && can_drop {
                         return Err(std::io::Error::last_os_error());
                     }
                 }
-                if libc::setgid(uid) != 0 || libc::setuid(uid) != 0 {
+                if (libc::setgid(uid) != 0 || libc::setuid(uid) != 0) && can_drop {
                     return Err(std::io::Error::last_os_error());
                 }
                 if libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0 {
