@@ -916,28 +916,47 @@ impl Supervisor {
         unsafe {
             cmd.pre_exec(move || {
                 if cap_bind {
+                    // libc 0.2 未封装 capset 与 ambient uapi（glibc 无 capset 包装，
+                    // 手册注明须走 syscall(2)），这里按 linux/capability.h 手动补齐。
                     // capset 置 permitted+inheritable（ambient raise 的前置条件：
                     // cap ∈ permitted ∩ inheritable），随后 raise 进 ambient。
-                    let mut header = libc::__user_cap_header_struct {
+                    const CAP_NET_BIND_SERVICE: u32 = 10;
+                    const PR_CAP_AMBIENT: libc::c_int = 47;
+                    const PR_CAP_AMBIENT_RAISE: libc::c_ulong = 2;
+                    #[repr(C)]
+                    struct CapHeader {
+                        version: u32,
+                        pid: i32,
+                    }
+                    #[repr(C)]
+                    #[derive(Clone, Copy)]
+                    struct CapData {
+                        effective: u32,
+                        permitted: u32,
+                        inheritable: u32,
+                    }
+                    let mut header = CapHeader {
                         version: 0x2008_0522, // _LINUX_CAPABILITY_VERSION_3
                         pid: 0,
                     };
-                    let mut data = [libc::__user_cap_data_struct {
+                    // V3 头要求成对的 data 数组：cap 位图按 32 位分段，64 位内核
+                    // 全部 cap 位落在前两组里。
+                    let mut data = [CapData {
                         effective: 0,
                         permitted: 0,
                         inheritable: 0,
                     }; 2];
-                    let bit = 1u32 << libc::CAP_NET_BIND_SERVICE;
+                    let bit = 1u32 << CAP_NET_BIND_SERVICE;
                     data[0].effective |= bit;
                     data[0].permitted |= bit;
                     data[0].inheritable |= bit;
-                    if libc::capset(&mut header, data.as_mut_ptr()) != 0 {
+                    if libc::syscall(libc::SYS_capset, &mut header, data.as_ptr()) == -1 {
                         return Err(std::io::Error::last_os_error());
                     }
                     if libc::prctl(
-                        libc::PR_CAP_AMBIENT,
-                        libc::PR_CAP_AMBIENT_RAISE,
-                        libc::CAP_NET_BIND_SERVICE as libc::c_ulong,
+                        PR_CAP_AMBIENT,
+                        PR_CAP_AMBIENT_RAISE,
+                        libc::c_ulong::from(CAP_NET_BIND_SERVICE),
                         0,
                         0,
                     ) != 0
