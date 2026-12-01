@@ -4,9 +4,17 @@
 
 ---
 
-## 8. 最近一次验收结论（截至 2026-12-01 19:40：就地升级修 UI 四问题）
+## 8. 最近一次验收结论（截至 2026-12-01 21:10：三级菜单改为页面输出）
 
-**2026-12-01 就地升级（当前包 head `c686830` / 16,069,676 B / `58c93ff7…fd7c`）：浏览器 3 组专项全 PASS**
+**2026-12-01 就地升级（当前包 head `1e0d184` / 16,069,014 B / `f7507e48…6e0b`）：三级菜单专项 PASS**
+
+- **前置与升级（通过）**：测试机直连 GitHub Release 下载 → `sha256sum` 与发布清单一致 → `sh install.sh --listen 0.0.0.0:18080 --tls off --no-start` exit **0** → `systemctl restart skiff`。前缀 `mauxi352`、`config.toml` 与容器保留；`/healthz` 200，壳页 `skiff.css?v=56`。
+- **三级菜单（通过）**：
+  - `/sites/web`：顶部 `btn-toggle` 显示 状态/配置/日志/模块，状态高亮；依次点击配置/日志/模块/状态，URL 与正文正确切换，无渲染错误、无控制台报错。
+  - `/sites/runtimes` 列表无菜单；进入 `php-8.5.13` 详情后显示 基础信息/配置/扩展/站点/管理/日志 六项，基础信息高亮；点配置后 URL 含 `/config` 且正文切换。
+- **未做 / 受限**：插件多视图未验证——测试机当前 0 个已安装插件（已安装页空态），无法进入插件功能页；`accept.sh` 全量未跑（本轮只改页面输出与壳层渲染）。
+
+**2026-12-01 就地升级（包 head `c686830` / 16,069,676 B / `58c93ff7…fd7c`）：浏览器 3 组专项全 PASS**
 
 - **前置与升级（通过）**：测试机直连 GitHub Release 下载 → 侧车 `sha256sum -c` OK → `sh install.sh --listen 0.0.0.0:18080 --tls off --no-start` exit **0** → `systemctl restart skiff`。前缀 `mauxi352`、`config.toml`、官方插件与容器保留；`/healthz` 200，壳页 `skiff.css?v=55` / `budding-boot.js?v=55` 生效。
 - **浏览器专项（通过）**：
