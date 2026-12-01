@@ -165,7 +165,7 @@ MCP 是上游仓库的开发期只读查询层，**不是 Skiff 的运行时依�
 - 页面根节点 `page`：`props.title` / `subtitle` 展示标题与说明，`content.body` 放正文。
 - 列表页的「新建 / 拉取 / 创建」与详情页的启停 / 删除等主操作写 `content.actions`（1.8.7 起）：与标题同行、右对齐，窄宽度换行到标题下方；不要再在正文顶部另起一行右对齐，也不要单独放「操作」卡。
 - `actions` 节点按页面作用域求值，可用 `visibleOn` 按 `data.can_admin` 显隐；只有 actions 没有标题时，页头只渲染按钮。
-- 稳定锚点 `data-bud-role="page-header"` / `"page-actions"`；标题与副标题仍是 `.bud-page-title` / `.bud-page-subtitle`。壳层三级菜单不再插 DOM，而是作为 `btn-toggle` 节点放在页面 schema 的 `body` 首块（页头之后）。
+- 稳定锚点 `data-bud-role="page-header"` / `"page-actions"`；标题与副标题仍是 `.bud-page-title` / `.bud-page-subtitle`。壳层三级菜单不再插 DOM，而是由服务端输出 `flex` + `link` 节点放在页面 schema 的 `body` 首块（页头之后）。
 
 ## 4. 列表与分页
 

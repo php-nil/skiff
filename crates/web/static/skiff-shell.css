@@ -34,23 +34,67 @@
   letter-spacing: 0;
 }
 
-/* 三级菜单由页面 schema 的 `btn-toggle` 渲染（见 `withSubnav`），这里只补布局：
-   吸顶用纯 CSS，不需要脚本判定 `is-stuck`，也不会和 Vue patch 抢节点。 */
+/* 三级菜单由服务端输出成 budding 节点（flex + link），这里只负责外观：
+   一行下划线页签，当前项用主色 + 2px 底轨；吸顶纯 CSS，不依赖任何脚本标记。 */
 .skiff-l3 {
   position: sticky;
   top: 0;
   z-index: 6;
   margin: 0 0 16px;
-  padding: 4px 0;
+  padding: 0;
+  border-bottom: 1px solid rgba(var(--v-theme-on-surface, 33, 33, 33), .12);
   background: rgb(var(--v-theme-surface, 255, 255, 255));
 }
 
-.skiff-l3 .v-btn {
-  text-transform: none;
+.skiff-l3__item {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: 40px;
+  padding: 0 14px;
+  color: rgba(var(--v-theme-on-surface, 33, 33, 33), .64) !important;
+  font: 500 13px/1.2 Roboto, "Segoe UI", system-ui, sans-serif;
+  text-decoration: none !important;
+  white-space: nowrap;
+  transition: color .14s ease;
 }
 
+/* 与页面标题左对齐：第一项不吃左侧内边距。 */
+.skiff-l3__item:first-child { padding-left: 0; }
+
+.skiff-l3__item:hover { color: rgb(var(--v-theme-on-surface, 33, 33, 33)) !important; }
+
+.skiff-l3__item:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-primary, 23, 169, 142));
+  outline-offset: -2px;
+  border-radius: 4px;
+}
+
+.skiff-l3__item--on,
+.skiff-l3__item--on:hover {
+  color: rgb(var(--v-theme-primary, 23, 169, 142)) !important;
+  font-weight: 600;
+}
+
+.skiff-l3__item--on::after {
+  content: "";
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: currentColor;
+}
+
+.skiff-l3__item:first-child.skiff-l3__item--on::after { left: 0; }
+
 @media (max-width: 900px) {
-  .skiff-l3 { margin-bottom: 12px; padding: 2px 0; }
+  .skiff-l3 { margin-bottom: 12px; }
+  .skiff-l3__item { height: 36px; padding: 0 10px; }
+  .skiff-l3__item--on::after { left: 10px; right: 10px; }
+  .skiff-l3__item:first-child { padding-left: 0; }
+  .skiff-l3__item:first-child.skiff-l3__item--on::after { left: 0; }
 }
 
 /* --------------------------------------------------------------------------

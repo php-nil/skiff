@@ -576,63 +576,12 @@
   }
 
   // ---- 页面内三级菜单（L3） -------------------------------------------------
-  // 菜单是**页面输出的一部分**：服务端在 `/ui/v1/page` 里按当前地址算好
-  // `subnav = { tabs, active }`，壳脚本只把它转成 budding 的 `btn-toggle` 节点拼进
-  // 页面结构。这里不再手写 `<nav>`、不插入 DOM、不覆写 `history`、不监听
-  // MutationObserver——路由变化后 SDK 会重新取页面 schema，菜单随 active 自然更新。
-  //
-  // 插件多视图的视图清单在插件包里（服务端 SUBVIEWS 不覆盖），因此只在这里按同一
-  // 形状（tabs + active）算数据，渲染仍统一走 `withSubnav`，保持单一出口。
-
-  /// 插件多视图：视图清单来自 `/ui/v1/routes` 的 `plugins[].views`，单视图插件不出菜单。
-  /// 插件信息页 `/plugins/<id>`（两段）没有子视图，同样不出。
-  function pluginSubnav(segs) {
-    if (segs[0] !== 'plugins' || !segs[1] || segs.length < 3) return null;
-    var meta = pluginMetaById(segs[1]);
-    if (!meta || !meta.views || meta.views.length < 2) return null;
-    var current = segs[2];
-    var hit = meta.views.filter(function (v) {
-      return v.view === current;
-    })[0];
-    if (!hit) return null;
-    return {
-      tabs: meta.views.map(function (v) {
-        return {
-          title: v.label,
-          path: pluginBase(meta.plugin_id) + '/' + encodeURIComponent(v.view)
-        };
-      }),
-      active: pluginBase(meta.plugin_id) + '/' + encodeURIComponent(hit.view)
-    };
-  }
-
-  /// 把服务端的三级菜单转成 budding 节点，放在页面正文最前面。
-  ///
-  /// `btn-toggle` 的 `change` 触点携带 `{ value }`；budding 会把事件载荷并进表达式
-  /// 作用域，所以直接用内置 `navigate` 动作打开 `${value}` 即可，不需要注册自定义
-  /// 动作，也不需要碰 DOM。只有一个 tab 的页面不出菜单。
+  // 菜单由 `/ui/v1/page` **直接输出成 budding 节点**（flex + link），壳脚本只做一次
+  // 前插：不判断路径、不拼样式、不碰 DOM，也不覆写 history。路由变化后 SDK 重新取
+  // 页面 schema，服务端按新地址给新的 subnav，菜单自然跟着走。
   function withSubnav(schema, nav) {
-    if (!schema || !nav || !Array.isArray(nav.tabs) || nav.tabs.length < 2) return schema;
-    var items = nav.tabs.map(function (tab) {
-      return { label: tab.title, value: tab.path };
-    });
-    var node = {
-      type: 'btn-toggle',
-      className: 'skiff-l3',
-      props: {
-        modelValue: nav.active,
-        items: items,
-        mandatory: true,
-        divided: true,
-        variant: 'text',
-        color: 'primary',
-        density: 'comfortable'
-      },
-      onEvent: {
-        change: [{ type: 'navigate', props: { url: '${value}' } }]
-      }
-    };
-    schema.body = [node].concat(Array.isArray(schema.body) ? schema.body : []);
+    if (!schema || !nav) return schema;
+    schema.body = [nav].concat(Array.isArray(schema.body) ? schema.body : []);
     return schema;
   }
 
@@ -2560,7 +2509,7 @@
           pairs.forEach(function (pair) {
             ctx.data[pair[0]] = pair[1];
           });
-          // 多视图切换由页面 schema 里的三级菜单承担（`pluginSubnav`），页面本身不插按钮行。
+          // 多视图切换由 `/ui/v1/page` 下发的三级菜单承担，页面本身不插按钮行。
           return pluginResolve(doc.page, ctx);
         });
       })
@@ -2684,8 +2633,8 @@
         encodeURIComponent(location.search.replace(/^\?/, ''))
     ).then(function (body) {
       var source = (body && body.data) || {};
-      // 三级菜单随页面取数一起下发；插件页由服务端之外的视图清单算，形状一致。
-      var nav = source.subnav || pluginSubnav(routeParts());
+      // 三级菜单随页面取数一起下发（已是可渲染节点）。
+      var nav = source.subnav;
       if (source.special) {
         return Promise.resolve(specialSchema(source.special)).then(function (schema) {
           return withSubnav(schema, nav);

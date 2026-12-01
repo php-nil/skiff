@@ -620,19 +620,20 @@ pub(super) struct PageSource {
     /// 前端运行时特例：`terminal` / `store-confirm` / `plugin-view` / `missing-path`。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub special: Option<&'static str>,
-    /// 页面内三级菜单（tabs + 当前项）。只有地址命中 `SUBVIEWS` 的某个 tab 才有。
+    /// 页面内三级菜单，**直接是可渲染的 budding 节点**（flex + link），由服务端拼好。
+    /// 只有地址命中 `SUBVIEWS` 的某个 tab、或插件多视图时才有。
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub subnav: Option<Subnav>,
+    pub subnav: Option<serde_json::Value>,
 }
 
 /// 三级菜单的一组互斥子视图；`active` 与 `tabs[].path` 用同一套绝对地址。
-#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Subnav {
     pub tabs: Vec<SubnavTab>,
     pub active: String,
 }
 
-#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct SubnavTab {
     pub title: String,
     pub path: String,
@@ -986,12 +987,7 @@ fn page_source(prefix: &str, raw_path: &str, s: &Search) -> PageSource {
 /// 结果渲染成 budding 的 `btn-toggle`。匹配顺序即优先级：字面模式（`sites/web`）
 /// 必须排在参数模式（`sites/:id`）之前；`blocked` 用来排除被更具体页面占用的名字。
 fn subnav(prefix: &str, raw_path: &str) -> Option<Subnav> {
-    let trimmed = raw_path.trim_matches('/');
-    let owned: Vec<String> = if trimmed.is_empty() {
-        Vec::new()
-    } else {
-        trimmed.split('/').map(decode_component).collect()
-    };
+    let owned = decoded_segs(raw_path);
     let segs: Vec<&str> = owned.iter().map(String::as_str).collect();
     for sub in SUBVIEWS {
         if segs.len() < sub.pattern.len() {
@@ -1060,19 +1056,106 @@ fn subview_path(
     out
 }
 
+/// 地址按段 percent-decode；空路径给空表。
+fn decoded_segs(raw_path: &str) -> Vec<String> {
+    let trimmed = raw_path.trim_matches('/');
+    if trimmed.is_empty() {
+        Vec::new()
+    } else {
+        trimmed.split('/').map(decode_component).collect()
+    }
+}
+
+/// 把 tabs + active 变成 budding 节点：一行 `link`，当前项带强调 class。
+///
+/// 用 `link` 而不是 `btn-toggle`：链接本身就是导航语义，点击走宿主路由，不需要
+/// `onEvent` 转发；当前项样式由 `className` 交给 `skiff-shell.css` 的 `.skiff-l3__item--on`。
+/// 节点在服务端一次拼好，壳脚本只把它前插到页面 `body`，不再参与任何判断。
+fn subnav_node(prefix: &str, raw_path: &str, plugin: Option<Subnav>) -> Option<serde_json::Value> {
+    let nav = subnav(prefix, raw_path).or(plugin)?;
+    let items: Vec<serde_json::Value> = nav
+        .tabs
+        .iter()
+        .map(|tab| {
+            let on = tab.path == nav.active;
+            json!({
+                "type": "link",
+                "className": if on {
+                    "skiff-l3__item skiff-l3__item--on"
+                } else {
+                    "skiff-l3__item"
+                },
+                "props": { "text": tab.title, "href": tab.path }
+            })
+        })
+        .collect();
+    Some(json!({
+        "type": "flex",
+        "className": "skiff-l3",
+        "props": { "gap": 0 },
+        "content": { "body": items }
+    }))
+}
+
+/// 插件多视图的三级菜单：视图清单在插件包里，`SUBVIEWS` 不覆盖，只能按插件元数据算。
+///
+/// 仅在 `/plugins/<id>/<view>` 三段以上才构建菜单；菜单构建本身有数据库读取，
+/// 非插件页面不做。
+fn plugin_subnav(
+    state: &AppState,
+    user: &crate::CurrentUser,
+    prefix: &str,
+    raw_path: &str,
+) -> Option<Subnav> {
+    let owned = decoded_segs(raw_path);
+    let segs: Vec<&str> = owned.iter().map(String::as_str).collect();
+    if segs.first() != Some(&"plugins") || segs.len() < 3 {
+        return None;
+    }
+    let id = segs[1];
+    let view = segs[2];
+    let menu = skiff_app::menu::build(state, user, "");
+    for group in &menu.groups {
+        for item in &group.items {
+            if !item.plugin {
+                continue;
+            }
+            let Some(entry) = plugin_entry(state, &item.key) else {
+                continue;
+            };
+            if entry.plugin_id != id || entry.views.len() < 2 {
+                continue;
+            }
+            entry.views.iter().find(|v| v.view == view)?;
+            let tabs: Vec<SubnavTab> = entry
+                .views
+                .iter()
+                .map(|v| SubnavTab {
+                    title: v.label.clone(),
+                    path: plugin_view_path(prefix, &entry.plugin_id, &v.view),
+                })
+                .collect();
+            let active = plugin_view_path(prefix, &entry.plugin_id, view);
+            return Some(Subnav { tabs, active });
+        }
+    }
+    None
+}
+
 /// `GET /ui/v1/page?path=&search=`：当前地址对应的页面取数地址与三级菜单（需登录）。
 ///
 /// 空响应（既无 `schema_url` 也无 `special`）表示地址没有对应页面，由壳页给统一提示。
 pub async fn page(
     State(state): State<Arc<AppState>>,
-    UiAuthUser(_user): UiAuthUser,
+    UiAuthUser(user): UiAuthUser,
     Query(q): Query<PageQuery>,
 ) -> Json<serde_json::Value> {
     let path = q.path.unwrap_or_default();
     let search = Search::parse(q.search.as_deref().unwrap_or(""));
     let prefix = mount_prefix(&state.cfg.entry_prefix);
     let mut source = page_source(&prefix, &path, &search);
-    source.subnav = subnav(&prefix, &path);
+    let plugin = plugin_subnav(&state, &user, &prefix, &path);
+    source.subnav = subnav_node(&prefix, &path, plugin);
     Json(json!({ "data": source }))
 }
 
@@ -1159,6 +1242,33 @@ mod tests {
         let site = subnav("/p", "/sites/a.com/logs").expect("应命中站点详情");
         assert_eq!(site.tabs.len(), 6);
         assert_eq!(site.active, "/p/sites/a.com/logs");
+    }
+
+    #[test]
+    fn page_subnav_node_is_renderable_links() {
+        let node = subnav_node("/p", "/sites/web/logs", None).expect("应生成菜单节点");
+        assert_eq!(node["type"], "flex");
+        assert_eq!(node["className"], "skiff-l3");
+        let items = node["content"]["body"].as_array().expect("菜单项数组");
+        assert_eq!(items.len(), 4);
+        assert_eq!(items[0]["type"], "link");
+        assert_eq!(items[0]["props"]["text"], "状态");
+        assert!(
+            !items[0]["className"].as_str().unwrap().contains("--on"),
+            "非当前项不能带强调 class"
+        );
+        assert!(
+            items[2]["className"]
+                .as_str()
+                .unwrap()
+                .contains("skiff-l3__item--on"),
+            "日志是当前项"
+        );
+        assert!(items[2]["props"]["href"]
+            .as_str()
+            .unwrap()
+            .ends_with("/sites/web/logs"));
+        assert!(subnav_node("/p", "/sites/list", None).is_none());
     }
 
     #[test]

@@ -104,7 +104,7 @@ skiff-core (单进程 · systemd · 宿主机)
 
 - 侧栏菜单、展开/折叠、当前项高亮、键盘可达与 `prefers-reduced-motion` 都归 budding 的 `admin` / `nav-menu` Pack；内核通过 `GET /ui/v1/menu` 下发 L1/L2 归属、顺序、角色与能力门，**不再有内核渲染的导航**（旧手风琴实现随页面级 SSR 删除）。
 - 顶栏默认隐藏（`bar: false`，D17）：品牌、页面标题、账号、退出登录都不在顶栏；当前路径由**横向三级菜单**承担，账号与退出登录移入「设置 → 当前账号」。
-- 三级菜单属于**页面输出**：`GET /ui/v1/page` 按当前地址返回 `subnav = { tabs, active }`（命中 `SUBVIEWS` 且剩余段等于某个 tab 才有），壳脚本只把它转成 budding 的 `btn-toggle` 放进页面 schema 首块，`change` 交给内置 `navigate`。不再手写 DOM、不覆写 `history`、不用 MutationObserver 补挂；吸顶是 `.skiff-l3` 的纯 CSS。
+- 三级菜单属于**页面输出**：`GET /ui/v1/page` 按当前地址直接输出可渲染节点（`flex` + `link`，当前项带 `skiff-l3__item--on`；内置页匹配 `SUBVIEWS`，插件多视图按插件元数据算），壳脚本只把它前插到页面 schema 的 `body` 首块。外观是下划线页签（主色 + 2px 底轨），吸顶为 `.skiff-l3` 的纯 CSS；不再手写 DOM、不覆写 `history`、不用 MutationObserver 补挂。
 - 视觉 token 集中在 `skiff-shell.css`（颜色/间距/圆角/阴影/字号阶梯/控件高度），默认浅色，`html[data-theme="dark"]` 为完整暗色主题；无 CDN、无外链字体，`theme-init.js` 在样式表之前同步落 `data-theme`，避免暗色用户刷新闪白。
 - 禁止内联脚本（全局 CSP `script-src 'self'`）：壳页只用 `<script src>` 外链同源资源。
 
