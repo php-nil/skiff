@@ -1712,10 +1712,11 @@ fn budding_boot_drops_pre_r3_workarounds() {
     }
     // T13：高亮包已改名 @budding/code，旧 highlight 注册与产物不得残留。
     assert!(
-        js.contains("registerPack(\n        'code'"),
-        "应注册 code Pack"
+        js.contains("var packs = ['code', 'terminal', 'echarts', 'office', 'pdf']"),
+        "registerPacks 应循环注册 5 个 Pack"
     );
     assert!(js.contains("budding-code-"), "code Pack 应走版本化文件名");
+    assert!(js.contains("budding-echarts-"), "echarts Pack 应走版本化文件名");
     assert!(
         !js.contains("budding-highlight-"),
         "不得再引用旧 highlight 产物"
@@ -1862,6 +1863,9 @@ fn budding_bundle_carries_layer_root_attach_contract() {
                 && name.ends_with(".min.js")
                 && !name.starts_with("budding-code-")
                 && !name.starts_with("budding-terminal-")
+                && !name.starts_with("budding-echarts-")
+                && !name.starts_with("budding-office-")
+                && !name.starts_with("budding-pdf-")
         })
         .collect();
     bundles.sort();
