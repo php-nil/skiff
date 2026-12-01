@@ -22,17 +22,14 @@ network_egress = []
 
 # ── exec 能力面：宿主命令执行（三道闸判定 + systemd-run 通道 + jobs 运行记录）
 #
-# 纯 FTP 服务所需的全部宿主二进制：
+# 纯 FTP 服务所需的全部宿主二进制（按代码里硬编码的精确路径声明；
+# execgrant canonicalize 后匹配，usr-merge 系统上 /bin 和 /usr/bin 等价）：
 # - apt-get / dpkg-query：装/卸 pure-ftpd 包
 # - systemctl：启停/查服务状态
 # - pure-pw：管理虚拟账号（两个候选路径）
-# - openssl：TLS 自签证书
-# - tee / install / mkdir / ln / rm / cat：文件与目录操作（root-equiv，
-#   审计与确认页标注，但 exec 能力面不拦截）
-# - ldconfig：刷新库缓存（安装后）
+# - tee / install / mkdir / ln / rm / cat / mv / chown / chmod：文件操作
 #
-# fail2ban-client 是可选依赖：只在用户选择启用登录防护时才由防火墙插件安装；
-# FTP 插件自身不安装 fail2ban，也不依赖它存在。
+# 全部 binary 都是必需的——FTP 插件不执行这些二进制就没法装/卸服务、管理账号。
 resource_hints = [
   # ── 包管理 ──
   "bin:/usr/bin/apt-get",
@@ -42,22 +39,38 @@ resource_hints = [
   # ── pure-ftpd 虚拟账号 ──
   "bin:/usr/bin/pure-pw",
   "bin:/usr/sbin/pure-pw",
-  # ── 文件与目录操作 ──
+  # ── 文件与目录操作（路径按代码硬编码值声明） ──
   "bin:/usr/bin/tee",
   "bin:/usr/bin/install",
   "bin:/usr/bin/mkdir",
   "bin:/usr/bin/ln",
   "bin:/usr/bin/rm",
-  "bin:/usr/bin/cat",
+  "bin:/bin/cat",
   "bin:/usr/bin/mv",
   "bin:/usr/bin/chown",
   "bin:/usr/bin/chmod",
-  # ── TLS 证书 ──
-  "bin:/usr/bin/openssl",
-  # ── 库缓存 ──
-  "bin:/usr/sbin/ldconfig",
-  # ── 可选：fail2ban（登录防护由防火墙插件安装并管理） ──
+  # ── interop 派生：调防火墙插件的 fail2ban 接口（可选登录防护） ──
   "plugin:com.skiff.firewall",
+]
+
+# 全部 binary 必需——FTP 插件的 install / uninstall / 账号增删 / 服务启停 /
+# 配置落盘 每条路径都依赖这些宿主二进制，少勾一个就走不通。
+# plugin:com.skiff.firewall 不是必需（登录防护是可选功能，没勾只是调防火墙报 403）。
+required_resources = [
+  "bin:/usr/bin/apt-get",
+  "bin:/usr/bin/dpkg-query",
+  "bin:/usr/bin/systemctl",
+  "bin:/usr/bin/pure-pw",
+  "bin:/usr/sbin/pure-pw",
+  "bin:/usr/bin/tee",
+  "bin:/usr/bin/install",
+  "bin:/usr/bin/mkdir",
+  "bin:/usr/bin/ln",
+  "bin:/usr/bin/rm",
+  "bin:/bin/cat",
+  "bin:/usr/bin/mv",
+  "bin:/usr/bin/chown",
+  "bin:/usr/bin/chmod",
 ]
 
 # ── exec 能力面：宿主命令执行（所有写操作经此能力面提交）

@@ -25,6 +25,15 @@ resource_hints = [
   "bin:/usr/bin/docker",
 ]
 
+# 全部必需——sources 插件 apk 源与容器镜像源两条路径各自依赖 path:/ 与 bin:/ 授权，
+# 少勾一个对应的子功能就断掉。
+required_resources = [
+  "path:/www/runtime/cache/apk",
+  "path:/etc/docker",
+  "bin:/usr/bin/systemctl",
+  "bin:/usr/bin/docker",
+]
+
 [[permissions]]
 capability = "fs"
 verbs = ["read", "write"]

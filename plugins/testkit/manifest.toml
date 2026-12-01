@@ -18,6 +18,7 @@ max_restarts = 3
 requires = ["fs", "identity", "interop", "scheduler"]
 network_egress = []
 resource_hints = ["path:/proc"]
+required_resources = ["path:/proc"]
 
 [[permissions]]
 capability = "fs"

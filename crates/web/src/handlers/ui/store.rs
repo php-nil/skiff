@@ -163,6 +163,10 @@ pub async fn store_install(
     resources.extend(meta.manifest.interop_resource_hints());
     resources.sort();
     resources.dedup();
+    let (required_resources, optional_resources): (Vec<String>, Vec<String>) = resources
+        .iter()
+        .cloned()
+        .partition(|h| meta.manifest.is_required_resource(h));
     let (interop_provides, interop_consumes) = handlers::plugins::interop_rows(&meta.manifest);
     let mut resp = Json(json!({
         "data": {
@@ -175,6 +179,8 @@ pub async fn store_install(
             "signed": meta.signature_verified,
             "permissions": meta.manifest.permission_strings(),
             "resources": resources,
+            "required_resources": required_resources,
+            "optional_resources": optional_resources,
             "interop_provides": interop_provides,
             "interop_consumes": interop_consumes,
             "requires": meta.manifest.requires_str(),

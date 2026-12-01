@@ -277,34 +277,43 @@ pub fn install_package(
 
             // 对象授权（`resource_hints` + 由 `[interop].consumes` 派生的 `plugin:`）：
             // - 旧 manifest 已声明、且用户当初勾了的 → 保留不动；
-            // - 旧 manifest 已声明、但用户当初没勾的 → 仍然不翻案（只在旧 manifest 未声明时才算新增）；
-            // - **新 manifest 新增的 hint → 只在用户确认页显式勾选（出现在 opts.object_grants）时才补授**；
-            //   不自动扩权——升级不弹确认页不代表可以静默扩大授权面。
+            // - 旧 manifest 已声明、但用户当初没勾的 → 仍然不翻案，**除非**这个 hint
+            //   被标记了 required（插件新版本第一次依赖、或一直依赖但用户漏勾）；
+            // - **新 manifest 新增的 hint → 只在用户确认页显式勾选（出现在 opts.object_grants）时才补授**，
+            //   除非它被标记了 required（必需项不管有没有勾都必须有）；
+            // - required_resources 只覆盖显式声明的 resource_hints——interop 派生的
+            //   plugin: hint 永远是可选（跨插件调用失败不会让插件自身跑不起来）。
             // 形式校验放在落盘前，失败即整体拒绝；manifest 移除 hint 不自动回收——回收只走显式卸载。
-            // 旧 manifest 不可解析时无法判断新增，保守地只认 opts 里的值（与权限动词同口径）。
+            // 旧 manifest 不可解析时无法判断新增，保守地按「全部视为新增 + required 强制补上」处理。
             {
                 let mut hints = meta.manifest.resource_hints.clone();
                 hints.extend(meta.manifest.interop_resource_hints());
-                // 用户确认页显式勾选的对象授权（可能含额外手填），升级时新增 hint 只从这里取。
+                let is_required = |h: &str| meta.manifest.is_required_resource(h);
                 let user_granted_objects: std::collections::BTreeSet<String> =
                     opts.object_grants.iter().cloned().collect();
                 for h in hints {
                     skiff_pkgfmt::manifest::validate_resource(&h)
                         .map_err(|e| PluginError::Rejected(format!("对象 grant {h} 非法: {e}")))?;
-                    // 已有授权不动（首次或旧版时已勾）。
+                    // 已有授权不动。
                     if kept.iter().any(|g| g.kind == "object" && g.value == h) {
                         continue;
                     }
-                    let is_new = !prev_hints.as_ref().map(|s| s.contains(&h)).unwrap_or(true); // 旧 manifest 不可解析 → 全部视为新增
-                    if is_new {
-                        // 新增 hint：只有用户显式勾了才补，否则静默跳过。
-                        if !user_granted_objects.contains(&h) {
-                            continue;
-                        }
+                    let is_new = !prev_hints.as_ref().map(|s| s.contains(&h)).unwrap_or(true);
+                    let req = is_required(&h);
+                    let should_add = if req {
+                        // required：不管是新增还是旧声明没勾，都补上（翻案）。
+                        true
+                    } else if is_new {
+                        // 新增可选：用户显式勾了才补。
+                        user_granted_objects.contains(&h)
+                    } else {
+                        // 旧声明可选、用户当初没勾：不翻案。
+                        false
+                    };
+                    if should_add {
                         object_upgrade.push(h.clone());
                         kept.push(Grant::object(h));
                     }
-                    // is_new=false（旧 manifest 已声明但用户当初没勾）→ 跳过，不翻案。
                 }
             }
             kept
@@ -319,13 +328,26 @@ pub fn install_package(
                 }
                 grants.push(Grant::perm(p.clone()));
             }
+            // 用户显式勾选的对象授权——校验后先放进 grants。
+            let user_set: std::collections::BTreeSet<String> =
+                opts.object_grants.iter().cloned().collect();
             for o in &opts.object_grants {
-                // 对象 grant 的三形态与 manifest `resource_hints` 共用同一份形式校验：
-                // `path:` 只做形式校验（绝对路径 / 无 .. / 非 `/`），存在性由内核每次调用
-                // canonicalize 判定——允许「先装插件、后建目录」。
                 skiff_pkgfmt::manifest::validate_resource(o)
                     .map_err(|e| PluginError::Rejected(format!("对象 grant {o} 非法: {e}")))?;
                 grants.push(Grant::object(o.clone()));
+            }
+            // 必需的 resource hint：即使用户没勾也要自动授予。
+            // （interop 派生的 plugin: hint 永远不强制——见 Manifest::is_required_resource）。
+            for h in &meta.manifest.resource_hints {
+                if !meta.manifest.is_required_resource(h) {
+                    continue;
+                }
+                if user_set.contains(h) {
+                    continue; // 用户已经勾了
+                }
+                skiff_pkgfmt::manifest::validate_resource(h)
+                    .map_err(|e| PluginError::Rejected(format!("对象 grant {h} 非法: {e}")))?;
+                grants.push(Grant::object(h.clone()));
             }
             grants
         }

@@ -43,6 +43,22 @@ resource_hints = [
   "bin:/bin/ls",
 ]
 
+# 全部 binary 必需——防火墙规则后端探测、fail2ban install 与 jail 管理、
+# 配置文件读写每一步都要执行宿主二进制，少勾一个插件就半截瘫痪。
+required_resources = [
+  "bin:/usr/sbin/nft",
+  "bin:/usr/sbin/iptables",
+  "bin:/usr/bin/systemctl",
+  "bin:/usr/bin/fail2ban-client",
+  "bin:/usr/bin/apt-get",
+  "bin:/usr/bin/dpkg-query",
+  "bin:/usr/bin/tee",
+  "bin:/usr/bin/rm",
+  "bin:/usr/bin/mkdir",
+  "bin:/bin/cat",
+  "bin:/bin/ls",
+]
+
 # ── exec 能力面 ──
 [[permissions]]
 capability = "exec"

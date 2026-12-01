@@ -1715,10 +1715,9 @@ fn budding_boot_drops_pre_r3_workarounds() {
         js.contains("var packs = ['code', 'terminal', 'echarts', 'office', 'pdf']"),
         "registerPacks 应循环注册 5 个 Pack"
     );
-    assert!(js.contains("budding-code-"), "code Pack 应走版本化文件名");
     assert!(
-        js.contains("budding-echarts-"),
-        "echarts Pack 应走版本化文件名"
+        js.contains("'budding-' + pack + '-'"),
+        "Pack 应走版本化文件名（循环拼接）"
     );
     assert!(
         !js.contains("budding-highlight-"),
