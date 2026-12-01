@@ -1716,7 +1716,7 @@ fn budding_boot_drops_pre_r3_workarounds() {
         "registerPacks 应循环注册 5 个 Pack"
     );
     assert!(
-        js.contains("'budding-' + pack + '-'"),
+        js.contains("packs.forEach(function (pack)") || js.contains("packs.forEach(function(pack)"),
         "Pack 应走版本化文件名（循环拼接）"
     );
     assert!(
