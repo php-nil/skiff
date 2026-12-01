@@ -1066,34 +1066,34 @@ fn decoded_segs(raw_path: &str) -> Vec<String> {
     }
 }
 
-/// 把 tabs + active 变成 budding 节点：一行 `link`，当前项带强调 class。
+/// 把 tabs + active 变成 budding 节点：一个原生的 `btn-toggle`。
 ///
-/// 用 `link` 而不是 `btn-toggle`：链接本身就是导航语义，点击走宿主路由，不需要
-/// `onEvent` 转发；当前项样式由 `className` 交给 `skiff-shell.css` 的 `.skiff-l3__item--on`。
-/// 节点在服务端一次拼好，壳脚本只把它前插到页面 `body`，不再参与任何判断。
+/// **不写任何自定义样式**：外观完全由 budding 的 props 决定（`variant` / `color` /
+/// `rounded` / `density`），当前项高亮由组件自身实现，`change` 触点交给内置
+/// `navigate`。间距用 Vuetify 既有工具类 `mb-4`，不新增 CSS 规则。
 fn subnav_node(prefix: &str, raw_path: &str, plugin: Option<Subnav>) -> Option<serde_json::Value> {
     let nav = subnav(prefix, raw_path).or(plugin)?;
     let items: Vec<serde_json::Value> = nav
         .tabs
         .iter()
-        .map(|tab| {
-            let on = tab.path == nav.active;
-            json!({
-                "type": "link",
-                "className": if on {
-                    "skiff-l3__item skiff-l3__item--on"
-                } else {
-                    "skiff-l3__item"
-                },
-                "props": { "text": tab.title, "href": tab.path }
-            })
-        })
+        .map(|tab| json!({ "label": tab.title, "value": tab.path }))
         .collect();
     Some(json!({
-        "type": "flex",
-        "className": "skiff-l3",
-        "props": { "gap": 0 },
-        "content": { "body": items }
+        "type": "btn-toggle",
+        "className": "mb-4",
+        "props": {
+            "modelValue": nav.active,
+            "items": items,
+            "mandatory": true,
+            "variant": "text",
+            "color": "primary",
+            "rounded": "0",
+            "density": "comfortable",
+            "ariaLabel": "页面子视图"
+        },
+        "onEvent": {
+            "change": [{ "type": "navigate", "props": { "url": "${value}" } }]
+        }
     }))
 }
 
@@ -1245,29 +1245,20 @@ mod tests {
     }
 
     #[test]
-    fn page_subnav_node_is_renderable_links() {
+    fn page_subnav_node_is_native_toggle() {
         let node = subnav_node("/p", "/sites/web/logs", None).expect("应生成菜单节点");
-        assert_eq!(node["type"], "flex");
-        assert_eq!(node["className"], "skiff-l3");
-        let items = node["content"]["body"].as_array().expect("菜单项数组");
+        assert_eq!(node["type"], "btn-toggle");
+        // 样式只来自 budding props；`mb-4` 是框架既有工具类，不新增 CSS 规则。
+        assert_eq!(node["className"], "mb-4");
+        let props = &node["props"];
+        assert_eq!(props["variant"], "text");
+        assert_eq!(props["color"], "primary");
+        assert_eq!(props["modelValue"], "/p/sites/web/logs");
+        let items = props["items"].as_array().expect("菜单项数组");
         assert_eq!(items.len(), 4);
-        assert_eq!(items[0]["type"], "link");
-        assert_eq!(items[0]["props"]["text"], "状态");
-        assert!(
-            !items[0]["className"].as_str().unwrap().contains("--on"),
-            "非当前项不能带强调 class"
-        );
-        assert!(
-            items[2]["className"]
-                .as_str()
-                .unwrap()
-                .contains("skiff-l3__item--on"),
-            "日志是当前项"
-        );
-        assert!(items[2]["props"]["href"]
-            .as_str()
-            .unwrap()
-            .ends_with("/sites/web/logs"));
+        assert_eq!(items[0]["label"], "状态");
+        assert_eq!(items[2]["value"], "/p/sites/web/logs");
+        assert_eq!(node["onEvent"]["change"][0]["type"], "navigate");
         assert!(subnav_node("/p", "/sites/list", None).is_none());
     }
 

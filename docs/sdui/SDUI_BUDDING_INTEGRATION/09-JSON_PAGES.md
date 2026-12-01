@@ -85,7 +85,7 @@ crates/web/static/budding/
 ```
 
 - 服务端拼装走 `schema_kit::page_with_actions`（`actions` 为空时自动退回普通 `page`，不声明空插槽）。
-- 有 `actions` 时 budding 渲染 `data-bud-role="page-header"` / `"page-actions"` 锚点；标题与副标题仍是 `.bud-page-title` / `.bud-page-subtitle`。壳层三级菜单是服务端输出的 `flex` + `link` 节点，放在页面 schema 的 `body` 首块（页头之后）。
+- 有 `actions` 时 budding 渲染 `data-bud-role="page-header"` / `"page-actions"` 锚点；标题与副标题仍是 `.bud-page-title` / `.bud-page-subtitle`。壳层三级菜单是服务端输出的原生 `btn-toggle` 节点，放在页面 schema 的 `body` 首块（页头之后）。
 
 **绑定与条件**：一律用 budding 原生 `${}` 模板与 `visibleOn` / `hiddenOn`，不引入宿主自造的占位符。
 
@@ -198,7 +198,7 @@ crates/web/static/budding/
 | --- | --- | --- |
 | 路由表（菜单投影 + 详情/子视图隐藏路由 + 插件视图清单） | `GET /ui/v1/routes` | `embed()` 的 `routes` |
 | 「当前地址的结构去哪取」+ 页内三级菜单 | `GET /ui/v1/page?path=&search=` | `platform.loadJson('skiff:page')` |
-| 三级菜单节点（`flex` + `link`，`className` 含 `skiff-l3__item--on`；内置页命中 `SUBVIEWS`、插件按视图元数据） | 同上响应的 `data.subnav` | 壳脚本 `withSubnav`：只做一次前插到页面 schema 首块 |
+| 三级菜单节点（原生 `btn-toggle`，`modelValue`=当前项、`change`→`navigate`；内置页命中 `SUBVIEWS`、插件按视图元数据） | 同上响应的 `data.subnav` | 壳脚本 `withSubnav`：只做一次前插到页面 schema 首块 |
 | 图标语义名 → mdi 字形 | `routes.rs::MENU_ICONS` | 路由表的 `icon` 字段 |
 
 `/ui/v1/routes` 的 `data` 键集冻结为 `routes` / `plugins`（`main_flow::ui_routes_project_menu_with_hidden_details` 比对）；`/ui/v1/page` 另可选带 `subnav`。新增可选键必须同时更新冻结清单与本表，删改语义要升 `api_version`。

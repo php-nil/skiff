@@ -123,7 +123,9 @@ pub const BUDDING_ICONS_VERSION: &str = "1.8.9";
 /// v57：菜单节点改由服务端直接输出（flex + `link`，当前项带 `skiff-l3__item--on`），
 ///   插件多视图也在 `/ui/v1/page` 里算好；壳脚本只剩 `withSubnav` 一次前插。
 ///   外观改回下划线页签（主色 + 2px 底轨），不再使用按钮组的圆角高亮块。
-pub const SHELL_VERSION: &str = "57";
+/// v58：删除 `.skiff-l3*` 全部自定义样式，菜单节点回到 budding 原生 `btn-toggle`
+///   （variant/color/rounded/density 全走 props），壳脚本与样式表都只保留放置逻辑。
+pub const SHELL_VERSION: &str = "58";
 
 /// 稳定别名 → 版本化真实文件名：别名不复制第二份字节，只做映射（SDUI D11）。
 fn resolve_alias(rel: &str) -> String {

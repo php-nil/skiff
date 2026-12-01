@@ -1489,8 +1489,8 @@ async fn ui_page_answers_where_the_schema_lives() {
     assert_eq!(v["data"]["special"], "terminal");
     assert!(v["data"]["schema_url"].is_null(), "{body}");
 
-    // 三级菜单与页面取数一起输出，且**直接是可渲染的 budding 节点**（flex + link）：
-    // 当前项带强调 class，href 是含前缀的绝对地址。
+    // 三级菜单与页面取数一起输出，且**直接是可渲染的 budding 节点**（原生 btn-toggle）：
+    // 当前项由 modelValue 指定，切换由 change → navigate 完成，不依赖自定义样式。
     let (status, _, body) = get_ui(
         &h.app,
         "/ui/v1/page?path=%2Fsites%2Fweb%2Flogs",
@@ -1501,25 +1501,19 @@ async fn ui_page_answers_where_the_schema_lives() {
     assert_eq!(status, StatusCode::OK, "{body}");
     let v: serde_json::Value = serde_json::from_str(&body).unwrap();
     let nav = &v["data"]["subnav"];
-    assert_eq!(nav["type"], "flex", "{body}");
-    assert_eq!(nav["className"], "skiff-l3", "{body}");
-    let items = nav["content"]["body"].as_array().expect("菜单项必须是数组");
+    assert_eq!(nav["type"], "btn-toggle", "{body}");
+    assert_eq!(nav["props"]["variant"], "text", "{body}");
+    let items = nav["props"]["items"].as_array().expect("菜单项必须是数组");
     assert_eq!(items.len(), 4, "{body}");
-    assert_eq!(items[0]["type"], "link", "{body}");
-    assert_eq!(items[0]["props"]["text"], "状态", "{body}");
-    let active = items
-        .iter()
-        .find(|n| {
-            n["className"]
-                .as_str()
-                .is_some_and(|c| c.contains("skiff-l3__item--on"))
-        })
-        .expect("必须有一项是当前项");
-    assert_eq!(active["props"]["text"], "日志", "{body}");
+    assert_eq!(items[0]["label"], "状态", "{body}");
     assert!(
-        active["props"]["href"]
+        nav["props"]["modelValue"]
             .as_str()
-            .is_some_and(|h| h.ends_with("/sites/web/logs")),
+            .is_some_and(|p| p.ends_with("/sites/web/logs")),
+        "{body}"
+    );
+    assert!(
+        nav["onEvent"]["change"][0]["props"]["url"] == "${value}",
         "{body}"
     );
 

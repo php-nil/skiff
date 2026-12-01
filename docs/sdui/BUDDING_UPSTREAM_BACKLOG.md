@@ -38,6 +38,12 @@
 2. **页脚动作读字段值快照**：多表单 / 按值分支的场景仍被迫把按钮放回表单 `content.actions`。
 3. **声明式 `errorMap`**：把 HTTP 错误信封的字段错误映射到字段，宿主就不必维护 `skiffFormErrors`。
 4. **`compatibility.json` + codemod**：升级窗口内判断「哪些旧写法会失败」仍靠读源码。
+5. **页面内子导航（L3）组件**：需要原生「互斥子视图导航条」——`items: [{ label, value/to }]`
+   + 按当前路由/值高亮 + `change`（或 `tabClick`）触发跳转，最好提供 `variant: "tabs"`
+   （下划线）外观。现状：`tabs` 只能切本地面板且无触发事件；`btn-toggle` 是分段按钮，
+   语义与外观都不是导航；`page-tabs` 表达「已访问路由的页签」，不是单页子视图。
+   宿主当前用 `btn-toggle` 的 props 组合（`variant: text` / `color: primary` / `rounded: 0`）
+   兜底，**不再写自定义 CSS**；上游出组件后替换节点类型即可。
 
 ## 四、已关闭（编号不复用）
 
