@@ -902,30 +902,28 @@
   }
 
 
-  /// 独立 Pack：`code` 组件的语法高亮由 @budding/code 提供。
-  /// 未注册或加载失败时组件按纯文本工作，不影响只读查看。
+  /// 独立 Pack：`code`（语法高亮）、`terminal`（xterm 终端）、`echarts`（图表）、
+  /// `office`（docx/xlsx 预览）、`pdf`（PDF 预览）均由上游按需包提供。
+  /// 未注册或加载失败时组件按降级态工作（纯文本 / 报错提示），不影响其余页面。
   function registerPacks() {
     if (!buddingVersion || !window.BuddingSDK) return;
     if (typeof window.BuddingSDK.registerPack !== 'function') return;
     try {
-      window.BuddingSDK.registerPack(
-        'code',
-        prefix +
-          '/static/budding/budding-code-' +
-          buddingVersion +
-          '.min.js?v=' +
-          buddingVersion
-      );
-      window.BuddingSDK.registerPack(
-        'terminal',
-        prefix +
-          '/static/budding/budding-terminal-' +
-          buddingVersion +
-          '.min.js?v=' +
-          buddingVersion
-      );
+      var packs = ['code', 'terminal', 'echarts', 'office', 'pdf'];
+      packs.forEach(function (pack) {
+        window.BuddingSDK.registerPack(
+          pack,
+          prefix +
+            '/static/budding/budding-' +
+            pack +
+            '-' +
+            buddingVersion +
+            '.min.js?v=' +
+            buddingVersion
+        );
+      });
     } catch (e) {
-      /* 注册失败只影响高亮/终端，其余页面仍可用 */
+      /* 注册失败只影响高亮/终端/图表，其余页面仍可用 */
     }
   }
 

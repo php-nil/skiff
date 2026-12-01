@@ -24,14 +24,15 @@ const CACHE_NO_CACHE: &str = "no-cache";
 /// 入库的 budding 产物版本：文件名与 `crates/web/static/budding/budding-<ver>.min.*` 一致，
 /// 壳页引用与别名映射共用这一个来源（升级时只改这里）。
 ///
-/// 上游 2026-11-24 打包（commit `8906804`）版本号升到 **1.8.7**（根 `package.json` 1.8.7）。
-/// 本次同步从 `C:\dev\budding\dist\package` / `dist\packs` 取完整 bundle，icons 也升到 1.8.7。
-/// 分包从 `dist/packs/*.mjs` 复制并改名为 `.min.js`（ESM 模块格式，由 `registerPack` 动态 import 加载）。
-pub const BUDDING_VERSION: &str = "1.8.7";
+/// 上游 2026-12-01 发布（版本号升到 **1.8.9**）。本次同步从
+/// `http://10.10.10.8:5173/download/budding-web-1.8.9.zip` 取完整 bundle，icons 也升到 1.8.9。
+/// 分包从 `packs/*.mjs` 复制并改名为 `.min.js`（ESM 模块格式，由 `registerPack` 动态 import 加载）。
+/// 1.8.9 新增 `echarts` / `office` / `pdf` 三个可选 Pack（之前只有 `code` / `terminal`）。
+pub const BUDDING_VERSION: &str = "1.8.9";
 
 /// 入库的包内图标字体版本（`budding-icons-<ver>.min.css` / `.woff2`）。
-/// 随上游主包版本同步升到 1.8.7（`woff2` 3,992 B → 3,996 B，`css` 随 catalog 重生成）。
-pub const BUDDING_ICONS_VERSION: &str = "1.8.7";
+/// 随上游主包版本同步升到 1.8.9（`woff2` 4,048 B / `css` 4,753 B，随 catalog 重生成）。
+pub const BUDDING_ICONS_VERSION: &str = "1.8.9";
 
 /// 壳页自有资产（`skiff-shell.css` / `budding-boot.js` / `form-enter-submit.js`）的缓存版本。
 ///
@@ -109,7 +110,9 @@ pub const BUDDING_ICONS_VERSION: &str = "1.8.7";
 ///   「刷新版本清单」一次刷三类。不升版本旧壳会继续取 `version_other`，Node/Rust 装空版本。
 /// v53：`notReadyPage` 支持 `headline` / `subtitle` 覆盖；端点失败落地页不再标「该功能
 ///   正在适配中」（真实 4xx/5xx 与「功能没做」是两码事）。不升版本旧壳继续用旧文案。
-pub const SHELL_VERSION: &str = "53";
+/// v54：上游 budding 升 1.8.9（新增 echarts / office / pdf 三个可选 Pack）；壳侧
+///   `registerPacks()` 补注册这三个 Pack，旧壳只认 code / terminal 会拿不到按需加载地址。
+pub const SHELL_VERSION: &str = "54";
 
 /// 稳定别名 → 版本化真实文件名：别名不复制第二份字节，只做映射（SDUI D11）。
 fn resolve_alias(rel: &str) -> String {
@@ -614,6 +617,9 @@ mod tests {
             format!("budding/budding-{BUDDING_VERSION}.min.css"),
             format!("budding/budding-code-{BUDDING_VERSION}.min.js"),
             format!("budding/budding-terminal-{BUDDING_VERSION}.min.js"),
+            format!("budding/budding-echarts-{BUDDING_VERSION}.min.js"),
+            format!("budding/budding-office-{BUDDING_VERSION}.min.js"),
+            format!("budding/budding-pdf-{BUDDING_VERSION}.min.js"),
             format!("budding/budding-icons-{BUDDING_ICONS_VERSION}.min.css"),
             format!("budding/budding-icons-{BUDDING_ICONS_VERSION}.woff2"),
         ];
