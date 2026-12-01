@@ -116,7 +116,11 @@ pub const BUDDING_ICONS_VERSION: &str = "1.8.9";
 ///   并把 `pushState` / `replaceState` 触发的重绘推到下一帧（rAF 去抖）——此前在
 ///   宿主 patch 前同步插入，参考节点可能已不是宿主子节点，会抛 `insertBefore`
 ///   `NotFoundError` 整页渲染失败，且三级菜单在 SPA 跳转后偶发消失。
-pub const SHELL_VERSION: &str = "55";
+/// v56：三级菜单不再由壳脚本插 DOM。`/ui/v1/page` 随页面取数下发
+///   `subnav = { tabs, active }`，壳脚本只把它转成 budding `btn-toggle` 节点拼进
+///   页面 schema（`change` → 内置 `navigate`）。DOM 注入、`history` 覆写、
+///   MutationObserver 补挂与吸顶判定全部删除，路由变化后由 SDK 重新取 schema 自然更新。
+pub const SHELL_VERSION: &str = "56";
 
 /// 稳定别名 → 版本化真实文件名：别名不复制第二份字节，只做映射（SDUI D11）。
 fn resolve_alias(rel: &str) -> String {

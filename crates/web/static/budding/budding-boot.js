@@ -538,7 +538,7 @@
     var schema = {
       type: 'admin',
       // `bar: false` 关掉内容区顶部那条通栏（品牌 / 页面标题 / 账号 / 退出登录）：
-      // 页内子视图切换改由内核三级菜单承担（见 `mountSubNav`），账号与退出登录
+      // 页内子视图切换由页面 schema 里的三级菜单承担（见 `withSubnav`），账号与退出登录
       // 已搬进「设置」页（见 `settingsSchema`）。`actions` 槽在 bar 关闭时不渲染，
       // 因此这里不再放任何节点，避免出现「看不见但仍在 Tab 序里」的控件。
       props: { title: 'Skiff', brandTitle: 'Skiff', bar: false, tabsMode: 'single', breadcrumbs: false },
@@ -566,11 +566,7 @@
     }
     mark();
     if (chromeObserver || typeof MutationObserver === 'undefined') return;
-    chromeObserver = new MutationObserver(function () {
-      mark();
-      // 路由切换会让外壳重渲染，三级菜单节点可能被一起替换掉，这里顺手补回。
-      mountSubNav();
-    });
+    chromeObserver = new MutationObserver(mark);
     chromeObserver.observe(document.body, {
       childList: true,
       subtree: true,
@@ -579,74 +575,18 @@
     });
   }
 
-  // ---- 内容区三级菜单（L3） -------------------------------------------------
-  // L3 是「同一页面内的互斥子视图」，形态对齐旧版 `<nav class="tabs">`：横向平铺、
-  // 当前项高亮、没有子视图就整条不出现；不用面包屑表达位置——位置已由左侧菜单的
-  // 当前项承担，再来一条「一级 › 二级 › 三级」只会和侧栏重复。
+  // ---- 页面内三级菜单（L3） -------------------------------------------------
+  // 菜单是**页面输出的一部分**：服务端在 `/ui/v1/page` 里按当前地址算好
+  // `subnav = { tabs, active }`，壳脚本只把它转成 budding 的 `btn-toggle` 节点拼进
+  // 页面结构。这里不再手写 `<nav>`、不插入 DOM、不覆写 `history`、不监听
+  // MutationObserver——路由变化后 SDK 会重新取页面 schema，菜单随 active 自然更新。
   //
-  // 为什么内核自己渲染：`bar: false` 之后外壳不提供 L3 入口，budding 1.8.0 也没有
-  // page-tabs 组件。节点挂在页面容器 `.bud-page` 内（标题之下、正文之上），底色跟随
-  // 内容区而不是侧栏 chrome，样式在 `static/skiff-shell.css`。
+  // 插件多视图的视图清单在插件包里（服务端 SUBVIEWS 不覆盖），因此只在这里按同一
+  // 形状（tabs + active）算数据，渲染仍统一走 `withSubnav`，保持单一出口。
 
-  /// 三级子视图登记表：**随 `/ui/v1/routes` 下发**（Rust 侧 SUBVIEWS 的镜像）。
-  /// 前端不再自己维护硬编码 pattern + tabs，改成纯消费——改路径只动 `routes.rs`，
-  /// JS 零成本同步。插件多视图同理，只是 `pluginSubviews` 直接从 `pluginMeta.views` 取。
-  var subviews = [];
-
-  /// tab 的绝对路径：模式里的 `:name` 用捕获值替换，其余段原样拼接。
-  function subviewPath(pattern, params, segs) {
-    var out = pattern.map(function (seg) {
-      return seg.charAt(0) === ':' ? encodeURIComponent(params[seg] || '') : seg;
-    });
-    return prefix + '/' + out.concat(segs).join('/');
-  }
-
-  /// 当前路径段 → 命中的三级菜单；没有 L3 返回 `null`。
-  ///
-  /// 命中要求「剩余段完全等于某个 tab 的附加段」，因此 `/sites/web` 这种字面模式
-  /// 排在参数模式之前，`/sites/a.com/unknown` 也不会误判成站点详情。
-  function matchSubviews(segs) {
-    for (var i = 0; i < subviews.length; i++) {
-      var group = subviews[i];
-      if (segs.length < group.pattern.length) continue;
-      var params = {};
-      var ok = true;
-      for (var k = 0; k < group.pattern.length; k++) {
-        var pat = group.pattern[k];
-        if (pat.charAt(0) === ':') params[pat] = segs[k];
-        else if (pat !== segs[k]) {
-          ok = false;
-          break;
-        }
-      }
-      if (!ok) continue;
-      var blocked = group.blocked || [];
-      Object.keys(params).forEach(function (name) {
-        if (blocked.indexOf(params[name]) >= 0) ok = false;
-      });
-      if (!ok) continue;
-      var rest = segs.slice(group.pattern.length);
-      var tabs = group.tabs.map(function (tab) {
-        return { title: tab.title, path: subviewPath(group.pattern, params, tab.segs) };
-      });
-      var active = null;
-      group.tabs.forEach(function (tab, idx) {
-        if (tab.segs.length !== rest.length) return;
-        var same = true;
-        tab.segs.forEach(function (seg, n) {
-          if (seg !== rest[n]) same = false;
-        });
-        if (same) active = tabs[idx].path;
-      });
-      if (!active) continue;
-      return { tabs: tabs, active: active };
-    }
-    return null;
-  }
-
-  /// 插件多视图：视图清单来自 `/ui/v1/menu` 的 `views`，单视图插件不出三级菜单。
+  /// 插件多视图：视图清单来自 `/ui/v1/routes` 的 `plugins[].views`，单视图插件不出菜单。
   /// 插件信息页 `/plugins/<id>`（两段）没有子视图，同样不出。
-  function pluginSubviews(segs) {
+  function pluginSubnav(segs) {
     if (segs[0] !== 'plugins' || !segs[1] || segs.length < 3) return null;
     var meta = pluginMetaById(segs[1]);
     if (!meta || !meta.views || meta.views.length < 2) return null;
@@ -666,133 +606,34 @@
     };
   }
 
-  function pathNavigate(path) {
-    if (!path) return;
-    var runtime = buddingRuntime();
-    if (runtime && typeof runtime.navigateTo === 'function') {
-      runtime.navigateTo({ path: path });
-    } else {
-      window.location.assign(path);
-    }
-  }
-
-  /// 三级菜单的挂载点：页面容器优先（与正文同内边距），退化为内容区。
-  function subNavHost() {
-    return (
-      document.querySelector('.bud-admin__body .bud-page') ||
-      document.querySelector('.bud-admin__main')
-    );
-  }
-
-  function renderSubNav() {
-    var host = subNavHost();
-    if (!host) return;
-    var segs = routeParts();
-    var found = matchSubviews(segs) || pluginSubviews(segs);
-    var nav = document.getElementById('skiff-subnav');
-    // 没有子视图（或只有一个）就整条不出现：不占位、不留空壳。
-    if (!found || found.tabs.length < 2) {
-      if (nav) nav.remove();
-      return;
-    }
-    if (!nav) {
-      nav = document.createElement('nav');
-      nav.id = 'skiff-subnav';
-      nav.className = 'skiff-subnav';
-      nav.setAttribute('aria-label', '子菜单');
-      nav.addEventListener('click', function (e) {
-        var target = e.target;
-        if (!(target instanceof Element)) return;
-        var link = target.closest('a.skiff-subnav__item');
-        if (!link) return;
-        e.preventDefault();
-        pathNavigate(link.getAttribute('href'));
-      });
-    }
-    // 标题之下、正文之上；页面没有标题时作为首个内容块。
-    // 1.8.7 起声明 `content.actions` 的页面把标题/副标题包进 `.bud-page-header`，
-    // 优先认这个容器，否则会插进标题与主操作之间。
-    //
-    // 插值锚点必须落在 `host` 的直接子节点上：`insertBefore` 的参考节点若不是
-    // 当前节点的子节点会抛 `NotFoundError`，而 Vue patch 期间 `.bud-page-header` /
-    // 标题可能被移动到更深层级（例如页面切换瞬间），生态上表现为
-    // 「Failed to execute 'insertBefore' on 'Node'」。这里向上找到 `host` 的直接
-    // 后代，取不到就 append 到末尾，并用 try/catch 兜底，绝不让菜单挂载失败
-    // 打断整页渲染。
-    var after =
-      host.querySelector('.bud-page-header') ||
-      host.querySelector('.bud-page-subtitle') ||
-      host.querySelector('.bud-page-title');
-    var anchor = null;
-    if (after) {
-      anchor = after;
-      while (anchor && anchor.parentElement !== host) anchor = anchor.parentElement;
-    }
-    try {
-      if (anchor) {
-        if (anchor.nextElementSibling !== nav) host.insertBefore(nav, anchor.nextElementSibling);
-      } else if (host.firstElementChild !== nav) {
-        host.insertBefore(nav, host.firstChild);
-      }
-    } catch (e) {
-      // Vue 正在 patch、锚点刚被摘除时退回挂到末尾；下一轮观察器会再校正。
-      try {
-        host.appendChild(nav);
-      } catch (e2) {
-        return;
-      }
-    }
-    // 重建闸门：只有「落在别的 tab」或「视图清单变了」才改 DOM，
-    // 否则外壳的重渲染观察器会被自己的写入反复触发。
-    var sig =
-      found.active +
-      '|' +
-      found.tabs
-        .map(function (tab) {
-          return tab.title;
-        })
-        .join(',');
-    if (nav.getAttribute('data-sig') === sig) return;
-    nav.setAttribute('data-sig', sig);
-    nav.textContent = '';
-    // 轨道层单独承担横向滚动：菜单自身要留 overflow: visible，
-    // 否则吸顶遮罩（::before）会被裁掉。
-    var track = document.createElement('div');
-    track.className = 'skiff-subnav__track';
-    found.tabs.forEach(function (tab) {
-      var on = tab.path === found.active;
-      var a = document.createElement('a');
-      a.className = 'skiff-subnav__item' + (on ? ' skiff-subnav__item--on' : '');
-      a.href = tab.path;
-      a.textContent = tab.title;
-      if (on) a.setAttribute('aria-current', 'page');
-      track.appendChild(a);
+  /// 把服务端的三级菜单转成 budding 节点，放在页面正文最前面。
+  ///
+  /// `btn-toggle` 的 `change` 触点携带 `{ value }`；budding 会把事件载荷并进表达式
+  /// 作用域，所以直接用内置 `navigate` 动作打开 `${value}` 即可，不需要注册自定义
+  /// 动作，也不需要碰 DOM。只有一个 tab 的页面不出菜单。
+  function withSubnav(schema, nav) {
+    if (!schema || !nav || !Array.isArray(nav.tabs) || nav.tabs.length < 2) return schema;
+    var items = nav.tabs.map(function (tab) {
+      return { label: tab.title, value: tab.path };
     });
-    nav.appendChild(track);
-  }
-
-  /// 吸顶判定：菜单贴住内容区顶部时补 `is-stuck`，由它撑开 24px 遮罩，
-  /// 否则菜单上方那条页内边距会漏出下方滚动内容。CSS 无法自查吸顶，只能标记。
-  function markSubNavStuck() {
-    var nav = document.getElementById('skiff-subnav');
-    var scroller = document.querySelector('.bud-admin__body');
-    if (!nav || !scroller) return;
-    var pad = parseFloat(getComputedStyle(scroller).paddingTop) || 0;
-    var delta = nav.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
-    nav.classList.toggle('is-stuck', delta <= pad + 0.5);
-  }
-
-  var subNavScrollBound = false;
-
-  /// 外壳重渲染会连页面容器一起替换，因此每次观察都补挂一次（有闸门，成本很低）。
-  function mountSubNav() {
-    renderSubNav();
-    markSubNavStuck();
-    if (subNavScrollBound) return;
-    var scroller = document.querySelector('.bud-admin__body');
-    if (!scroller) return;
-    subNavScrollBound = true;
-    scroller.addEventListener('scroll', markSubNavStuck, { passive: true });
+    var node = {
+      type: 'btn-toggle',
+      className: 'skiff-l3',
+      props: {
+        modelValue: nav.active,
+        items: items,
+        mandatory: true,
+        divided: true,
+        variant: 'text',
+        color: 'primary',
+        density: 'comfortable'
+      },
+      onEvent: {
+        change: [{ type: 'navigate', props: { url: '${value}' } }]
+      }
+    };
+    schema.body = [node].concat(Array.isArray(schema.body) ? schema.body : []);
+    return schema;
   }
 
   /// 登出：复用 `/ui/v1/session/logout` 与页面写操作同一个 CSRF 头。
@@ -2719,7 +2560,7 @@
           pairs.forEach(function (pair) {
             ctx.data[pair[0]] = pair[1];
           });
-          // 多视图切换由内核三级菜单承担（`pluginSubviews`），页面本身不再插按钮行。
+          // 多视图切换由页面 schema 里的三级菜单承担（`pluginSubnav`），页面本身不插按钮行。
           return pluginResolve(doc.page, ctx);
         });
       })
@@ -2843,13 +2684,22 @@
         encodeURIComponent(location.search.replace(/^\?/, ''))
     ).then(function (body) {
       var source = (body && body.data) || {};
-      if (source.special) return specialSchema(source.special);
+      // 三级菜单随页面取数一起下发；插件页由服务端之外的视图清单算，形状一致。
+      var nav = source.subnav || pluginSubnav(routeParts());
+      if (source.special) {
+        return Promise.resolve(specialSchema(source.special)).then(function (schema) {
+          return withSubnav(schema, nav);
+        });
+      }
       if (!source.schema_url) {
         return notReadyPage('页面不存在', '地址栏路径没有对应的前端路由，请从左侧菜单进入。');
       }
       // 端点失败（Docker 不可用 / 权限 / 实例不存在）给可读落地页，而不是空白页。
       return fetchRawJson(source.schema_url)
         .then(toPageSchema)
+        .then(function (schema) {
+          return withSubnav(schema, nav);
+        })
         .catch(function (error) {
           return notReadyPage('页面加载失败', error2text(error), null, null, {
             headline: '数据加载失败',
@@ -2962,38 +2812,16 @@
   /// 这里整页刷新兜底；跨页前进/后退仍交给宿主路由，避免双次渲染与状态丢失。
   function watchQueryOnlyHistory() {
     var renderedPath = window.location.pathname;
-    // 去抖调度：`pushState` / `replaceState` 由宿主在 Vue 提交前同步调用，
-    // 此时旧页面 DOM 可能已被拆到一半，直接 `renderSubNav` 会与 patch 竞争
-    // （锚点不是当前子节点 → insertBefore 抛错）。统一推到下一帧绘制后，
-    // 让 Vue 先把 DOM 落定；同一帧多次跳转只调度一次。
-    var subNavScheduled = false;
-    function scheduleSubNav() {
-      if (subNavScheduled) return;
-      subNavScheduled = true;
-      var run = function () {
-        subNavScheduled = false;
-        renderSubNav();
-        markSubNavStuck();
-      };
-      if (typeof window.requestAnimationFrame === 'function') {
-        window.requestAnimationFrame(run);
-      } else {
-        setTimeout(run, 0);
-      }
-    }
     ['pushState', 'replaceState'].forEach(function (name) {
       var original = window.history[name];
       if (typeof original !== 'function') return;
       window.history[name] = function () {
         var out = original.apply(this, arguments);
         renderedPath = window.location.pathname;
-        // 地址变了就重画三级菜单：SPA 跳转不触发 popstate，只能在这里跟。
-        scheduleSubNav();
         return out;
       };
     });
     window.addEventListener('popstate', function () {
-      scheduleSubNav();
       if (window.location.pathname === renderedPath) {
         window.location.reload();
       } else {
@@ -3036,11 +2864,8 @@
           (data.plugins || []).forEach(function (meta) {
             if (meta && meta.plugin_id) pluginMeta[meta.plugin_id] = meta;
           });
-          // 内置三级子视图也从路由表拿，前端零硬编码（Rust 侧 SUBVIEWS）。
-          subviews = data.subviews || [];
           embed(shellSchema(), data.routes || []);
           markShellChrome();
-          mountSubNav();
         });
       })
       .catch(function (error) {

@@ -1399,23 +1399,13 @@ async fn ui_routes_project_menu_with_hidden_details() {
     let (status, _, body) = get_ui(&h.app, "/ui/v1/routes", Some(&token), None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let v: serde_json::Value = serde_json::from_str(&body).expect("routes 必须是 JSON");
-    assert_key_set(
-        &v["data"],
-        &["routes", "plugins", "subviews"],
-        "GET /ui/v1/routes",
+    assert_key_set(&v["data"], &["routes", "plugins"], "GET /ui/v1/routes");
+    // 三级菜单不随路由表下发：它属于页面输出，由 `/ui/v1/page` 按当前地址返回
+    // `subnav`（tabs + active），前端只负责渲染。
+    assert!(
+        v["data"]["subviews"].is_null(),
+        "路由表不再下发 subviews：{v}"
     );
-    // 三级子视图登记表随路由表下发（2026-11-24 SUBVIEWS 双源合一：JS 侧硬编码已删）。
-    let subviews = v["data"]["subviews"]
-        .as_array()
-        .expect("subviews 必须是数组");
-    assert!(!subviews.is_empty(), "内置三级子视图登记表不能为空");
-    for sv in subviews {
-        assert!(
-            sv["pattern"].is_array(),
-            "subviews 条目必须有 pattern：{sv}"
-        );
-        assert!(sv["tabs"].is_array(), "subviews 条目必须有 tabs：{sv}");
-    }
     let routes = v["data"]["routes"].as_array().expect("routes 必须是数组");
     // 递归收集：L2 子项挂在分组的 `children` 下，隐藏路由在顶层。
     fn collect<'a>(routes: &'a [serde_json::Value], out: &mut Vec<&'a serde_json::Value>) {
@@ -1498,4 +1488,37 @@ async fn ui_page_answers_where_the_schema_lives() {
     let v: serde_json::Value = serde_json::from_str(&body).unwrap();
     assert_eq!(v["data"]["special"], "terminal");
     assert!(v["data"]["schema_url"].is_null(), "{body}");
+
+    // 三级菜单与页面取数一起输出：tabs 是绝对地址，active 指向当前子视图。
+    let (status, _, body) = get_ui(
+        &h.app,
+        "/ui/v1/page?path=%2Fsites%2Fweb%2Flogs",
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let v: serde_json::Value = serde_json::from_str(&body).unwrap();
+    let nav = &v["data"]["subnav"];
+    assert_eq!(
+        nav["active"]
+            .as_str()
+            .map(|s| s.ends_with("/sites/web/logs")),
+        Some(true),
+        "{body}"
+    );
+    assert_eq!(nav["tabs"].as_array().map(Vec::len), Some(4), "{body}");
+    assert_eq!(nav["tabs"][0]["title"], "状态", "{body}");
+
+    // 列表页没有三级菜单。
+    let (status, _, body) = get_ui(
+        &h.app,
+        "/ui/v1/page?path=%2Fsites%2Flist",
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let v: serde_json::Value = serde_json::from_str(&body).unwrap();
+    assert!(v["data"]["subnav"].is_null(), "{body}");
 }

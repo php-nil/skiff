@@ -85,7 +85,7 @@ crates/web/static/budding/
 ```
 
 - 服务端拼装走 `schema_kit::page_with_actions`（`actions` 为空时自动退回普通 `page`，不声明空插槽）。
-- 有 `actions` 时 budding 渲染 `data-bud-role="page-header"` / `"page-actions"` 锚点；标题与副标题仍是 `.bud-page-title` / `.bud-page-subtitle`，壳层三级菜单插在整个页头之后。
+- 有 `actions` 时 budding 渲染 `data-bud-role="page-header"` / `"page-actions"` 锚点；标题与副标题仍是 `.bud-page-title` / `.bud-page-subtitle`。壳层三级菜单作为 `btn-toggle` 节点放在页面 schema 的 `body` 首块（页头之后）。
 
 **绑定与条件**：一律用 budding 原生 `${}` 模板与 `visibleOn` / `hiddenOn`，不引入宿主自造的占位符。
 
@@ -197,11 +197,11 @@ crates/web/static/budding/
 | 内容 | 产出端 | 谁消费 |
 | --- | --- | --- |
 | 路由表（菜单投影 + 详情/子视图隐藏路由 + 插件视图清单） | `GET /ui/v1/routes` | `embed()` 的 `routes` |
-| 内置三级子视图登记表（`pattern` / `blocked` / `title` / `tabs`，Rust `SUBVIEWS` 的镜像） | 同上响应的 `data.subviews` | 壳脚本 `matchSubviews`（2026-11-24 起脚本不再硬编码该表） |
-| 「当前地址的结构去哪取」 | `GET /ui/v1/page?path=&search=` | `platform.loadJson('skiff:page')` |
+| 「当前地址的结构去哪取」+ 页内三级菜单 | `GET /ui/v1/page?path=&search=` | `platform.loadJson('skiff:page')` |
+| 三级菜单数据 `subnav = { tabs, active }`（命中 Rust `SUBVIEWS` 且剩余段等于某个 tab 才有） | 同上响应的 `data.subnav` | 壳脚本 `withSubnav`：转成 budding `btn-toggle` 放进页面 schema 首块 |
 | 图标语义名 → mdi 字形 | `routes.rs::MENU_ICONS` | 路由表的 `icon` 字段 |
 
-`data` 的键集冻结为 `routes` / `plugins` / `subviews`（`main_flow::ui_routes_project_menu_with_hidden_details` 比对）；新增可选键必须同时更新那份冻结清单与本表，删改语义要升 `api_version`。
+`/ui/v1/routes` 的 `data` 键集冻结为 `routes` / `plugins`（`main_flow::ui_routes_project_menu_with_hidden_details` 比对）；`/ui/v1/page` 另可选带 `subnav`。新增可选键必须同时更新冻结清单与本表，删改语义要升 `api_version`。
 
 `page_source()` 是纯函数，12 条单测钉住「路径 → 端点」的映射与编码（`%2F` 只解码一次、query 值解码后再编码、未知路径不给来源）。加页面时改这一处即可，不会再出现「脚本里改了、服务端没改」。
 | 文件分片上传 | 切分、并发、进度回填都是命令式流程；表单本身已迁到资产 / 服务端 schema |

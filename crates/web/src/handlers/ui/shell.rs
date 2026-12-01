@@ -591,21 +591,9 @@ pub async fn routes(
             })
         })
         .collect();
-    // 内置三级子视图（Rust 侧 SUBVIEWS 的镜像）：前端消费后不再维护 JS 侧硬编码表。
-    let subviews_json: Vec<serde_json::Value> = SUBVIEWS
-        .iter()
-        .map(|s| {
-            json!({
-                "pattern": s.pattern.to_vec(),
-                "blocked": s.blocked.to_vec(),
-                "title": s.title,
-                "tabs": s.tabs.iter().map(|(t, segs)| json!({ "title": t, "segs": segs.to_vec() })).collect::<Vec<_>>(),
-            })
-        })
-        .collect();
-    Json(json!({
-        "data": { "routes": routes_json, "plugins": plugin_list, "subviews": subviews_json }
-    }))
+    // 三级菜单不再随路由表下发：它属于「当前页面」的输出，由 `/ui/v1/page` 按地址
+    // 算好 tabs + active 一起返回（见 `subnav`），前端只把它渲染成 budding 组件。
+    Json(json!({ "data": { "routes": routes_json, "plugins": plugin_list } }))
 }
 
 // ---- 页面取数地址 ------------------------------------------------------------
@@ -632,6 +620,22 @@ pub(super) struct PageSource {
     /// 前端运行时特例：`terminal` / `store-confirm` / `plugin-view` / `missing-path`。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub special: Option<&'static str>,
+    /// 页面内三级菜单（tabs + 当前项）。只有地址命中 `SUBVIEWS` 的某个 tab 才有。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub subnav: Option<Subnav>,
+}
+
+/// 三级菜单的一组互斥子视图；`active` 与 `tabs[].path` 用同一套绝对地址。
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub(super) struct Subnav {
+    pub tabs: Vec<SubnavTab>,
+    pub active: String,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub(super) struct SubnavTab {
+    pub title: String,
+    pub path: String,
 }
 
 impl PageSource {
@@ -639,6 +643,7 @@ impl PageSource {
         Self {
             schema_url: Some(url),
             special: None,
+            subnav: None,
         }
     }
 
@@ -646,6 +651,7 @@ impl PageSource {
         Self {
             schema_url: None,
             special: Some(tag),
+            subnav: None,
         }
     }
 }
@@ -974,7 +980,87 @@ fn page_source(prefix: &str, raw_path: &str, s: &Search) -> PageSource {
     }
 }
 
-/// `GET /ui/v1/page?path=&search=`：当前地址对应的页面取数地址（需登录）。
+/// 当前地址的三级菜单：命中 `SUBVIEWS` 且剩余段正好等于某个 tab 时返回 tabs + active。
+///
+/// 这是「输出逻辑」的唯一位置——前端不再自己匹配路径、也不再拼菜单节点，只把
+/// 结果渲染成 budding 的 `btn-toggle`。匹配顺序即优先级：字面模式（`sites/web`）
+/// 必须排在参数模式（`sites/:id`）之前；`blocked` 用来排除被更具体页面占用的名字。
+fn subnav(prefix: &str, raw_path: &str) -> Option<Subnav> {
+    let trimmed = raw_path.trim_matches('/');
+    let owned: Vec<String> = if trimmed.is_empty() {
+        Vec::new()
+    } else {
+        trimmed.split('/').map(decode_component).collect()
+    };
+    let segs: Vec<&str> = owned.iter().map(String::as_str).collect();
+    for sub in SUBVIEWS {
+        if segs.len() < sub.pattern.len() {
+            continue;
+        }
+        let mut params: HashMap<&str, &str> = HashMap::new();
+        let mut ok = true;
+        for (idx, pat) in sub.pattern.iter().enumerate() {
+            match pat.strip_prefix(':') {
+                Some(name) => {
+                    params.insert(name, segs[idx]);
+                }
+                None if *pat == segs[idx] => {}
+                None => {
+                    ok = false;
+                    break;
+                }
+            }
+        }
+        if !ok || params.values().any(|v| sub.blocked.contains(v)) {
+            continue;
+        }
+        let rest = &segs[sub.pattern.len()..];
+        let tabs: Vec<SubnavTab> = sub
+            .tabs
+            .iter()
+            .map(|(title, tab_segs)| SubnavTab {
+                title: (*title).to_string(),
+                path: subview_path(prefix, sub.pattern, &params, tab_segs),
+            })
+            .collect();
+        // 剩余段必须与某个 tab 完全一致：`/sites/a.com/unknown` 不产生菜单，
+        // 否则会在一个不存在的子页上高亮第一个 tab，误导当前位置。
+        let active = sub
+            .tabs
+            .iter()
+            .zip(tabs.iter())
+            .find(|((_, tab_segs), _)| *tab_segs == rest)
+            .map(|(_, tab)| tab.path.clone())?;
+        return Some(Subnav { tabs, active });
+    }
+    None
+}
+
+/// tab 的绝对地址：模式里的 `:name` 用当前地址的捕获值填充（重新编码），附加段原样拼接。
+fn subview_path(
+    prefix: &str,
+    pattern: &[&str],
+    params: &HashMap<&str, &str>,
+    segs: &[&str],
+) -> String {
+    let mut out = prefix.to_string();
+    for pat in pattern {
+        out.push('/');
+        match pat.strip_prefix(':') {
+            Some(name) => out.push_str(&crate::util::encode_uri_component(
+                params.get(name).copied().unwrap_or(""),
+            )),
+            None => out.push_str(pat),
+        }
+    }
+    for seg in segs {
+        out.push('/');
+        out.push_str(seg);
+    }
+    out
+}
+
+/// `GET /ui/v1/page?path=&search=`：当前地址对应的页面取数地址与三级菜单（需登录）。
 ///
 /// 空响应（既无 `schema_url` 也无 `special`）表示地址没有对应页面，由壳页给统一提示。
 pub async fn page(
@@ -985,7 +1071,9 @@ pub async fn page(
     let path = q.path.unwrap_or_default();
     let search = Search::parse(q.search.as_deref().unwrap_or(""));
     let prefix = mount_prefix(&state.cfg.entry_prefix);
-    Json(json!({ "data": page_source(&prefix, &path, &search) }))
+    let mut source = page_source(&prefix, &path, &search);
+    source.subnav = subnav(&prefix, &path);
+    Json(json!({ "data": source }))
 }
 
 pub(super) fn router() -> Router<Arc<AppState>> {
@@ -1043,6 +1131,44 @@ mod tests {
             url("/sites/abc.example/logs", ""),
             "/ui/v1/sites/abc.example/logs?part=access&tail=200&with_schema=true"
         );
+    }
+
+    #[test]
+    fn page_subnav_lists_tabs_and_marks_active() {
+        let nav = subnav("/p", "/sites/web/config").expect("应命中 Web 服务子视图");
+        assert_eq!(nav.active, "/p/sites/web/config");
+        let titles: Vec<&str> = nav.tabs.iter().map(|t| t.title.as_str()).collect();
+        assert_eq!(titles, vec!["状态", "配置", "日志", "模块"]);
+        assert_eq!(nav.tabs[0].path, "/p/sites/web");
+        assert_eq!(nav.tabs[1].path, "/p/sites/web/config");
+        // 默认视图（无附加段）也要能定位到第一个 tab。
+        assert_eq!(
+            subnav("/p", "/sites/web").map(|n| n.active),
+            Some("/p/sites/web".to_string())
+        );
+    }
+
+    #[test]
+    fn page_subnav_keeps_path_params_and_encodes_them() {
+        let nav = subnav("/p", "/sites/runtimes/rt%201/extensions").expect("应命中运行环境详情");
+        assert_eq!(nav.tabs.len(), 6);
+        assert_eq!(nav.active, "/p/sites/runtimes/rt%201/extensions");
+        assert_eq!(nav.tabs[0].path, "/p/sites/runtimes/rt%201");
+
+        // `/sites/a.com/logs` 是独立端点，但仍属于站点详情的「日志」tab。
+        let site = subnav("/p", "/sites/a.com/logs").expect("应命中站点详情");
+        assert_eq!(site.tabs.len(), 6);
+        assert_eq!(site.active, "/p/sites/a.com/logs");
+    }
+
+    #[test]
+    fn page_subnav_skips_list_new_and_unknown_paths() {
+        // L2 列表、新建页与不存在的子页都不该出现三级菜单。
+        assert!(subnav("/p", "/sites/runtimes").is_none());
+        assert!(subnav("/p", "/sites/new").is_none());
+        assert!(subnav("/p", "/sites/web/nope").is_none());
+        assert!(subnav("/p", "/sites/a.com/unknown").is_none());
+        assert!(subnav("/p", "/files").is_none());
     }
 
     #[test]

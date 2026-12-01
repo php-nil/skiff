@@ -19,7 +19,7 @@
 - `items[]`：L2 / 插件项，字段 `{key, label, icon, href, plugin, plugin_id, default_view, views[]}`。
   - `key` 是菜单身份（`core/<l2>`、`plugin/<id>/<l2>`）；设置、测试、前端只认 key，不解析 label。
   - `href` 一律是规范路径（§3.2）；插件项由 `plugin_id` + `default_view` 拼成 `/{p}/plugins/<id>/<view>`。
-  - `views[]` 是插件声明的视图清单，壳页据此生成页内横向三级菜单（当前页有子视图才出现，全量平铺 + 当前项强调）。
+  - `views[]` 是插件声明的视图清单，壳页据此生成页内横向三级菜单（当前页有子视图才出现，全量平铺 + 当前项强调）；内置页面的三级菜单由 `/ui/v1/page` 的 `subnav` 输出。
 - `empty`：分组空态文案与行动链接（插件全部停用/未安装时下发，指向插件中心）。
 
 菜单 DOM（类名、aria、展开/收起交互、窄屏抽屉）全部由 budding 运行时实现；内核只保证 JSON 的字段与顺序，
@@ -32,7 +32,7 @@
 | L1 直达（概览） | `/{p}` | budding 壳页（数据走 `GET /ui/v1/overview`） |
 | 内置 L2 | `/{p}/<l2-path>` | 如 `/{p}/docker/containers`、`/{p}/sites/runtimes`、`/{p}/plugins/discover` |
 | 插件 L2 | `/{p}/plugins/<plugin-id>/<view>` | 有 schema 由壳页原生渲染；`?legacy=1` 才是 iframe 工作台 |
-| 插件 L3 | 同上 + 页内横向三级菜单 | 视图名直接寻址；iframe 工作台按视图名选中标签 |
+| 插件 L3 | 同上 + 页内横向三级菜单（budding `btn-toggle`，由 `withSubnav` 渲染） | 视图名直接寻址；iframe 工作台按视图名选中标签 |
 | 插件信息与管理 | `/{p}/plugins/<id>` | 壳页渲染，非插件页面 |
 | 插件 iframe 内容 | `/{p}/plugins/<id>/ui/<path>?nonce=...&menu=<l2-key>&tab=<view>` | 内核托管，非用户主入口 |
 
