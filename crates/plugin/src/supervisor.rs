@@ -756,6 +756,8 @@ impl Supervisor {
     ///   没有 RPC 面，`call()` 永远不会拉起它，首次启动与崩溃自愈都靠这里）；
     /// - `exec_replace` 插件在跑但内核代管配置与进程应用的不一致（配置写入方是独立
     ///   CLI 进程，无法直接通知 supervisor）→ stop + ensure 让新配置生效；
+    /// - disabled 的插件仍在跑 → stop（disable 同样只写库，不停进程；不做对称收敛
+    ///   的话常驻插件会变成孤儿运行态，2026-12-01 真机验收发现）；
     /// - on-demand 插件照旧由 RPC 拉起 / idle 回收，这里不碰。
     ///
     /// 熔断语义与 `ensure` 一致：连续失败 3 次停在 error 态，看门狗不绕过熔断，
@@ -769,6 +771,20 @@ impl Supervisor {
         };
         for rec in records {
             if !rec.enabled {
+                self.reap_exited(&rec.id).await;
+                let running = self.running.lock().await.contains_key(&rec.id);
+                if running {
+                    info!(plugin = %rec.id, "插件已停用，停止常驻进程");
+                    self.stop(&rec.id).await;
+                    let _ = self.db.audit(
+                        "system",
+                        "local",
+                        "plugin.watchdog",
+                        &rec.id,
+                        "ok",
+                        "disabled：看门狗收敛停掉常驻进程",
+                    );
+                }
                 continue;
             }
             let Ok(manifest) = manifest_of(&rec) else {
@@ -1554,17 +1570,13 @@ mod tests {
         assert_ne!(config_hash(&base), config_hash(&secret_changed));
     }
 
-    /// 看门狗：enabled 的 resident `exec_replace` 插件由看门狗拉起（`call()` 不会
-    /// 拉起无 RPC 面的插件），spawn 落盘 `config.json`；内核代管配置漂移后重启，
-    /// 新值随下一次 spawn 写进插件 data 目录。
+    /// 假壳测试插件：manifest 为 resident + exec_replace，bin 为不退出的 shell 脚本
+    /// （exec_replace 只看进程生死，不做 /healthz）。
     #[cfg(unix)]
-    #[tokio::test]
-    async fn ensure_residents_starts_exec_replace_and_restarts_on_drift() {
+    fn setup_exec_replace(dir: &std::path::Path, id: &str) -> Arc<Supervisor> {
         use std::os::unix::fs::PermissionsExt;
 
-        let dir = tempfile::tempdir().unwrap();
-        let sup = supervisor(dir.path());
-        let id = "com.skiff.residentdog";
+        let sup = supervisor(dir);
         let mut r = rec(id);
         r.manifest = format!(
             "id = \"{id}\"\nname = \"Dog\"\nversion = \"1.0.0\"\nkey_id = \"{}\"\n\
@@ -1573,17 +1585,27 @@ mod tests {
             "0".repeat(64)
         );
         sup.db.upsert_plugin(&r).unwrap();
-
-        // 假壳：不退出也不提供 RPC——exec_replace 只看进程生死，不做 /healthz。
-        let bin = crate::install::plugin_version_dir(dir.path(), id, "1.0.0")
+        let bin = crate::install::plugin_version_dir(dir, id, "1.0.0")
             .join("bin")
             .join(skiff_pkgfmt::host_arch())
             .join("plugin");
         std::fs::create_dir_all(bin.parent().unwrap()).unwrap();
         std::fs::write(&bin, "#!/bin/sh\nsleep 30\n").unwrap();
         std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+        std::fs::create_dir_all(crate::install::plugin_root(dir, id).join("data")).unwrap();
+        sup
+    }
+
+    /// 看门狗：enabled 的 resident `exec_replace` 插件由看门狗拉起（`call()` 不会
+    /// 拉起无 RPC 面的插件），spawn 落盘 `config.json`；内核代管配置漂移后重启，
+    /// 新值随下一次 spawn 写进插件 data 目录。
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn ensure_residents_starts_exec_replace_and_restarts_on_drift() {
+        let dir = tempfile::tempdir().unwrap();
+        let id = "com.skiff.residentdog";
+        let sup = setup_exec_replace(dir.path(), id);
         let data_dir = crate::install::plugin_root(dir.path(), id).join("data");
-        std::fs::create_dir_all(&data_dir).unwrap();
 
         sup.ensure_residents_with(|_| false).await;
         assert!(sup.is_running(id).await, "看门狗应拉起 resident 插件");
@@ -1611,5 +1633,22 @@ mod tests {
         assert_eq!(pid_before, pid_after, "配置未漂移时看门狗不得重启插件");
 
         sup.stop(id).await;
+    }
+
+    /// 看门狗对 disabled 的常驻插件做对称收敛：disable 只写库（独立 CLI 进程
+    /// 停不了 supervisor 持有的进程），下一个 tick 必须把还在跑的进程停掉。
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn watchdog_stops_disabled_resident() {
+        let dir = tempfile::tempdir().unwrap();
+        let id = "com.skiff.disableddog";
+        let sup = setup_exec_replace(dir.path(), id);
+
+        sup.ensure_residents_with(|_| false).await;
+        assert!(sup.is_running(id).await, "前置：插件应已由看门狗拉起");
+
+        sup.db.set_plugin_enabled_state(id, false).unwrap();
+        sup.ensure_residents_with(|_| false).await;
+        assert!(!sup.is_running(id).await, "disable 后看门狗应停掉常驻进程");
     }
 }

@@ -9,6 +9,8 @@
 
 | 事项 | 涉及模块/文件 | 当前状态 | 下一步 |
 | --- | --- | --- | --- |
+| 插件熔断无恢复通道（2026-12-01 真机验收发现） | `crates/plugin/src/supervisor.rs`（`ensure` 失败计数 / `failures`） | **实测踩中**：连续 3 次拉起失败后 `ensure` 永远返回 CircuitOpen——`failures` 只在 spawn 成功时清零，无半开时间窗、无衰减；`plugin config` 写入 / `enable` 都不重置计数。realm 这类「装好再配置」的 exec_replace 插件必踩：装完 15s 内熔断 error，配置好后不再被拉起，只能 `systemctl restart skiff`（failures 仅存内存）。realm 真机验收即靠重启内核解锁。看门狗「不绕熔断」防崩溃循环的语义本身是对的，缺的是**合法恢复事件** | 待决策恢复语义（三选一）：a) 半开窗（blocked_until 过期后允许一次试探）；b) config set 写入时对该插件清零计数（配置变了旧失败不再相关）；c) disable→enable 重置。定案后补用例随包验证 |
+| 插件 disable 孤儿运行态（已修，随下一包上机复验） | `crates/plugin/src/supervisor.rs`（`ensure_residents_with`） | **已修（2026-12-01）**：`skiff plugin disable` 只写库，常驻插件进程继续跑（真机实测 disable 后 realm 仍在）。看门狗已补对称收敛：disabled 且在跑 → stop（新用例 `watchdog_stops_disabled_resident`）。当前机器包 `ba3183a` 未含此修复 | 下一轮出包部署后实测 disable → 进程停；PASS 后删除本行 |
 | 回滚协同与基线校验 | `tools/iter.sh`、`/etc/skiff-baseline`、`deploy/docker-bootstrap.sh` | **部分实测（2026-11-09）**：`deploy/docker-bootstrap.sh --check-only` 在 Docker 就绪的测试机 exit **0** 并正确识别「已就绪」；`/etc/skiff-baseline` 在本机不存在，基线名校验未构造；`tools/iter.sh rollback-wait` 需真实快照回滚（外部 hypervisor）+ `.workbuddy/server.env`，本机无法构造 | 在具备快照回滚的环境（双机/CI）先写最小 `server.env` 跑一次 `rollback-wait`；另手工创建 `/etc/skiff-baseline` 覆盖基线名校验 |
 
 ## 待处理

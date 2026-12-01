@@ -2,7 +2,7 @@
 
 > **目标**：内核提供最小集合的底层原语，让插件包内自带二进制（realm、HTTP server、自编译代理、任何单文件程序）能被拉起、管理启停、修改配置、保持权限边界。插件侧承担完整的业务逻辑（监听什么端口、读什么配置、暴露多少个 endpoint），内核侧不做任何端口声明预假设。
 >
-> **落地状态（2026-11-30）**：P5 + M2 exec 嵌套已实现（manifest `requires_cap_net_bind_service` / `exec_replace`、supervisor ambient raise、`memory_limit_mb` 消费、`config.json` 落盘、resident 看门狗），realm 官方插件（`plugins/realm/`，vendor realm v2.9.6 musl 静态二进制）作为完整示例。实现中发现的两处设计缺口已在本文修正：`/healthz` 探测会拦掉纯 exec 插件（§3.5）、resident 插件原本没有任何启动触发（§5 看门狗）。
+> **落地状态（2026-11-30）**：P5 + M2 exec 嵌套已实现（manifest `requires_cap_net_bind_service` / `exec_replace`、supervisor ambient raise、`memory_limit_mb` 消费、`config.json` 落盘、resident 看门狗），realm 官方插件（`plugins/realm/`，vendor realm v2.9.6 musl 静态二进制）作为完整示例。实现中发现的两处设计缺口已在本文修正：`/healthz` 探测会拦掉纯 exec 插件（§3.5）、resident 插件原本没有任何启动触发（§5 看门狗）。**2026-12-01 真机验收通过**（拉起 0.21s / 漂移重启 5.08s / 端口转发 banner 直连 / disable+enable 闭环），实测数据已回填 §4.3–4.5；验收暴露熔断无恢复通道（待决策，TEST_LEDGER）与 disable 孤儿进程（已修，随下一包）两处。
 
 ---
 
@@ -208,10 +208,10 @@ label = "转发列表（JSON 数组：listen/remote）"
 
 ### 4.3 配置变更链（已实现）
 
-内核没有 web 配置表单（P4 的取值由宿主 CLI `skiff plugin config set` 写入内核代管库——这是既有事实，web 表单属另一条线）；`exec_replace` 插件无 RPC 面，配置经 spawn 落盘的 `config.json` 到达 realm，漂移由看门狗收敛：
+内核没有 web 配置表单（P4 的取值由宿主 CLI 写入内核代管库——这是既有事实，web 表单属另一条线）；`exec_replace` 插件无 RPC 面，配置经 spawn 落盘的 `config.json` 到达 realm，漂移由看门狗收敛。CLI 语法是 `plugin config <id> <key> <value>`（没有 `set` 子命令；2026-12-01 真机勘误）：
 
 ```
-skiff plugin config set com.skiff.realm endpoints '[{"listen":"0.0.0.0:10022","remote":"10.0.0.8:22"}]'
+skiff plugin config com.skiff.realm endpoints '[{"listen":"0.0.0.0:10022","remote":"10.0.0.8:22"}]'
   → 内核代管库写入（独立 CLI 进程，无法直接通知 supervisor）
   → 内核看门狗（5s tick）发现 exec_replace 插件配置指纹漂移
   → supervisor.stop → supervisor.ensure
@@ -219,17 +219,19 @@ skiff plugin config set com.skiff.realm endpoints '[{"listen":"0.0.0.0:10022","r
   → 壳读 config.json → 渲染 realm.toml → exec realm
 ```
 
+**实测（2026-12-01 测试机）**：config set → 新 pid 起来全程 **5.08s**（5s tick + 拉起），`config.json` 新值落盘，10022→22 吐出 sshd banner。**熔断缺口**：首次安装未配置时，壳在静置窗内退出 → 5s tick 重试 3 次 → 熔断 error 态；之后配置写入也**不会**被拉起（`failures` 只在 spawn 成功时清零，无半开窗，config set / enable 不重置计数），只能重启内核解锁——恢复语义待决策（半开窗 / config set 清零 / enable 清零，见 TEST_LEDGER）。
+
 **壳可省**：如果目标二进制能直接读 JSON 配置、或壳能把 config.json 转成启动参数（`realm -l listen -r remote`），壳逻辑可以内联到最小，极端情况下 `plugin` 直接就是转发 wrapper。
 
-### 4.4 性能
+### 4.4 性能（2026-12-01 测试机实测回填）
 
 | 指标 | 对比裸跑 realm |
 |---|---|
-| 数据面吞吐 | **零损失**（设计目标，流量直接进 realm listen 的端口）|
-| 进程启动 | pre_exec 多 capset + prctl 两个 syscall（微秒级）+ 壳一次（毫秒级），待实测 |
-| 常驻内存 | **零额外**（壳 exec 替换成 realm，无壳常驻）|
-| 配变延迟 | CLI 写库（毫秒）+ 看门狗发现漂移（≤5s）+ stop/ensure（SIGTERM → 退出，目标几百毫秒）+ 壳 + exec（目标几毫秒）≈ **≤5s 生效、约 1s 中断（设计目标，待实测）** |
-| 恢复 | 看门狗自动拉起（崩溃自愈）+ 熔断机制 |
+| 数据面吞吐 | **零损失**（设计目标，流量直接进 realm listen 的端口；真机连通性已验：10022/10023 → 本机 sshd banner 直连，吞吐压测未做）|
+| 进程启动 | pre_exec 多 capset + prctl 两个 syscall（微秒级）+ 壳一次（毫秒级）；看门狗拉起实测：内核重启后 **0.21s** 进程就位 |
+| 常驻内存 | **零额外**（壳 exec 替换成 realm，无壳常驻；真机 ps 确认 supervisor 跟踪的 PID 即 realm 本体，uid=独立插件 UID 200897）|
+| 配变延迟 | 实测 **5.08s**（5s tick + stop/ensure + 壳 + exec）；中断窗口即 realm 重启间隙，TCP 由客户端自动重连 |
+| 恢复 | 看门狗自动拉起（崩溃自愈实测）+ 熔断机制（负面路径实测：缺配置 15s 内熔断；恢复通道缺口见 §4.3）|
 
 ### 4.5 生命周期
 
@@ -247,9 +249,11 @@ skiff plugin config set com.skiff.realm endpoints '[{"listen":"0.0.0.0:10022","r
 崩溃自愈：
   → realm 退出 → 看门狗（5s tick）发现 resident 不在跑 → ensure
   → 连续失败 3 次进熔断（error 态），看门狗不绕过
+  → ⚠ 熔断后无恢复通道（failures 仅 spawn 成功清零），恢复语义待决策（§4.3）
 
 禁用：
-  → supervisor.stop → SIGTERM → realm 退出 → listen 端口释放
+  → CLI 只写库（enabled=false）；看门狗（5s tick）发现 disabled 且仍在跑 → stop（2026-12-01 补）
+  → SIGTERM → realm 退出 → listen 端口释放
   → 数据目录保留（下次启用不丢配置）
 
 卸载：

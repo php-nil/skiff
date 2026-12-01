@@ -4,9 +4,29 @@
 
 ---
 
-## 8. 最近一次验收结论（截至 2026-11-27 13:10：还原后干净首装 + 一次就地升级）
+## 8. 最近一次验收结论（截至 2026-12-01 08:30：就地升级到 P5/exec_replace + realm 专项）
 
-**2026-11-27 干净首装 + 就地升级（当前包 `3fbf8e2` / 12,552,580 B / `baac26fb…`）：三组回归 106·32·20 全绿，浏览器 44 路由 0 FAIL**
+**2026-12-01 就地升级（当前包 head `ba3183a` / 15,068,667 B / `ad0c8a79…`）：accept 34/0/3，realm 全链路实测通过**
+
+- **前置与升级（通过）**：`d16bc26` 包升级轮。测试机直连 GitHub Release 下载资产（断连 1 次续传成功）→ 侧车 `sha256sum -c` OK → `sh install.sh --listen 0.0.0.0:18080 --tls off` exit **0**（`config.toml` 与 7 插件数据保留，official/ 变 8 包）。`accept.sh` **34 PASS / 0 FAIL / 3 SKIP**（SKIP：PF4 装后端口不适用 / A6h 已改密机器无口令文件 / B0 未传口令）；服务 active、前缀 `hbpdks37` 不变。
+- **realm 专项（通过，全部实测）**：
+  - 安装：`skiff plugin install … --yes`，验签 OK（指纹 `ed73de3e…`）、grants=0、沙箱降级警告符合当前形态；
+  - 拉起：内核重启后看门狗 **0.21s** 拉起；进程 uid **200897**（独立插件 UID），cmd 为 `/www/skiff/plugins/com.skiff.realm/versions/0.1.0/bin/amd64/realm -c …/data/realm.toml`——**supervisor 跟踪的 PID 即 exec 嵌套后的最终转发进程**（M2 形态落地验证）；
+  - 配置：`skiff plugin config com.skiff.realm endpoints '[]'` 写入 → spawn 重写 `data/config.json` → 壳渲染 realm.toml → exec realm；
+  - 转发：`0.0.0.0:10022`/`10023` → `127.0.0.1:22`，`/dev/tcp` 直连均吐 `SSH-2.0-OpenSSH_10.0p2 Debian-7+deb13u4` banner（数据面零中转）；
+  - 漂移：config set 后看门狗 stop+ensure，pid 24799→25023，**5.08s**（5s tick + 拉起，符合设计）；新值落 config.json；
+  - 启停：disable → `plugin list` disabled（进程停收敛见下「发现②」）；enable → 看门狗 8s 内重拉、转发恢复。
+- **负面路径（实测，符合设计）**：首装后未配置时，壳在 1s 静置窗内退出，内核判失败并带 stderr 尾巴（「config.json 缺少 endpoints」逐字可见），5s tick 重试 3 次后进熔断 error 态——崩溃循环防护生效。
+- **发现（2 项）**：
+  - ① **熔断无恢复通道**（待决策，见 TEST_LEDGER）：连续 3 次失败后 `ensure` 永远返回 CircuitOpen（`failures` 仅 spawn 成功清零，无半开/衰减；config set / enable 都不重置）。realm 这类「装好再配置」的 exec_replace 插件会稳定踩中：装完 15s 内熔断，配置好后不再被拉起，只能重启内核。本轮实测即踩中，靠 `systemctl restart skiff` 解锁。
+  - ② **disable 是孤儿运行态**：`skiff plugin disable` 只写库（CLI 独立进程无法通知 supervisor），常驻插件进程继续跑。已在看门狗补对称收敛（disabled 且在跑 → stop），随下一包生效；本轮机器上的包（`ba3183a`）尚未含此修复。
+- **未做**：realm 数据面吞吐对比裸跑（设计目标「零损失」未实测）；熔断恢复通道修复（待决策）；`requires_cap_net_bind_service=true` 的特权端口路径未在真机验证（realm manifest 取 false）。
+
+**2026-11-28 干净首装（包 `d16bc26` / 14,530,619 B / `0b0c0a14…`）：accept 47/0/2 + D0 4/0**
+
+- 前提与验收全文见 `docs/changes/2026-11-28.md`；要点：还原后干净首装（Debian 13 trixie）、`install.sh --listen 0.0.0.0:18080 --tls off --no-start` exit 0、前缀 `hbpdks37`、7 官方插件全装（沙箱降级）、SDUI 列表/新建页/详情 5 tab 无 panic、服务 430s 零 crash；同日追加 OpenResty + PHP 8.5 runtime 与三站点（静态 200 / 反代 502 目标空属预期 / PHP 200）。
+
+**2026-11-27 干净首装 + 就地升级（包 `3fbf8e2` / 12,552,580 B / `baac26fb…`）：三组回归 106·32·20 全绿，浏览器 44 路由 0 FAIL**
 
 - **前置与安装（通过）**：测试机还原为干净系统（无 `/etc/skiff`、无 `/www/skiff`、18080 空闲、Docker 29.7.2 在位、时钟已同步）。preflight **7 PASS / 1 SKIP**（PF3 需 `--now`）→ `sh install.sh --listen 0.0.0.0:18080 --tls off --no-start` exit **0** → 追加 `allow_insecure_http`、`allow_reduced_sandbox`、`[catalog]` → `systemctl start skiff`。`skiff.service` active、`/healthz` 200、前缀 **`gu9uhtu3`**、`skiff doctor` 全 ok、`official/` 7 包 + `public-key.txt`。
 - **升级（通过）**：`cda4553` → `3fbf8e2` 一次 `sh install.sh --no-start`（不传 `--listen/--tls`），exit 0、`/etc/skiff/config.toml` **逐字节相同**（`sha256=cc50e3b2…`）、前缀不变、7 插件与 2 容器全保留、`/healthz` 200。

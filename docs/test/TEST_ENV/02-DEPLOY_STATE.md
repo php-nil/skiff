@@ -6,37 +6,29 @@
 
 ## 5. 当前部署
 
-> **2026-11-27 还原后干净首装 + 一次就地升级（当前；包 `3fbf8e2`，`sha256=baac26fb…`）**
-> - 背景：测试机再次还原为干净系统，按「重新发版 → 干净首装 → 装插件/建环境/建站 → 全量测 → 修缺陷 → 重出包 → 就地升级 → 再测」跑完整一轮；本轮修掉一个站点生命周期缺陷（站点启停/别名/建站/默认站切换/删站误用重启容器），见 `docs/changes/2026-11-27.md` 四。
-> - **包序列**（都是 amd64 `skiff-0.1.0-x86_64-unknown-linux-musl.tar.gz`，覆盖同一 Release 资产）：
->   干净首装 `cda4553` 12,551,605 B `6b6074ea…`（CI `45938609570` 绿 / Release `45939138922`）→ **`3fbf8e2` 12,552,580 B `baac26fb3ee8933c303eb02b763d012145c2a622808f46779ee2e2981eeba1ef`（CI `45941201464` 绿 / Release `45942009500`，当前）**。
-> - **干净首装**：preflight 7/7 PASS（PF3 时钟需 `--now`、未传则 SKIP）→ `sh install.sh --listen 0.0.0.0:18080 --tls off --no-start` exit 0 → 追加 `allow_insecure_http`、`allow_reduced_sandbox`、`[catalog]` → `systemctl start skiff`。`skiff.service` active、`/healthz` 200、前缀 **`gu9uhtu3`**、`skiff doctor` 全 ok、`official/` 7 包 + `public-key.txt`。**`php-8.5` 不会自动创建**（代码里没有这条路径），本轮用 `POST /ui/v1/runtimes {"kind":"php","version":"8.5"}` 建实例（约 30 s 拉镜像 + 启动）。
-> - **就地升级**（`sh install.sh --no-start < /dev/null`，不传 `--listen/--tls`）：exit 0、`/etc/skiff/config.toml` 与升级前**逐字节相同**（`sha256=cc50e3b2…`）、前缀不变、`/healthz` 200、7 插件与 2 容器全保留。
-> - **能力面**：7 个官方插件（cron / firewall / ftp / guard / monitor / sources / testkit）全部已验签安装（沙箱降级：本机 landlock 检测未通过，需 `allow_reduced_sandbox = true`），各自以独立 UID 运行、RPC 可用；`php-8.5`（`php:8.5-fpm-alpine`，真实版本 `8.5.13`）running；OpenResty 已装；三站 `matrix.local`（PHP）/ `matrix-static.local`（静态）/ `matrix-proxy.local`（反代，上游 18081）均 200，PHP 页 `PHP Version 8.5.13`。
-> - **插件任务**：CLI `skiff plugin install` 不通知运行中的服务，manifest `[[task]]` 要到下次启动才种入（契约只承诺「启动装配 + Web 安装/升级成功后」）；本轮装完插件重启一次，任务中心出现 `plugin:com.skiff.guard:reconcile` / `monitor:sample` / `testkit:busy-probe` 三条。
-> - **自建镜像**：开发机 `target/debug/skiff-server.exe serve --dist target/skiff-server/dist --listen 0.0.0.0:8080 --http`；测试机三类清单 `source=registry`、`failed=false`。`serve` 是前台进程，随开发机会话退出（Windows 无 systemd）。
-> - **本轮验收**：`accept.sh` 34 PASS / 0 FAIL / 3 SKIP（preflight+A+D0）+ B 组 15 PASS / 0 FAIL / 1 SKIP；`round.sh` 106、`round_ext.sh` 32、`round_ext2.sh` 20，全 0 FAIL；浏览器 44 路由 **44 PASS / 0 FAIL**。
-> - **已知行为（非缺陷）**：reload 方式生效是异步收敛——加别名后首个请求仍 404、停站后首个请求仍 200，`0.2–0.5 s` 后变成预期值（旧 worker 排空期间按旧配置应答）；用例按「2 秒内收敛」判。保存 PHP 运行参数 = 重启 PHP 容器，同环境站点约 3.2 秒 503。
-> - 更早的部署轮次（2026-11-26 及以前）见 [03-DEPLOY_LOG.md](03-DEPLOY_LOG.md)。
+> **2026-12-01 就地升级（当前；包 head `ba3183a`，`sha256=ad0c8a79…`）**
+> - 背景：P5 ambient CAP_NET_BIND_SERVICE + exec_replace 内核原语 + realm 官方插件（`b436d09`）落地后的升级轮。链路上修掉四个 CI/验收问题（libc 符号、推送树不自洽、非 root 降权、budding.rs 过期断言），CI run（head `ba3183a`）**全绿**（含「单测（Linux）」）。见 `docs/changes/2026-12-01.md`。
+> - **包**：Release run `46539250859`（dispatch head `ba3183a`，`publish=true`、`release_tag=v0.1.0`）amd64 15,068,667 B `sha256=ad0c8a79c46d1d13892aad496596337f73bc774fe3e5feb14cfc46d5e683791c`（测试机 `sha256sum -c` 侧车 OK；官方 8 插件包含 `com.skiff.realm-0.1.0.wbpkg`）。
+> - **就地升级**：测试机直连 GitHub Release 下载（`--retry -C -` 断连续传）→ `sh install.sh --listen 0.0.0.0:18080 --tls off` exit 0（配置与 7 插件数据保留）→ accept.sh **34 PASS / 0 FAIL / 3 SKIP**（SKIP：PF4 装后不适用 / A6h 已改密 / B0 未传口令）。
+> - **realm 专项验收（通过）**：安装验签 OK → 看门狗拉起（内核重启后 0.21s）→ 进程 uid **200897** 独立插件 UID、exec 嵌套后最终进程即 vendor realm v2.9.6 → `plugin config com.skiff.realm endpoints …` 写入后漂移重启 **5.08s**（pid 24799→25023）→ 10022/10023 → 本机 sshd **SSH-2.0-OpenSSH_10.0p2 banner 直连**（数据面零中转）→ disable/enable 生命周期闭环（enable 后 8s 内看门狗重拉）。
+> - **两个验收发现**（修复合与待决策见 `docs/changes/2026-12-01.md` 与 [TEST_LEDGER.md](../TEST_LEDGER.md)）：① 熔断无恢复通道（首装未配置的 exec_replace 插件 15s 内烧完 3 次失败后永久 error，配置好也拉不起，只能重启内核）→ 待决策；② disable 只写库不停进程 → 已在看门狗补对称收敛（下一个包生效，当前机器包 `ba3183a` 未含）。
+> - 更早的部署轮次见 [03-DEPLOY_LOG.md](03-DEPLOY_LOG.md)。
 
 ## 6. Release 资产台账（当前资产；历史坐标见 03-DEPLOY_LOG.md）
 
 测试期只有 `v0.1.0` 一个 tag，**每次 dispatch 都用 `--clobber` 覆盖同一 Release 的同名资产**，因此「某轮的资产 sha」只在该轮有效；对比历史请查 [03-DEPLOY_LOG.md](03-DEPLOY_LOG.md) 的坐标表。
 
-- **当前资产来源**：Release run `45942009500`（dispatch `ref=main`，head `3fbf8e2`，`publish=true`、`release_tag=v0.1.0`），success；资产覆盖于 2026-11-27 04:57 UTC（本机 12:57）。
-- **tag 与资产不同源**：tag `v0.1.0` 仍指向 `ef7058b2cdc622f300cdc97c4466e482d105740c`，与资产构建提交（`3fbf8e2`）不同——这是「不移动 tag + dispatch 覆盖资产」的约定结果。
-- **本轮（11-27）同一 Release 覆盖两次**（`cda4553`→`3fbf8e2`），下表只列最后一次；`cda4553` 的坐标为 12,551,605 B `6b6074ea…`（Release `45939138922`）。历史轮次的覆盖记录见 [03-DEPLOY_LOG.md](03-DEPLOY_LOG.md)。
+- **当前资产来源**：Release run `46539250859`（dispatch `ref=main`，head `ba3183a`，`publish=true`、`release_tag=v0.1.0`），success；资产覆盖于 2026-11-30 23:52 UTC（本机 12-01 07:52）。本轮改用 **tag 不可用时由 dispatch 触发**（同前），但**测试机取包路径从 api.github.com artifact 改为 Release 资产直连下载**（匿名可用，`--retry -C -` 续传过 GitHub 偶发 reset）。
+- **tag 与资产不同源**：tag `v0.1.0` 仍指向 `ef7058b2cdc622f300cdc97c4466e482d105740c`，与资产构建提交（`ba3183a`）不同——这是「不移动 tag + dispatch 覆盖资产」的约定结果。
+- 本轮覆盖 11-28 `d16bc26` 的资产，下表只列当前。
 
 | 资产 | 大小 | sha256 |
 | --- | --- | --- |
-| `skiff-0.1.0-x86_64-unknown-linux-musl.tar.gz` | 12,552,580 B | `baac26fb3ee8933c303eb02b763d012145c2a622808f46779ee2e2981eeba1ef` |
+| `skiff-0.1.0-x86_64-unknown-linux-musl.tar.gz` | 15,068,667 B | `ad0c8a79c46d1d13892aad496596337f73bc774fe3e5feb14cfc46d5e683791c` |
 | `skiff-0.1.0-x86_64-unknown-linux-musl.tar.gz.sha256` | 111 B | 侧车，内容即上一行摘要 |
-| `skiff-0.1.0-aarch64-unknown-linux-musl.tar.gz` | 11,985,180 B | 本轮未下载（仅 amd64 实测） |
-| `skiff-server-x86_64-unknown-linux-musl` | 4,031,200 B | `e8cde7ad42d427aa139dfe6a43d59f7e9e6612fe43d77143cd9aac4cc35a7fde`（本轮未下载） |
-| `skiff-server-aarch64-unknown-linux-musl` | 3,256,464 B | `0974d954…`（本轮未下载） |
-| `checksums.txt` | 434 B | `bfb03f6cf56565a8d2ab5ad70497a70d0ac80905da15a18296ffc470d56e1739` |
+| `skiff-0.1.0-aarch64-unknown-linux-musl.tar.gz` | 本轮已构建并覆盖资产，未下载实测 | 见 Release `checksums.txt` |
 
-- **下载与核对**：测试机 `curl` 直连 GitHub Release → 侧车 `sha256sum -c` → 包内 `checksums.txt` 复核（本轮两次出包都做了双验，全 OK；GitHub 下载偶发 `OpenSSL ... unexpected eof`，用 `--retry 3 -C -` 续传即可）。侧车声明的文件名带版本号，落盘改名会让 `sha256sum -c` 报 `FAILED open or read`——先按原名存再校验。
+- **下载与核对**：测试机 `curl -L --retry -C -` 直连 GitHub Release → 侧车 `sha256sum -c` → 包内 `checksums.txt` 复核（本轮侧车 OK）。GitHub 下载偶发连接重置，续传循环 6 次内成功。
 - **Release 触发方式**：开发机用 git credential manager 取 token 后 `POST .../actions/workflows/release.yml/dispatches`（`version=0.1.0`、`publish=true`、`release_tag=v0.1.0`、`skip_plugins=false`）。
 
 ### 6.1 镜像侧产物（开发机 `serve` 托管，2026-11-25）
