@@ -6,25 +6,27 @@
 
 ## 5. 当前部署
 
-> **2026-12-01 干净首装（当前；包 head `7719d49`）**
-> - 背景：上游 budding 1.8.9 同步（新增 echarts/office/pdf Pack + 完整 dataExp/visibleOn 条件）+ 测试机整体还原。CI Run `46613279795` **全绿**（11/11，含 Linux 单测 155 passed）。Release Run `46614991783` success。commit 链：`799e0da`（产物同步）→ `c4b2355`（断言修）→ `c9d01d1`（fmt）→ `366da6f`（forEach 断言）→ `7719d49`（forEach 最终断言）。
-> - **包**：Release run `46614991783`（dispatch head `7719d49`，`publish=true`、`release_tag=v0.1.0`）amd64 16,070,318 B。
-> - **干净首装**：测试机直连 GitHub Release 下载 → `sh install.sh --listen 0.0.0.0:18080 --tls off --no-start` exit 0 → `systemctl start skiff` → healthz OK。安装自动建 skiff-plugins/skiff-web(201000) 运行组、自动信任官方发布包公钥（8 插件未自动安装）、Docker 29.7.2 自动就绪。
-> - **验收全 PASS**（浏览器 6 步）：① 登录页渲染 ✅；② admin 登录跳概览 ✅；③ 管理壳完整 ✅；④ 控制台零错误 ✅；⑤ budding 1.8.9 资源全部 HTTP 200（10 个：主包 JS/CSS + code/terminal/echarts/office/pdf 5 Pack + 图标 CSS/woff2 + boot.js）✅；⑥ Dashboard/Docker(5 子页)/Sites/Files 多页面导航零控制台错误 ✅。
-> - **访问**：`http://10.10.15.4:18080/mauxi352/login`，用户 `admin`，初始口令文件 `/www/skiff/initial-admin.txt`。
+> **2026-12-01 就地升级：三级菜单竞态 / 运行环境清单降噪 / 文件管理表格化（当前；包 head `c686830`）**
+> - 背景：测试机报四个 UI 问题（`/sites/web` 偶发 `insertBefore` 渲染失败、三级菜单断链；
+>   新建运行环境弹窗暴露原始清单地址与失败原文且开页触发多次清单请求；文件管理交互差）。
+>   CI Run `46635726079` 全绿；Release run `46636644118` success。
+> - **包**：Release run `46636644118`（dispatch head `c686830`，`publish=true`、`release_tag=v0.1.0`）amd64 16,069,676 B `58c93ff7…fd7c`（测试机侧车 `sha256sum -c` OK）。
+> - **升级**：`sh install.sh --listen 0.0.0.0:18080 --tls off --no-start` exit 0 → `systemctl restart skiff`；前缀 `mauxi352`、`config.toml`、官方插件与容器保留；`/healthz` 200，`skiff.css?v=55` / `budding-boot.js?v=55` 生效。
+> - **验收（浏览器 3 组 PASS）**：① `/sites/web` 及列表 / 运行环境 / Web 服务三次切换正文重绘、无 `insertBefore` 报错，页内三级菜单 3 项可点；② 新建运行环境弹窗无「清单获取失败」与 `10.66.52.7`，版本下拉 7 个版本可展开；③ 文件管理为带表头表格（名称/大小/修改时间/权限/属主/操作），行操作仅下载/重命名/删除，展开行含复制/权限/属主/压缩，「位置」卡含上级目录/刷新/回收站/配额管理。
+> - **访问**：`http://10.10.15.4:18080/mauxi352/login`，用户 `admin`，初始口令文件 `/www/skiff/initial-admin.txt`（口令见文件）。
 > - 更早的部署轮次见 [03-DEPLOY_LOG.md](03-DEPLOY_LOG.md)。
 
 ## 6. Release 资产台账（当前资产；历史坐标见 03-DEPLOY_LOG.md）
 
 测试期只有 `v0.1.0` 一个 tag，**每次 dispatch 都用 `--clobber` 覆盖同一 Release 的同名资产**，因此「某轮的资产 sha」只在该轮有效；对比历史请查 [03-DEPLOY_LOG.md](03-DEPLOY_LOG.md) 的坐标表。
 
-- **当前资产来源**：Release run `46614991783`（dispatch `ref=main`，head `7719d49`，`publish=true`、`release_tag=v0.1.0`），success；资产覆盖于 2026-12-01 09:25 UTC。本轮为测试机还原后的干净首装，测试机取包路径不变。
-- **tag 与资产不同源**：tag `v0.1.0` 仍指向 `ef7058b2cdc622f300cdc97c4466e482d105740c`，与资产构建提交（`7719d49`）不同——这是「不移动 tag + dispatch 覆盖资产」的约定结果。
-- 本轮覆盖了上一轮 `46539250859` 的资产，下表只列当前。
+- **当前资产来源**：Release run `46636644118`（dispatch `ref=main`，head `c686830`，`publish=true`、`release_tag=v0.1.0`），success；资产覆盖于 2026-12-01 11:35 UTC。
+- **tag 与资产不同源**：tag `v0.1.0` 仍指向 `ef7058b2cdc622f300cdc97c4466e482d105740c`，与资产构建提交（`c686830`）不同——这是「不移动 tag + dispatch 覆盖资产」的约定结果。
+- 本轮覆盖了上一轮 `46614991783` 的资产，下表只列当前。
 
 | 资产 | 大小 | sha256 |
 | --- | --- | --- |
-| `skiff-0.1.0-x86_64-unknown-linux-musl.tar.gz` | 16,070,318 B | 见 Release `checksums.txt`（head `7719d49` 构建） |
+| `skiff-0.1.0-x86_64-unknown-linux-musl.tar.gz` | 16,069,676 B | `58c93ff73f27d6ffbac8b70c076bf3b757a5c216af4d1d8fdfa982ce0148fd7c`（head `c686830`） |
 | `skiff-0.1.0-x86_64-unknown-linux-musl.tar.gz.sha256` | 111 B | 侧车，内容即上一行摘要 |
 | `skiff-0.1.0-aarch64-unknown-linux-musl.tar.gz` | 本轮已构建并覆盖资产，未下载实测 | 见 Release `checksums.txt` |
 
