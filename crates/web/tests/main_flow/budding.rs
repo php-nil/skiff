@@ -768,10 +768,15 @@ fn budding_boot_host_bridge_and_file_entries_present() {
         assert!(js.contains(needle), "宿主桥/文件入口缺失：{needle}");
     }
     // 文件目录行模板已迁到 JSON 资产：解压入口按文件类型显隐的声明在这里。
+    // 表格行作用域是扁平行字段（不是 virtual-list 的 `item`）。
     let file_row = include_str!("../../static/budding/pages/_file-row.json");
     assert!(
-        file_row.contains("\"visibleOn\": \"${item.can_extract}\""),
+        file_row.contains("\"visibleOn\": \"${can_extract}\""),
         "文件行模板缺少解压入口的显隐条件"
+    );
+    assert!(
+        !file_row.contains("${item."),
+        "行模板已用于表格（扁平行字段），不能再引用虚拟列表的 item.*"
     );
     // 站点删除的确认链已随 Schema 迁到服务端（`site_page/overview.rs`），
     // 静态守门跟着挪。site_page.rs 已按 tab 拆为 site_page/ 子目录（C14 重构）。

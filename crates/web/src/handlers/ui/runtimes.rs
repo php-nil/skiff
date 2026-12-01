@@ -76,24 +76,10 @@ pub async fn runtimes(
         })
         .collect();
     let (items, next_cursor, total) = paginate(rows, clamp_limit(q.limit), q.cursor.as_deref());
-    if q.with_schema {
-        // 清单过期或缺失时后台预热一次：不阻塞这次渲染，下次打开弹窗即为最新。
-        // 三类各预热一份（Node.js / Rust 也可能被镜像服务发布清单）。
-        if skiff_app::runtime_index::remote_enabled(&state) {
-            for kind in skiff_app::runtime_index::KINDS {
-                let stale =
-                    skiff_app::runtime_index::cached(&state, kind).is_none_or(|i| !i.fresh());
-                if !stale {
-                    continue;
-                }
-                let st = Arc::clone(&state);
-                let kind = kind.to_string();
-                tokio::spawn(async move {
-                    let _ = skiff_app::runtime_index::load(&st, &kind, false).await;
-                });
-            }
-        }
-    }
+    // 不在这里预热版本清单：列表页每打开一次就按类型 fan-out 拉一遍，会随类型数线性
+    // 增长（且镜像不可达时每次都撞 6 秒超时并留下失败记录）。清单统一按需获取——
+    // 用户点页头「刷新版本清单」时 `GET /runtimes/versions?refresh=true` 同步拉一次，
+    // 其余情况用 10 分钟缓存或内置副本 / 目录大版本。
     let schema = q
         .with_schema
         .then(|| super::runtimes_page::runtimes_schema(&catalog_json(&state), total as i64));

@@ -1,7 +1,7 @@
 {
   "type": "flex",
   "props": {
-    "gap": 10,
+    "gap": 8,
     "align": "center"
   },
   "content": {
@@ -9,42 +9,9 @@
       {
         "type": "button",
         "props": {
-          "text": "${item.name_label}",
-          "variant": "text"
-        },
-        "onEvent": {
-          "click": {
-            "actions": [
-              {
-                "type": "skiffFileOpen",
-                "props": {
-                  "path": "${item.path}",
-                  "dir": "${item.dir}"
-                }
-              }
-            ]
-          }
-        }
-      },
-      {
-        "type": "text",
-        "props": {
-          "text": "${item.size_label}",
-          "size": "small"
-        }
-      },
-      {
-        "type": "text",
-        "props": {
-          "text": "${item.mtime_label}",
-          "size": "small"
-        }
-      },
-      {
-        "type": "button",
-        "props": {
           "text": "下载",
-          "variant": "text"
+          "variant": "text",
+          "size": "small"
         },
         "onEvent": {
           "click": {
@@ -52,8 +19,8 @@
               {
                 "type": "skiffFileDownload",
                 "props": {
-                  "path": "${item.path}",
-                  "dir": "${item.dir}"
+                  "path": "${path}",
+                  "dir": "${dir}"
                 }
               }
             ]
@@ -65,6 +32,7 @@
         "props": {
           "text": "重命名",
           "variant": "text",
+          "size": "small",
           "color": "primary"
         },
         "action": {
@@ -79,7 +47,7 @@
                 "type": "alert",
                 "props": {
                   "type": "info",
-                  "text": "当前路径：${item.path}"
+                  "text": "当前路径：${path}"
                 }
               },
               {
@@ -93,8 +61,8 @@
                     {
                       "type": "skiffFileRename",
                       "props": {
-                        "path": "${item.path}",
-                        "name": "${item.name}",
+                        "path": "${path}",
+                        "name": "${name}",
                         "inLayer": true
                       }
                     }
@@ -106,7 +74,7 @@
                     "props": {
                       "name": "name",
                       "label": "新的名称",
-                      "defaultValue": "${item.name}",
+                      "defaultValue": "${name}",
                       "required": true,
                       "rules": {
                         "required": true,
@@ -153,7 +121,7 @@
         "props": {
           "text": "复制",
           "variant": "text",
-          "color": "primary"
+          "size": "small"
         },
         "action": {
           "type": "dialog",
@@ -167,7 +135,7 @@
                 "type": "alert",
                 "props": {
                   "type": "info",
-                  "text": "源路径：${item.path}"
+                  "text": "源路径：${path}"
                 }
               },
               {
@@ -181,7 +149,7 @@
                     {
                       "type": "skiffFileCopy",
                       "props": {
-                        "path": "${item.path}",
+                        "path": "${path}",
                         "inLayer": true
                       }
                     }
@@ -247,7 +215,7 @@
         "props": {
           "text": "权限",
           "variant": "text",
-          "color": "primary"
+          "size": "small"
         },
         "action": {
           "type": "dialog",
@@ -261,7 +229,7 @@
                 "type": "alert",
                 "props": {
                   "type": "info",
-                  "text": "路径：${item.path} · 当前 ${item.mode_label}"
+                  "text": "路径：${path} · 当前 ${mode_label}"
                 }
               },
               {
@@ -275,7 +243,7 @@
                     {
                       "type": "skiffFileChmod",
                       "props": {
-                        "path": "${item.path}",
+                        "path": "${path}",
                         "inLayer": true
                       }
                     }
@@ -334,7 +302,7 @@
         "props": {
           "text": "属主",
           "variant": "text",
-          "color": "primary"
+          "size": "small"
         },
         "action": {
           "type": "dialog",
@@ -348,7 +316,7 @@
                 "type": "alert",
                 "props": {
                   "type": "info",
-                  "text": "路径：${item.path} · 当前 ${item.owner_label}"
+                  "text": "路径：${path} · 当前 ${owner_label}"
                 }
               },
               {
@@ -362,7 +330,7 @@
                     {
                       "type": "skiffFileChown",
                       "props": {
-                        "path": "${item.path}",
+                        "path": "${path}",
                         "inLayer": true
                       }
                     }
@@ -436,7 +404,7 @@
         "props": {
           "text": "压缩",
           "variant": "text",
-          "color": "primary"
+          "size": "small"
         },
         "action": {
           "type": "dialog",
@@ -450,7 +418,7 @@
                 "type": "alert",
                 "props": {
                   "type": "info",
-                  "text": "源路径：${item.path}"
+                  "text": "源路径：${path}"
                 }
               },
               {
@@ -464,7 +432,7 @@
                     {
                       "type": "skiffFileArchive",
                       "props": {
-                        "path": "${item.path}",
+                        "path": "${path}",
                         "inLayer": true
                       }
                     }
@@ -547,9 +515,10 @@
         "type": "button",
         "props": {
           "text": "解压",
-          "variant": "text"
+          "variant": "text",
+          "size": "small"
         },
-        "visibleOn": "${item.can_extract}",
+        "visibleOn": "${can_extract}",
         "action": {
           "type": "dialog",
           "props": {
@@ -561,7 +530,7 @@
               {
                 "type": "text",
                 "props": {
-                  "text": "压缩包：${item.path}"
+                  "text": "压缩包：${path}"
                 }
               },
               {
@@ -575,7 +544,7 @@
                     {
                       "type": "skiffFileExtract",
                       "props": {
-                        "path": "${item.path}",
+                        "path": "${path}",
                         "inLayer": true
                       }
                     }
@@ -641,6 +610,7 @@
         "props": {
           "text": "删除",
           "variant": "text",
+          "size": "small",
           "color": "danger"
         },
         "onEvent": {
@@ -649,8 +619,8 @@
               {
                 "type": "skiffFileRemove",
                 "props": {
-                  "path": "${item.path}",
-                  "name": "${item.name}"
+                  "path": "${path}",
+                  "name": "${name}"
                 }
               }
             ]

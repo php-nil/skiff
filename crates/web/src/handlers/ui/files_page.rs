@@ -1,7 +1,8 @@
 //! 文件管理页族：目录浏览 / 代码查看器 / 回收站 / 配额。
 //!
-//! 目录行模板是纯静态结构（`static/budding/pages/_file-row.json`），这里只注入
-//! 数据与当前路径；行内的弹窗按钮沿用宿主同名动作，弹窗注册由壳脚本统一补录。
+//! 目录用表格（表头 + 列对齐），行操作模板是纯静态结构
+//! （`static/budding/pages/_file-row.json`）：高频动作进「操作」列，低频动作进展开行，
+//! 这里只注入数据、当前路径与「位置」卡导航；行内弹窗按钮沿用宿主同名动作。
 
 use super::schema_kit::{self as kit, flag, rows, text, TableOpts, API_BASE};
 use crate::util::{encode_uri_component, human_size};
@@ -34,6 +35,39 @@ fn mode_label(mode: Option<i64>) -> String {
 fn row_template() -> Value {
     serde_json::from_str(FILE_ROW)
         .unwrap_or_else(|_| json!({ "type": "text", "props": { "text": "行模板缺失" } }))
+}
+
+/// 行模板拆成两组：表格「操作」列放高频动作，其余收进展开行。
+///
+/// 单一来源仍是 `_file-row.json`：这里只按按钮文案分流，新增低频操作只改 JSON；
+/// 新增高频操作需要同时改这里的白名单（`下载 / 重命名 / 删除`）。
+fn row_action_groups() -> (Vec<Value>, Value) {
+    let nodes = row_template()
+        .pointer("/content/body")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let mut quick = Vec::new();
+    let mut more = Vec::new();
+    for node in nodes {
+        match node
+            .pointer("/props/text")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+        {
+            "下载" | "重命名" | "删除" => quick.push(node),
+            _ => more.push(node),
+        }
+    }
+    let mut expand = vec![json!({
+        "type": "text",
+        "props": { "text": "路径：${path}", "size": "small" }
+    })];
+    expand.extend(more);
+    (
+        quick,
+        kit::flex(json!({ "gap": 8, "align": "center" }), expand),
+    )
 }
 
 /// 目录页：位置卡（面包屑 + 根）+ 目录内容 + 操作工具栏。
@@ -82,20 +116,39 @@ pub fn files_schema(data: &Value, can_admin: bool) -> Value {
                 .collect(),
         )
     };
-    body.push(kit::card(
-        "位置",
-        vec![kit::flex(json!({"gap": 4}), crumbs), roots_node],
-    ));
-
-    if can_admin {
-        body.push(kit::flex(
-            json!({ "gap": 12 }),
-            vec![
-                kit::link("回收站", "${prefix}/files/trash"),
-                kit::link("配额管理", "${prefix}/files/quotas"),
-            ],
+    // 浏览导航（上级 / 刷新 / 回收站 / 配额）收进「位置」卡：页头只留三个写操作，
+    // 避免每个目录都要在正文与页头之间来回找按钮。
+    let parent = {
+        let trimmed = path.trim_end_matches('/');
+        match trimmed.rfind('/') {
+            Some(0) | None => "/".to_string(),
+            Some(idx) => trimmed[..idx].to_string(),
+        }
+    };
+    let mut nav = Vec::new();
+    if parent != path {
+        nav.push(kit::action_button(
+            "上级目录",
+            vec![json!({
+                "type": "navigate",
+                "props": { "url": format!("${{prefix}}/files?path={}", encode_uri_component(&parent)) }
+            })],
+            "tonal",
         ));
     }
+    nav.push(kit::action_button("刷新", vec![kit::reload_page()], "text"));
+    if can_admin {
+        nav.push(kit::link("回收站", "${prefix}/files/trash"));
+        nav.push(kit::link("配额管理", "${prefix}/files/quotas"));
+    }
+    body.push(kit::card(
+        "位置",
+        vec![
+            kit::flex(json!({"gap": 4}), crumbs),
+            roots_node,
+            kit::flex(json!({"gap": 12}), nav),
+        ],
+    ));
 
     let items: Vec<Value> = rows(data, "/entries")
         .iter()
@@ -120,20 +173,37 @@ pub fn files_schema(data: &Value, can_admin: bool) -> Value {
         })
         .collect();
     let count = items.len();
-    body.push(json!({
-        "type": "virtual-list",
-        "props": {
-            "items": items,
-            "itemKey": "path",
-            "itemHeight": 52,
-            "height": 560,
-            "emptyText": "目录为空",
-            "ariaLabel": "目录条目"
+    // 目录内容改用表格：有表头、列对齐，行点击进目录 / 打开文件。
+    // 行操作列只放高频三件事（下载 / 重命名 / 删除），复制 / 权限 / 属主 / 压缩 /
+    // 解压收进展开行——此前 8 个按钮平铺在每一行，既挤又没有列语义。
+    let (quick, more) = row_action_groups();
+    let mut table = kit::table(
+        json!([
+            { "key": "name_label", "label": "名称" },
+            { "key": "size_label", "label": "大小", "align": "right" },
+            { "key": "mtime_label", "label": "修改时间" },
+            { "key": "mode_label", "label": "权限", "align": "center" },
+            { "key": "owner_label", "label": "属主" }
+        ]),
+        json!(items),
+        "path",
+        TableOpts {
+            empty_text: Some("目录为空".to_string()),
+            height: Some(520),
+            expand: Some(more),
         },
-        "content": { "body": [ row_template() ] }
-    }));
+    );
+    table["onEvent"] = json!({
+        "rowClick": { "actions": [{
+            "type": "skiffFileOpen",
+            "props": { "path": "${path}", "dir": "${dir}" }
+        }] }
+    });
+    table["props"]["actionsLabel"] = json!("操作");
+    table["props"]["rowActions"] = json!(quick);
+    body.push(table);
     body.push(kit::small_text(format!(
-        "共 {count} 项；目录在前、按名称排序。删除进回收站，可在回收站恢复。"
+        "共 {count} 项；目录在前、按名称排序。点击行进入目录 / 打开文件；删除进回收站，可在回收站恢复。"
     )));
 
     // 工具栏：三个按钮分别触发弹窗，避免内联表单挤爆首屏。
@@ -651,6 +721,53 @@ mod tests {
                 }
             }
             _ => {}
+        }
+    }
+
+    /// 目录页用表格：表头列、行点击打开、行操作只保留高频三项，其余进展开行。
+    #[test]
+    fn files_directory_uses_table_with_grouped_actions() {
+        let data = serde_json::json!({
+            "path": "/www",
+            "roots": [],
+            "entries": [{
+                "name": "a.txt",
+                "path": "/www/a.txt",
+                "dir": false,
+                "size": 10,
+                "mtime": "2026-12-01T02:00:00Z",
+                "mode": 420,
+                "owner": "root"
+            }],
+            "truncated": false
+        });
+        let page = files_schema(&data, true);
+        let table = page["body"]
+            .as_array()
+            .and_then(|rows| rows.iter().find(|n| n["type"] == "table"))
+            .expect("目录内容必须渲染为表格");
+        let actions: Vec<&str> = table["props"]["rowActions"]
+            .as_array()
+            .expect("行操作列不能为空")
+            .iter()
+            .filter_map(|b| b["props"]["text"].as_str())
+            .collect();
+        assert_eq!(actions, vec!["下载", "重命名", "删除"]);
+        let expand = table["props"]["expand"].to_string();
+        for needle in ["复制", "权限", "属主", "压缩", "解压", "路径：${path}"] {
+            assert!(
+                expand.contains(needle),
+                "展开行缺少低频操作 {needle}：{expand}"
+            );
+        }
+        assert!(
+            page.to_string().contains("\"rowClick\""),
+            "点击行应能进入目录 / 打开文件"
+        );
+        // 导航入口（上级 / 刷新 / 回收站 / 配额）在「位置」卡里。
+        let text = page.to_string();
+        for needle in ["上级目录", "刷新", "回收站", "配额管理"] {
+            assert!(text.contains(needle), "目录页缺少导航入口 {needle}");
         }
     }
 

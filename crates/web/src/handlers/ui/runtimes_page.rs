@@ -121,8 +121,6 @@ fn create_dialog(catalog: &Value) -> Value {
     })];
     let mut initial = serde_json::Map::new();
     initial.insert("kind".into(), json!(default_kind));
-    let mut notes: Vec<String> = Vec::new();
-    let mut index_dir = String::new();
     let kind_rows = catalog
         .pointer("/kinds")
         .and_then(Value::as_array)
@@ -135,10 +133,6 @@ fn create_dialog(catalog: &Value) -> Value {
         }
         let label = text(entry, "/label");
         let versions = kind_versions(catalog, key, label);
-        if index_dir.is_empty() {
-            index_dir = index_url_dir(catalog, key);
-        }
-        notes.push(versions.note);
         if versions.items.is_empty() {
             // 目录里没有该类型的版本（理论上不会）：只留「自定义版本」兜底。
             continue;
@@ -150,7 +144,10 @@ fn create_dialog(catalog: &Value) -> Value {
                 "name": format!("version_{key}"),
                 "label": format!("版本（{label}）"),
                 "items": versions.items,
-                "hint": "选项由镜像服务发布（未发布时用目录里的大版本）；清单里没有的版本，填下方「自定义版本」。",
+                "hint": format!(
+                    "{}。清单里没有的版本，填下方「自定义版本」。",
+                    versions.note
+                ),
             }
         }));
         initial.insert(format!("version_{key}"), json!(versions.default));
@@ -178,20 +175,11 @@ fn create_dialog(catalog: &Value) -> Value {
     }));
     initial.insert("apk_mirror".into(), json!(default_mirror));
 
-    // 固定路径要写进提示：用户看到「清单是哪来的」，出问题也不必猜地址。
-    let files: Vec<&str> = skiff_app::runtime_index::KINDS
-        .iter()
-        .filter_map(|kind| skiff_app::runtime_index::index_file(kind))
-        .collect();
-    let path_note = if index_dir.is_empty() {
-        String::new()
-    } else {
-        format!("清单固定路径：{index_dir}/{}。", files.join(" / "))
-    };
-    let notice = format!(
-        "版本清单来源：{}。{path_note}PHP 会按所选版本拉取并安装默认扩展；Node.js / Rust 按所选版本拉镜像启动。安装进度在列表状态列与详情日志中显示。",
-        notes.join("；")
-    );
+    // 弹窗顶部的提示只放固定说明：版本来源细节（含镜像地址、失败原因）改由下方
+    // 版本下拉的 hint 承担。这里曾把 `清单获取失败：请求 <url> 失败` 原样拼进来，
+    // 镜像不可达时首屏最显眼的位置变成一排报错 + 内网地址，用户第一眼只看到「坏了」。
+    // 具体来源仍逐类型列在下拉 hint 上，排查时点「刷新版本清单」看 toast 即可。
+    let notice = "版本默认取自镜像服务清单，取不到时回退内置副本 / 目录大版本；清单里没有的版本直接填「自定义版本」。PHP 会按所选版本拉取并安装默认扩展；Node.js / Rust 按所选版本拉镜像启动。安装进度在列表状态列与详情日志中显示。";
     kit::dialog_form_button(kit::DialogForm {
         text: "新建运行环境",
         variant: "flat",
@@ -201,7 +189,7 @@ fn create_dialog(catalog: &Value) -> Value {
         fields,
         initial: Some(Value::Object(initial)),
         submit_text: "创建并安装",
-        notice: &notice,
+        notice,
     })
 }
 
@@ -235,14 +223,6 @@ fn catalog_versions(catalog: &Value, kind: &str) -> Vec<String> {
             .and_then(|list| list.iter().find(|k| text(k, "/key") == kind)),
         "/versions",
     )
-}
-
-/// 清单的固定目录（把 `<kind>.json` 去掉），只用于提示文案；没有镜像基址时为空。
-fn index_url_dir(catalog: &Value, kind: &str) -> String {
-    let url = text(catalog, &format!("/version_indexes/{kind}/url"));
-    url.rsplit_once('/')
-        .map(|(dir, _)| dir.to_string())
-        .unwrap_or_default()
 }
 
 fn kind_versions(catalog: &Value, kind: &str, label: &str) -> KindVersions {
@@ -305,12 +285,15 @@ fn kind_versions(catalog: &Value, kind: &str, label: &str) -> KindVersions {
     } else {
         "目录大版本"
     };
+    // 来源说明只进版本下拉的 hint：不拼原始 URL，也不把网络失败原文抛给用户
+    // （`error` 里带着镜像地址，显示在弹窗顶部等于把首屏变成报错页）。失败与否
+    // 只落成一句可执行的提示，具体原因留在服务端缓存与「刷新版本清单」的 toast 里。
     let note = if source == "registry" {
         format!("{label} 镜像服务 · {} 个版本", versions.len())
     } else if !error.is_empty() {
-        format!("{label} {fallback}：{error}")
+        format!("{label} {fallback}（最新清单暂不可用，可点右上「刷新版本清单」重试）")
     } else if pending && remote {
-        format!("{label} {fallback}（点右上「刷新版本清单」取最新）")
+        format!("{label} {fallback}（可点右上「刷新版本清单」取最新）")
     } else {
         format!("{label} {fallback}")
     };
@@ -915,20 +898,28 @@ mod tests {
         assert_eq!(values, vec!["8.5", "8.4", "8.3"], "回退到目录大版本");
     }
 
-    /// 拉取失败要把原因显示在弹窗提示里，不能静默少几版。
+    /// 拉取失败不能把原始报错（含请求地址）抛到弹窗顶部：只留一句可执行的提示。
     #[test]
-    fn index_error_is_surfaced_in_notice() {
+    fn index_error_is_reported_without_raw_detail() {
         let cat = catalog(
             &["8.5", "8.4", "8.3"],
             "catalog",
-            "清单获取失败：连接超时",
+            "清单获取失败：请求 `http://10.66.52.7:8080/channels/stable/runtime-index/php.json` 失败",
             false,
         );
         let page = runtimes_schema(&cat, 0);
         let text = page.to_string();
         assert!(
-            text.contains("清单获取失败：连接超时"),
-            "失败原因必须出现在页面上"
+            !text.contains("10.66.52.7"),
+            "弹窗里不得出现原始清单地址：{text}"
+        );
+        assert!(
+            !text.contains("清单获取失败"),
+            "不得把网络失败原文塞进弹窗提示：{text}"
+        );
+        assert!(
+            text.contains("最新清单暂不可用") && text.contains("刷新版本清单"),
+            "失败要落成一句可执行的提示（可重试），而不是静默：{text}"
         );
     }
 
@@ -973,20 +964,20 @@ mod tests {
         );
     }
 
-    /// 固定路径必须显示在提示里：出问题不必猜清单来自哪里。
+    /// 清单地址属于排查信息，不该占弹窗首屏：页面只保留简短来源说明。
     #[test]
-    fn notice_shows_fixed_index_url() {
+    fn notice_omits_raw_index_url() {
         let mut cat = catalog(&["8.5.13"], "registry", "", false);
         cat["version_indexes"]["php"]["url"] =
             json!("http://10.66.52.7:8080/channels/stable/runtime-index/php.json");
         let page = runtimes_schema(&cat, 0).to_string();
         assert!(
-            page.contains("channels/stable/runtime-index"),
-            "提示里应给出清单的固定路径：{page}"
+            !page.contains("channels/stable/runtime-index") && !page.contains("10.66.52.7"),
+            "提示里不应出现清单原始地址：{page}"
         );
         assert!(
-            page.contains("php.json / node.json / rust.json"),
-            "提示里应说明按类型取哪几个文件：{page}"
+            page.contains("镜像服务 · 1 个版本"),
+            "来源说明仍要能看出清单是镜像服务给的：{page}"
         );
     }
 }

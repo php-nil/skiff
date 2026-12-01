@@ -204,11 +204,16 @@
 - `GET /{p}/files` 交付 budding 原生页：**平铺目录 + 面包屑，不做目录树**（负责人定案：禁止树形；原 F3 缺口按降级口径关闭）。
 - `GET /ui/v1/files?path=` 返回 `{path,parent,roots[],entries[],truncated,max_edit_bytes,upload_chunk_bytes}`；条目 `{name,path,dir,symlink,size,mtime,mode,owner,nlink,link_target}`，`mtime` 为 RFC3339 UTC 或 `null`（D9）。默认路径是 Web 根；授权沿用 `FILE_BROWSE`（仅 Admin），路径硬拒 / 配额 / 审计仍由 `AdminFs` + `skiff-fs` 单一来源决定。
 - 写动作：`POST /ui/v1/files/mkdir`（`FILE_WRITE`）、`POST /ui/v1/files/rename`（`FILE_WRITE`）、`POST /ui/v1/files/remove`（`FILE_REMOVE`，进回收站并回传 `trash_id`）；均要求 `x-csrf-token`，失败按 `AppError` 信封返回。
-- 列表用 `virtual-list`（`itemHeight: 52`、`height: 560`）虚拟滚动；条目操作是 budding 按钮：打开 / 下载 / 重命名 / 删除。下载仍走既有 `GET /{p}/files/download`。
+- 目录内容用 `table`（表头 + 列对齐：名称 / 大小 / 修改时间 / 权限 / 属主，`height: 520` 虚拟滚动），
+  行点击经 `skiffFileOpen` 进目录或打开文件；「操作」列只放高频三项（下载 / 重命名 / 删除），
+  复制 / 权限 / 属主 / 压缩 / 解压收进行展开区（展开区首行显示完整路径）。导航入口（上级目录 /
+  刷新 / 回收站 / 配额）收进「位置」卡。下载仍走既有 `GET /{p}/files/download`。
 - 上传走宿主 `PlatformAdapter.upload`：前端按服务端下发的 `upload_chunk_bytes`（256 KiB）切片，逐片 POST 既有 `/{p}/files/upload?path=&offset=`（同一授权、同一审计），按字节上报进度，组件负责进度、取消与重试。**宿主必须同时注入 `platform.request`**：上游 `createPlatformAdapter` 只在提供 `request` 时保留 `upload`。
 - 终端不在本批：仍待 WS 契约与 terminal Pack（待第 4 组）。
 - 骨架：`GET /ui/v1/files?path=&with_schema=true`（目录）、`/ui/v1/files/read?path=`（查看）、`/ui/v1/files/trash`、`/ui/v1/files/quotas` 均由 `handlers/ui/files_page.rs` 产出；壳脚本只 fetch，`filesSchema` / `fileRowSchema` / `fileViewSchema` / `filesTrashSchema` / `filesQuotasSchema` 已删。
-- 目录行结构落静态资产 `static/budding/pages/_file-row.json`，由 `files_page.rs` 用 `include_str!` 内联并按条目数组展开——行内有 6 个 dialog，用 JSON 写比在 Rust 里拼更可读。该文件不是页面，不经路由加载。
+- 行操作模板落静态资产 `static/budding/pages/_file-row.json`（6 个 dialog，用 JSON 写比在 Rust 里拼更可读），
+  由 `files_page.rs` 用 `include_str!` 内联后按按钮文案分流：`下载 / 重命名 / 删除` 进表格操作列，其余进展开区。
+  模板使用表格的**扁平行字段**（`${path}` / `${name}` 等），不再有 virtual-list 的 `item.` 前缀。该文件不是页面，不经路由加载。
 - 留在脚本的是**动作体**：`skiffFileOpen`（路径编码 + 目录/文件分流）、`skiffFileDownload`、分片上传、chmod / chown（`uid` / `gid` 必须发数字）、归档 / 解压。
 - 旧 SSR（浏览 / 回收站 / 配额）已删除（2026-11-18）；三个 L3 均为壳页，数据走 `/files/*` 与 `/ui/v1/files*`。
 - 回收站与配额已原生化（第二十一批）：`GET /{p}/files/trash`、`/{p}/files/quotas` 交付壳页，入口门禁仍是 `FILE_TRASH_READ` / `FILE_QUOTA_READ`；数据与写操作**直接复用**既有 `GET /files/trash/list`、`POST /files/trash/{restore,purge,clear}`、`GET /files/quotas/list`、`POST /files/quotas/{set,cancel,scan}`（`x-csrf-token`、审计不变），未新增 `/ui/v1` 写入口。（2026-11-26 追记：这些端点当时走的 `commands::file` 转发层已删，处理器直接调 `AdminFs`；见 `docs/impl/KERNEL_ARCH_AUDIT.md`。）

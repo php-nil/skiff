@@ -112,7 +112,11 @@ pub const BUDDING_ICONS_VERSION: &str = "1.8.9";
 ///   正在适配中」（真实 4xx/5xx 与「功能没做」是两码事）。不升版本旧壳继续用旧文案。
 /// v54：上游 budding 升 1.8.9（新增 echarts / office / pdf 三个可选 Pack）；壳侧
 ///   `registerPacks()` 补注册这三个 Pack，旧壳只认 code / terminal 会拿不到按需加载地址。
-pub const SHELL_VERSION: &str = "54";
+/// v55：三级子菜单挂载改为「锚点归一化到宿主直接子节点 + append 兜底 + try/catch」，
+///   并把 `pushState` / `replaceState` 触发的重绘推到下一帧（rAF 去抖）——此前在
+///   宿主 patch 前同步插入，参考节点可能已不是宿主子节点，会抛 `insertBefore`
+///   `NotFoundError` 整页渲染失败，且三级菜单在 SPA 跳转后偶发消失。
+pub const SHELL_VERSION: &str = "55";
 
 /// 稳定别名 → 版本化真实文件名：别名不复制第二份字节，只做映射（SDUI D11）。
 fn resolve_alias(rel: &str) -> String {

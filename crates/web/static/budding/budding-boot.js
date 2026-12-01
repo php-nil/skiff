@@ -712,14 +712,35 @@
     // 标题之下、正文之上；页面没有标题时作为首个内容块。
     // 1.8.7 起声明 `content.actions` 的页面把标题/副标题包进 `.bud-page-header`，
     // 优先认这个容器，否则会插进标题与主操作之间。
+    //
+    // 插值锚点必须落在 `host` 的直接子节点上：`insertBefore` 的参考节点若不是
+    // 当前节点的子节点会抛 `NotFoundError`，而 Vue patch 期间 `.bud-page-header` /
+    // 标题可能被移动到更深层级（例如页面切换瞬间），生态上表现为
+    // 「Failed to execute 'insertBefore' on 'Node'」。这里向上找到 `host` 的直接
+    // 后代，取不到就 append 到末尾，并用 try/catch 兜底，绝不让菜单挂载失败
+    // 打断整页渲染。
     var after =
       host.querySelector('.bud-page-header') ||
       host.querySelector('.bud-page-subtitle') ||
       host.querySelector('.bud-page-title');
+    var anchor = null;
     if (after) {
-      if (after.nextElementSibling !== nav) host.insertBefore(nav, after.nextElementSibling);
-    } else if (host.firstElementChild !== nav) {
-      host.insertBefore(nav, host.firstChild);
+      anchor = after;
+      while (anchor && anchor.parentElement !== host) anchor = anchor.parentElement;
+    }
+    try {
+      if (anchor) {
+        if (anchor.nextElementSibling !== nav) host.insertBefore(nav, anchor.nextElementSibling);
+      } else if (host.firstElementChild !== nav) {
+        host.insertBefore(nav, host.firstChild);
+      }
+    } catch (e) {
+      // Vue 正在 patch、锚点刚被摘除时退回挂到末尾；下一轮观察器会再校正。
+      try {
+        host.appendChild(nav);
+      } catch (e2) {
+        return;
+      }
     }
     // 重建闸门：只有「落在别的 tab」或「视图清单变了」才改 DOM，
     // 否则外壳的重渲染观察器会被自己的写入反复触发。
@@ -2941,6 +2962,25 @@
   /// 这里整页刷新兜底；跨页前进/后退仍交给宿主路由，避免双次渲染与状态丢失。
   function watchQueryOnlyHistory() {
     var renderedPath = window.location.pathname;
+    // 去抖调度：`pushState` / `replaceState` 由宿主在 Vue 提交前同步调用，
+    // 此时旧页面 DOM 可能已被拆到一半，直接 `renderSubNav` 会与 patch 竞争
+    // （锚点不是当前子节点 → insertBefore 抛错）。统一推到下一帧绘制后，
+    // 让 Vue 先把 DOM 落定；同一帧多次跳转只调度一次。
+    var subNavScheduled = false;
+    function scheduleSubNav() {
+      if (subNavScheduled) return;
+      subNavScheduled = true;
+      var run = function () {
+        subNavScheduled = false;
+        renderSubNav();
+        markSubNavStuck();
+      };
+      if (typeof window.requestAnimationFrame === 'function') {
+        window.requestAnimationFrame(run);
+      } else {
+        setTimeout(run, 0);
+      }
+    }
     ['pushState', 'replaceState'].forEach(function (name) {
       var original = window.history[name];
       if (typeof original !== 'function') return;
@@ -2948,12 +2988,12 @@
         var out = original.apply(this, arguments);
         renderedPath = window.location.pathname;
         // 地址变了就重画三级菜单：SPA 跳转不触发 popstate，只能在这里跟。
-        renderSubNav();
+        scheduleSubNav();
         return out;
       };
     });
     window.addEventListener('popstate', function () {
-      renderSubNav();
+      scheduleSubNav();
       if (window.location.pathname === renderedPath) {
         window.location.reload();
       } else {
