@@ -4,9 +4,15 @@
 
 ---
 
-## 8. 最近一次验收结论（截至 2026-12-01 21:10：三级菜单改为页面输出）
+## 8. 最近一次验收结论（截至 2026-12-01 21:50：三级菜单外观优化 + 节点服务端输出）
 
-**2026-12-01 就地升级（当前包 head `1e0d184` / 16,069,014 B / `f7507e48…6e0b`）：三级菜单专项 PASS**
+**2026-12-01 就地升级（当前包 head `e4eb8ca` / 16,068,234 B / `b23a11d4…6a4d`）：三级菜单外观与交互 PASS**
+
+- **前置与升级（通过）**：测试机直连 GitHub Release 下载 → `sha256sum` 与发布清单一致 → `sh install.sh --listen 0.0.0.0:18080 --tls off --no-start` exit **0** → `systemctl restart skiff`。前缀 `mauxi352`、`config.toml` 与容器保留；`/healthz` 200，壳页 `skiff.css?v=57`。
+- **外观与交互（通过）**：`/sites/web` 四个页签均为纯文字 `<a>`，`border-radius: 0`、背景透明；首项「状态」left=244 与标题「Web 服务」left=244 对齐；当前项文字为主色 `rgb(23,169,142)`，`::after` 为 2px 主色底轨；点「配置」后 URL 变 `/sites/web/config`、正文切换为 nginx 配置、高亮类移动到配置项。
+- **结构（通过）**：菜单节点由 `/ui/v1/page` 直接返回（`flex` + `link` + `skiff-l3__item--on`），壳脚本只做一次前插；内置页与插件多视图同一出口。
+
+**2026-12-01 就地升级（包 head `1e0d184` / 16,069,014 B / `f7507e48…6e0b`）：三级菜单专项 PASS**
 
 - **前置与升级（通过）**：测试机直连 GitHub Release 下载 → `sha256sum` 与发布清单一致 → `sh install.sh --listen 0.0.0.0:18080 --tls off --no-start` exit **0** → `systemctl restart skiff`。前缀 `mauxi352`、`config.toml` 与容器保留；`/healthz` 200，壳页 `skiff.css?v=56`。
 - **三级菜单（通过）**：

@@ -6,14 +6,14 @@
 
 ## 5. 当前部署
 
-> **2026-12-01 就地升级：三级菜单改为页面输出（当前；包 head `1e0d184`）**
-> - 背景：上一轮加锚点兜底后测试机仍偶发三级菜单缺失/渲染失败。根因是壳脚本在 Vue
->   容器里手工插 `<nav>` 并覆写 `history`；本轮改为由 `/ui/v1/page` 输出
->   `subnav = { tabs, active }`，壳层用 budding `btn-toggle` 渲染，DOM 注入全部删除。
->   CI Run `46649266882` 全绿；Release run `46650118872` success。
-> - **包**：Release run `46650118872`（dispatch head `1e0d184`，`publish=true`、`release_tag=v0.1.0`）amd64 16,069,014 B `f7507e48…6e0b`（测试机 `sha256sum` 一致）。
-> - **升级**：`sh install.sh --listen 0.0.0.0:18080 --tls off --no-start` exit 0 → `systemctl restart skiff`；前缀 `mauxi352`、`config.toml` 与容器保留；`/healthz` 200，`skiff.css?v=56` 生效。
-> - **验收（浏览器 PASS）**：① `/sites/web` 顶部 `btn-toggle` 显示 状态/配置/日志/模块，状态高亮；依次点配置/日志/模块/状态，URL 与正文正确切换、无渲染错误；② `/sites/runtimes` 列表无三级菜单，进入 `php-8.5.13` 详情后显示 6 项分段菜单，基础信息高亮，点配置后 URL 含 `/config` 且正文切换；③ 插件多视图未验：测试机当前 0 个已安装插件（列表空态），无法进入插件功能页。
+> **2026-12-01 就地升级：三级菜单改下划线页签、节点完全服务端输出（当前；包 head `e4eb8ca`）**
+> - 背景：`btn-toggle` 渲染成圆角浅绿块、外观不佳，且菜单转换逻辑仍在 `budding-boot.js`。
+>   本轮 `/ui/v1/page` 直接输出可渲染节点（`flex` + `link`），插件多视图也在服务端算好；
+>   壳脚本只剩 `withSubnav` 一次前插。外观改为下划线页签（主色 + 2px 底轨）。
+>   CI Run `46655250692` 全绿；Release run `46656173782` success。
+> - **包**：Release run `46656173782`（dispatch head `e4eb8ca`，`publish=true`、`release_tag=v0.1.0`）amd64 16,068,234 B `b23a11d4…6a4d`（测试机 `sha256sum` 一致）。
+> - **升级**：`sh install.sh --listen 0.0.0.0:18080 --tls off --no-start` exit 0 → `systemctl restart skiff`；前缀 `mauxi352`、`config.toml` 与容器保留；`/healthz` 200，`skiff.css?v=57` 生效。
+> - **验收（浏览器 PASS）**：`/sites/web` 四个页签为纯文字链接（无圆角块/浅绿底），首项与标题左对齐（left 均为 244px）；当前项主色 `rgb(23,169,142)` 文字 + 2px 底轨；点击「配置」后 URL 变 `/config`、正文切换、高亮移动。
 > - **访问**：`http://10.10.15.4:18080/mauxi352/login`，用户 `admin`，初始口令文件 `/www/skiff/initial-admin.txt`（口令见文件）。
 > - 更早的部署轮次见 [03-DEPLOY_LOG.md](03-DEPLOY_LOG.md)。
 
@@ -21,13 +21,13 @@
 
 测试期只有 `v0.1.0` 一个 tag，**每次 dispatch 都用 `--clobber` 覆盖同一 Release 的同名资产**，因此「某轮的资产 sha」只在该轮有效；对比历史请查 [03-DEPLOY_LOG.md](03-DEPLOY_LOG.md) 的坐标表。
 
-- **当前资产来源**：Release run `46650118872`（dispatch `ref=main`，head `1e0d184`，`publish=true`、`release_tag=v0.1.0`），success；资产覆盖于 2026-12-01 12:59 UTC。
-- **tag 与资产不同源**：tag `v0.1.0` 仍指向 `ef7058b2cdc622f300cdc97c4466e482d105740c`，与资产构建提交（`1e0d184`）不同——这是「不移动 tag + dispatch 覆盖资产」的约定结果。
-- 本轮覆盖了上一轮 `46636644118` 的资产，下表只列当前。
+- **当前资产来源**：Release run `46656173782`（dispatch `ref=main`，head `e4eb8ca`，`publish=true`、`release_tag=v0.1.0`），success；资产覆盖于 2026-12-01 13:35 UTC。
+- **tag 与资产不同源**：tag `v0.1.0` 仍指向 `ef7058b2cdc622f300cdc97c4466e482d105740c`，与资产构建提交（`e4eb8ca`）不同——这是「不移动 tag + dispatch 覆盖资产」的约定结果。
+- 本轮覆盖了上一轮 `46650118872` 的资产，下表只列当前。
 
 | 资产 | 大小 | sha256 |
 | --- | --- | --- |
-| `skiff-0.1.0-x86_64-unknown-linux-musl.tar.gz` | 16,069,014 B | `f7507e4827200308ea74891a0ec1469e51beb21065fd5d88521b0c4bc3776e0b`（head `1e0d184`） |
+| `skiff-0.1.0-x86_64-unknown-linux-musl.tar.gz` | 16,068,234 B | `b23a11d42756eb84fb43cfe5ddb08ceb66ada918a8e7a9e62b926d439efc6a4d`（head `e4eb8ca`） |
 | `skiff-0.1.0-x86_64-unknown-linux-musl.tar.gz.sha256` | 111 B | 侧车，内容即上一行摘要 |
 | `skiff-0.1.0-aarch64-unknown-linux-musl.tar.gz` | 本轮已构建并覆盖资产，未下载实测 | 见 Release `checksums.txt` |
 
