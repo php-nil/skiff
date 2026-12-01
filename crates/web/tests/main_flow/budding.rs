@@ -1663,6 +1663,9 @@ fn budding_boot_only_writes_registered_schema_root_keys() {
         "style",
         "content",
         "source",
+        // `page` 的正文槽在服务端页面里一律写成根级 `body`（`kit::page`、静态页面
+        // 资产与插件随包 schema 同一口径），壳层只在 `withSubnav` 里前插三级菜单。
+        "body",
     ];
     let mut rest = js;
     while let Some(pos) = rest.find("schema.") {
