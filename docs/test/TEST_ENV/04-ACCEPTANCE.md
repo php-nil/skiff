@@ -4,9 +4,16 @@
 
 ---
 
-## 8. 最近一次验收结论（截至 2026-12-01 21:50：三级菜单外观优化 + 节点服务端输出）
+## 8. 最近一次验收结论（截至 2026-12-01 22:25：三级菜单回到原生组件、无自定义样式）
 
-**2026-12-01 就地升级（当前包 head `e4eb8ca` / 16,068,234 B / `b23a11d4…6a4d`）：三级菜单外观与交互 PASS**
+**2026-12-01 就地升级（当前包 head `2426623` / 16,067,033 B / `adcd1248…2c55`）：原生组件与切换 PASS**
+
+- **前置与升级（通过）**：测试机直连 GitHub Release 下载 → `sha256sum` 与发布清单一致 → `sh install.sh --listen 0.0.0.0:18080 --tls off --no-start` exit **0** → `systemctl restart skiff`。前缀 `mauxi352`、`config.toml` 与容器保留；`/healthz` 200，壳页 `skiff.css?v=58`。
+- **原生组件（通过）**：`/sites/web` 菜单容器 class 为 `v-btn-group v-btn-toggle bud-btn-toggle rounded-0 mb-4`，单按钮为 `v-btn`，**无 `skiff-l3` 等自定义类**；仓库已无 `.skiff-l3*` 规则。
+- **交互（通过）**：四项均可见，当前项 `v-btn--active text-primary`；点击配置/日志/模块/状态，URL 与正文切换、高亮同步移动。
+- **上游诉求（已入账）**：请求原生「页面内子导航」组件（items + active + change/tabClick，最好有 `variant:"tabs"`），见 `docs/sdui/BUDDING_UPSTREAM_BACKLOG.md` §三-5。
+
+**2026-12-01 就地升级（包 head `e4eb8ca` / 16,068,234 B / `b23a11d4…6a4d`）：三级菜单外观与交互 PASS**
 
 - **前置与升级（通过）**：测试机直连 GitHub Release 下载 → `sha256sum` 与发布清单一致 → `sh install.sh --listen 0.0.0.0:18080 --tls off --no-start` exit **0** → `systemctl restart skiff`。前缀 `mauxi352`、`config.toml` 与容器保留；`/healthz` 200，壳页 `skiff.css?v=57`。
 - **外观与交互（通过）**：`/sites/web` 四个页签均为纯文字 `<a>`，`border-radius: 0`、背景透明；首项「状态」left=244 与标题「Web 服务」left=244 对齐；当前项文字为主色 `rgb(23,169,142)`，`::after` 为 2px 主色底轨；点「配置」后 URL 变 `/sites/web/config`、正文切换为 nginx 配置、高亮类移动到配置项。
