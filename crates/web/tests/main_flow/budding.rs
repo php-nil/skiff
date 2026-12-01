@@ -1716,7 +1716,10 @@ fn budding_boot_drops_pre_r3_workarounds() {
         "registerPacks 应循环注册 5 个 Pack"
     );
     assert!(js.contains("budding-code-"), "code Pack 应走版本化文件名");
-    assert!(js.contains("budding-echarts-"), "echarts Pack 应走版本化文件名");
+    assert!(
+        js.contains("budding-echarts-"),
+        "echarts Pack 应走版本化文件名"
+    );
     assert!(
         !js.contains("budding-highlight-"),
         "不得再引用旧 highlight 产物"
