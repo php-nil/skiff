@@ -256,10 +256,43 @@ async fn ui_sites_and_runtimes_lists_use_frozen_fields_and_keyset_cursor() {
     assert!(data["ssl"].is_object());
     assert!(data["runtime_alert"].is_string());
     assert!(data["runtime_down"].is_boolean());
-    // 详情响应同时带回 SDUI Schema：概览页标题用域名，正文非空。
-    assert_eq!(v["schema"]["type"], "page");
-    assert_eq!(v["schema"]["props"]["title"], "a.local");
-    assert!(!v["schema"]["body"].as_array().unwrap().is_empty());
+    // 详情接口始终返回 `{ data, schema }`：首次加载与 `refreshPage` 同一形状。
+    let schema = &v["schema"];
+    assert_eq!(schema["type"], "page");
+    assert_eq!(schema["props"]["title"], "a.local");
+    assert!(!schema["body"].as_array().unwrap().is_empty());
+    // 页面根不再挂声明式数据源：写操作后由 `refreshPage` 重建整页 Schema。
+    assert!(schema.get("id").is_none(), "{schema}");
+    assert!(schema.get("source").is_none(), "{schema}");
+    assert!(schema.get("data").is_none(), "{schema}");
+    let actions = schema["content"]["actions"]
+        .as_array()
+        .expect("管理员必须有页头操作区");
+    let action_text: Vec<&str> = actions
+        .iter()
+        .filter_map(|a| a["props"]["text"].as_str())
+        .collect();
+    let power = if data["status"]["code"] == "running" {
+        "停止站点"
+    } else {
+        "启动站点"
+    };
+    let default = if data["is_default"].as_bool() == Some(true) {
+        "取消默认站点"
+    } else {
+        "设为默认站点"
+    };
+    for want in [power, default, "删除站点"] {
+        assert!(
+            action_text.contains(&want),
+            "页头缺 {want}：{action_text:?}"
+        );
+    }
+    // 启停/默认/删除全部声明式；成功后 `refreshPage` 重建当前页，不走壳脚本。
+    let dump = serde_json::to_string(actions).unwrap();
+    assert!(!dump.contains("skiffSiteWrite"), "{dump}");
+    assert!(!dump.contains("\"invoke\""), "{dump}");
+    assert!(dump.contains("\"refreshPage\""), "{dump}");
 
     // 子视图只换渲染块：`tab=config` 必须切到配置页。
     let (status, _, body) = get_ui(

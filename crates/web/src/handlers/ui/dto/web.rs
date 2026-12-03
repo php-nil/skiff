@@ -10,9 +10,6 @@ pub struct WebPageQuery {
     pub view: String,
     #[serde(default)]
     pub with_schema: bool,
-    /// `1` / `true` 表示本次要读日志（与 `/web/logs` 的 `load` 同义）。
-    #[serde(default)]
-    pub load: String,
     #[serde(default)]
     pub kind: String,
     #[serde(default)]
@@ -23,6 +20,9 @@ pub struct WebPageQuery {
     pub status: String,
     #[serde(default)]
     pub lines: Option<usize>,
+    /// 日志自动刷新间隔（秒）：`0` / 空为关闭。
+    #[serde(default)]
+    pub auto: String,
 }
 
 #[derive(Debug, Deserialize, Default)]
@@ -49,6 +49,20 @@ pub struct WebLogsQuery {
 pub struct WebConfigBody {
     #[serde(default)]
     pub content: String,
+    /// budding `code` 组件 `saveApi` 的固定请求体字段（`{ value, language }`）。
+    #[serde(default)]
+    pub value: String,
+}
+
+impl WebConfigBody {
+    /// `content`（旧表单形状）与 `value`（code 编辑器）二选一，`value` 优先。
+    pub fn text(self) -> String {
+        if self.value.is_empty() {
+            self.content
+        } else {
+            self.value
+        }
+    }
 }
 
 #[derive(Debug, Deserialize)]

@@ -1,6 +1,6 @@
 # 上游 budding 需求与建议（处理台账）
 
-> 基线：`1.8.7`（上游 `8906804`，2026-11-24）。上游回执见 [`tests/BUDDING_UPSTREAM_BACKLOG_UP.md`](../../tests/BUDDING_UPSTREAM_BACKLOG_UP.md)——**逐条答复的原文在那里**，本文只记「还要不要做、我们怎么处置」，不复制回执正文。
+> 基线：`1.8.10`（上游 2026-12-03 正式升版；含 `source.initialFetch`、内核动作 `refreshPage` 与 `code` 组件编辑保存）。上游回执见 [`tests/BUDDING_UPSTREAM_BACKLOG_UP.md`](../../tests/BUDDING_UPSTREAM_BACKLOG_UP.md)——**逐条答复的原文在那里**，本文只记「还要不要做、我们怎么处置」，不复制回执正文。
 > 口径：§一 是上游侧事项（有回执即标状态）；§二 是宿主自己该补的（K 编号）；§三 是仍然开放、下一轮该提的。编号不复用。
 > 用法摘录见 [BUDDING_INTERACTION_CAPABILITIES.md](BUDDING_INTERACTION_CAPABILITIES.md)；接入边界见 [SDUI_BUDDING_INTEGRATION.md](SDUI_BUDDING_INTEGRATION.md)。
 
@@ -31,6 +31,7 @@
 | K2 | 确认框接管（`window.confirm` / `prompt` / `alert` 全量替换） | **未做**。上游 `confirm` 已具备 `color` / `requireText`；命令式 JS 走 `hostConfirm`（已映射 `runtime.confirm`），页面 Schema 走 `confirm` 动作 |
 | K3 | 弹窗失败恢复用注册表 + 克隆重开 | ✅ 已删除。失败不关图层，`formError` 直接 `setErrors` 原地回填（`__form__` 或具体字段），壳里不再有 `dialogRegistry` / `clone content` |
 | K4 | 插件 schema 注入 no-op `api` | ✅ 已删除。改为 `submitMode: "event"` 声明；`skiff-pkgfmt` 对「有 `onEvent.submit` 但没声明 event 模式」的表单**直接拒装**，避免提交静默空转 |
+| K5 | 写操作成功后只刷新页面内容 | ✅ 已做，并开始去掉壳脚本兜底。站点详情概览改为 `request` + 内核动作 `refreshPage`（2026-12-02，仓内已同步 `1.8.10`），页面根不再挂 `source` / `data`；其余写操作暂由壳脚本 `refreshContent` 调 SDK `refreshPage`（壳与侧栏不动）；菜单顺序 / 界面配色等落在壳页 HTML 的改动仍显式整页重载 |
 
 ## 三、仍开放、下一轮可提
 

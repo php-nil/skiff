@@ -55,7 +55,9 @@ crates/web/static/budding/
 
 ## 9.3 页面 JSON 约定
 
-**取数**：页面根节点用 `source` 自取数，不需要脚本预先 fetch。
+**取数**：列表 / 需要表达式绑定的页面用根节点 `source` 自取数，不需要脚本预先 fetch；
+服务端已把状态渲染进 Schema 的详情页可直接静态输出，写操作后用 `refreshPage` 重建
+（站点详情即此形态，见 §9.5）。
 
 ```json
 {
@@ -68,6 +70,9 @@ crates/web/static/budding/
 - `/ui/v1` 的信封是 `{ "data": {...} }`，页面 `source` 把结果合进根作用域，表达式因此写 `${data.<字段>}`；列表组件的 `itemsPath` 同理写 `data.items`。
 - 列表用组件自己的 `source`（`paging: 'cursor'` + `cursorPath`），页面 `source` 只取一次元数据（`can_admin` / `docker_available` / 计数）。
 - 初始渲染时数据未到，表达式按**防御式**书写（`data && data.can_admin`），避免 gate 求值抛错后节点被 fail-closed 隐藏且不再回头。
+- 需要首屏就有值（按钮 `visibleOn`、状态卡）时，页面根的 `data` 初值要与信封同形：`{ "data": { ... } }`，而不是裸业务对象。
+- 已下发同源初值时，给 `source` 配 `initialFetch: false`，挂载不再首取；写操作后的 `reload` 仍正常请求。仓内 `1.8.10` 起支持该字段。
+- 写操作后需要整页数据同步、又不愿维护 `source` / `data` 双入口时，用 `request` + 内核动作 `refreshPage`：重建当前页 Schema 并重挂节点，侧栏、路由、页签不动（仓内 `1.8.10` 起）。
 
 **页头主操作**：列表页的「新建 / 拉取 / 创建」与详情页的启停 / 删除等主操作写 `content.actions`（budding 1.8.7），与标题同行、右对齐；不要再在正文顶部另起一行右对齐，也不要单独放一张「操作」卡。`actions` 按页面作用域求值，可直接按 `data.can_admin` 显隐：
 
@@ -102,7 +107,7 @@ crates/web/static/budding/
 | 场景 | 动作链 |
 | --- | --- |
 | 删除等不可逆操作 | `confirm` → `request` → `invoke`（目标组件 `reload`） |
-| 详情页写后整页重取 | `request` → `skiffReload`（页面骨架与数据都由服务端重算） |
+| 详情页写后内容重取 | `request` → `skiffReload`（页面骨架与数据都由服务端重算，壳与侧栏不动） |
 | 表单提交（宿主自管链） | `form.props.submitMode: "event"` + `onEvent.submit` 的宿主动作；组件不发请求、不弹成功提示 |
 | 表单提交（服务端直接收） | `form.props.api` 自带提交，`props.successMessage` 给成功提示，`props.onSuccess` 放刷新（仅限资产页里「提交即入库」的简单表单） |
 | 校验 | 字段 `required` / `rules`；服务端字段错误走 `setErrors`（动作或 `invoke`） |
@@ -113,7 +118,7 @@ crates/web/static/budding/
 
 **CSRF**：壳脚本的平台请求适配器（`apiRequest`）对所有非 `GET/HEAD` 请求统一补 `x-csrf-token`。页面 JSON 不写 header，写操作才能保持声明式。
 
-**弹窗标记**：服务端下发的 `dialog` 动作由壳脚本 `prepareServerSchema` 递归找出正文里的表单，给 `onEvent.submit[0].props` 打一个 `inLayer: true`（资产页的 `_file-row.json` 手写同一字段）。宿主动作用它区分「成功后关层」与「整页刷新」——不再有 dialog 注册表，也不靠运行时猜层级。
+**弹窗标记**：服务端下发的 `dialog` 动作由壳脚本 `prepareServerSchema` 递归找出正文里的表单，给 `onEvent.submit[0].props` 打一个 `inLayer: true`（资产页的 `_file-row.json` 手写同一字段）。宿主动作用它区分「成功后关层」与「页面表单直接刷新内容」——不再有 dialog 注册表，也不靠运行时猜层级。
 
 **表单控制器**：`ctx.extras.form` 只在动作位于表单子树内时存在。弹窗的提交按钮在图层 `footer`，与正文是两棵兄弟子树，宿主动作必须再查一次图层数据袋 `extras['budding:layer-forms']`（`list()` 唯一一张即用；多张按 budding 的规矩应改用 `props.form` 点名，壳层不猜）。只认 `extras.form` 会得到**静默失败**：层不关、值不丢、也没有任何错误文案。
 
@@ -152,7 +157,7 @@ crates/web/static/budding/
 | compose | `handlers/ui/compose_page.rs` | `?with_schema=true` |
 | 运行环境列表 / 详情 / 日志 | `handlers/ui/runtimes_page.rs` | `?limit=&with_schema=true`、`?tab=&file=&with_schema=true` |
 | 新建站点 / 站点日志 | `handlers/ui/sites_extra_page.rs` | `GET /ui/v1/pages/sites-new`、`?with_schema=true` |
-| 站点列表 / 详情 | `handlers/ui/sites.rs` / `site_page.rs` | `?with_schema=true`、`?tab=` |
+| 站点列表 / 详情 | `handlers/ui/sites.rs` / `site_page.rs` | 列表加载 `?with_schema=true`；详情端点始终回 `{data, schema}`，概览写操作走 `request` + `refreshPage`，页面根不挂 `source` / `data`（2026-12-02 切换） |
 | 概览 | `handlers/ui/overview_page.rs` | `?with_schema=true` |
 | Web 服务（状态 / 配置 / 日志 / 模块） | `handlers/ui/web_page.rs` | `?view=&with_schema=true` |
 | 安全 / 菜单 / 界面 / Docker 设置 | `handlers/ui/settings_page.rs` | 四个 GET 各带 `?with_schema=true` |
@@ -172,7 +177,7 @@ crates/web/static/budding/
 | 容器终端（`skiffTerminalReconnect`） | `wsUrl` 必须由浏览器拼当前 origin + 一次性 ticket，JSON 拿不到 |
 | 商店安装确认（`skiffStoreConfirm`） | 依赖 install 响应里的一次性 confirm token，需两步串行 |
 | 插件功能页（`skiffPluginRpc` / `skiffPluginView`） | 布局来自插件包自带的 Schema，数据面是插件 RPC，不是 `/ui/v1` |
-| 整页重取（`skiffReload`） | 只做 `location.reload()`，不含业务参数；供详情页写后刷新 |
+| 内容重取（`skiffReload`） | 调 SDK `refreshPage` 重跑当前路由加载器（页面骨架与数据重新取），不含业务参数；壳与侧栏保持不动 |
 | 表单字段回填（`skiffFormErrors`） | 可选：`onError` 明确声明才执行，把最近一次失败的 `error.field` 经 `setErrors` 贴回表单；不声明时默认提示不受影响 |
 
 检查入口：`budding_boot_a_form_writes_are_declarative` 钉住第一批（容器 / 任务 / 作业 / 插件 / 回收站）已无命令式写动作体，且动作链顺序（确认 → 请求 → 刷新 / 跳转）留在服务端 schema。

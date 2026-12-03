@@ -132,6 +132,8 @@ pub struct SitesQuery {
 }
 
 /// `GET /ui/v1/sites/{id}` 的查询参数：L3 子视图（缺省 / 未知值按概览）。
+///
+/// 详情端点始终返回 `{ data, schema }`；`refreshPage` 按同一地址重跑加载器。
 #[derive(Debug, Default, Deserialize)]
 pub struct SiteDetailQuery {
     pub tab: Option<String>,

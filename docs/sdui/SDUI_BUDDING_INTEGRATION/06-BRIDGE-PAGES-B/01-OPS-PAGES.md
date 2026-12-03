@@ -79,7 +79,7 @@
 - 强改密期间中间件只放行入口页 `/login`、`/settings/security` 与 `/static/`、`/ui/`、`/api/`；新前端失败一律按 JSON 信封回显，不 PRG。
 - 口令框直接声明原生 `type: 'password'`（`autocomplete`：当前口令 `current-password`，新口令 `new-password`）。
 - `GET /ui/v1/settings` 返回 `panel` / `account` / `keys` / `can_admin` / `flash`；公钥仅对管理员返回，非管理员为空数组。
-- 四页骨架（安全 / 菜单 / 界面 / Docker）都在 `handlers/ui/settings_page.rs`，各 GET 带 `?with_schema=true` 时多返回顶层 `schema`；壳脚本只 fetch，`settingsSchema` / `menuSettingsSchema` / `uiSettingsSchema` / `dockerSettingsSchema` 已删。写操作仍走宿主动作（`skiffSettingsSave` / `skiffMenuWrite` / `skiffUiThemeWrite` / `skiffUiPreset` / `skiffDockerSettingsWrite`），因为要 POST 后整页刷新。
+- 四页骨架（安全 / 菜单 / 界面 / Docker）都在 `handlers/ui/settings_page.rs`，各 GET 带 `?with_schema=true` 时多返回顶层 `schema`；壳脚本只 fetch，`settingsSchema` / `menuSettingsSchema` / `uiSettingsSchema` / `dockerSettingsSchema` 已删。写操作仍走宿主动作（`skiffSettingsSave` / `skiffMenuWrite` / `skiffUiThemeWrite` / `skiffUiPreset` / `skiffDockerSettingsWrite`）：菜单与配色由壳页 HTML 下发，保存后必须整页重载；其余写操作只刷新页面内容。
 - TOTP 备份码是**一次性响应**（服务端不存），页面上不落库；壳侧改为提交后当场弹宿主图层展示，不经 `sessionStorage` 中转。
 
 **字段表（冻结，只增不改）**
@@ -134,8 +134,11 @@
 
 - `GET /{p}/sites/web` 交付 budding 壳页；壳页不做角色分流，数据接口仍是 Admin-only（viewer 请求 403）。
 - `GET /ui/v1/web` → `{status, install, config{main_path,main_content,include_path,include_content,sites[],params}, modules, can_admin}`，与旧页同一数据源（`nginx_status`、`site_install_progress`、`nginx_config_view`、`nginx_modules`）。
-- `GET /ui/v1/web/logs?load=&kind=&lines=&level=&status=&q=&offset=`：未 `load` 时不触碰文件，返回读取范围、状态码分布、截断标记与行数据。
-- 页面拆三级子视图（2026-11-17）：`/{p}/sites/web` 状态、`/config` 配置、`/logs` 日志、`/modules` 模块，每次只渲染当前视图（详见 `01-SCOPE.md` §2.3.1「三级子视图登记」）；日志视图进入即按查询参数取数（默认访问日志 200 行），「加载日志」把筛选条件带回 `?type=&lines=&level=&status=&q=`（不再用 `?logs=1`）。
+- `GET /ui/v1/web/logs?load=&kind=&lines=&level=&status=&q=&offset=`：未 `load` 时不触碰文件，返回读取范围、状态码分布、截断标记、行数据与拼好的 `text`。
+- 页面拆三级子视图（2026-11-17）：`/{p}/sites/web` 状态、`/config` 配置、`/logs` 日志、`/modules` 模块，每次只渲染当前视图（详见 `01-SCOPE.md` §2.3.1「三级子视图登记」）。
+- 配置视图（2026-12-03）：三块内容改为纵向 `tabs`（主配置 / 性能参数 / 包含与站点），主配置用 `code` 组件编辑（节点级 `value` + `saveApi` 直发 `POST /ui/v1/web/config`，保存成功 `refreshPage`）；性能参数表单改 12 列网格。
+- 日志视图（2026-12-03）：筛选表单改 12 列网格并新增「自动刷新」；**筛选只改写当前地址 query 后 `refreshPage`，不再整页跳转**。正文由页面内 `service` 拉 `GET /ui/v1/web/logs`（进入即取，默认访问日志 200 行），`autoRefresh` 由 `?auto=` 秒数决定；状态码分布用 chip，正文用只读 `code` 查看器绑定 `${text}`。
+- 模块视图（2026-12-03）：版本 / 模块数 / 编译参数数三块指标卡；编译参数逐行 `code` 块；模块清单表格按 HTTP / Stream / 其他分类。**模块随镜像编译，页面只读，不支持在线增删**（需更换自定义镜像，列为待决策）。
 - 写操作：`POST /ui/v1/web/config`（主配置，`nginx -t` + reload）与 `POST /ui/v1/web/params`（性能参数）；HTML 表单路径已删除，写入统一经 `nginx::apply_main` / `apply_params`，审计事件 `nginx.config.save` / `nginx.params.save` 不变。失败返回 400 并保留错误文本，不伪装成功。
 - 骨架：`GET /ui/v1/web?view=status|config|logs|modules&with_schema=true` 由 `handlers/ui/web_page.rs` 产出，壳脚本只 fetch + `prepareServerSchema`；`webSchema` / `webEnvButton` / `webStepState` / 安装轮询已删。
 - 安装进度是表格 `source.autoRefresh = 2000`，由框架轮询；离开页面或节点隐藏自动停止。原先脚本里的 `setTimeout` + `document.querySelector` 改写 DOM 的路径已移除。

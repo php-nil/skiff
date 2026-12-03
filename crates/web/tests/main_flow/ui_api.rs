@@ -880,9 +880,18 @@ async fn ui_v1_key_response_shapes_are_frozen() {
     let mut got = object_keys(detail);
     got.sort();
     assert_eq!(got, actual, "site detail 字段集漂移");
-    // 详情响应顶层多一个 `schema`：只校验形状，不锁定内部节点。
-    assert_eq!(v["schema"]["type"], "page", "详情响应必须带回服务端 Schema");
-    assert_eq!(v["schema"]["props"]["title"], detail["domain"]);
+    // 详情接口始终返回 `{ data, schema }`：首次加载与 `refreshPage` 同一形状。
+    let schema = &v["schema"];
+    assert_eq!(schema["type"], "page", "详情接口必须带回服务端 Schema");
+    assert_eq!(schema["props"]["title"], detail["domain"]);
+    assert!(schema.get("id").is_none(), "{schema}");
+    assert!(schema.get("source").is_none(), "{schema}");
+    assert!(schema.get("data").is_none(), "{schema}");
+    let dump = serde_json::to_string(schema).unwrap();
+    assert!(
+        dump.contains("\"refreshPage\""),
+        "写操作成功后应触发 refreshPage：{dump}"
+    );
     assert_key_set(
         &detail["ssl"],
         &[
@@ -1460,10 +1469,11 @@ async fn ui_page_answers_where_the_schema_lives() {
             "/ui/v1/page?path=%2Fsites%2Flist",
             "/ui/v1/sites?limit=1&with_schema=true",
         ),
+        ("/ui/v1/page?path=%2Fsites%2F1", "/ui/v1/sites/1"),
         ("/ui/v1/page?path=", "/ui/v1/overview?with_schema=true"),
         (
             "/ui/v1/page?path=%2Fsites%2Fweb%2Flogs&search=type%3Derror",
-            "/ui/v1/web?view=logs&with_schema=true&load=1&kind=error&lines=200&level=all",
+            "/ui/v1/web?view=logs&with_schema=true&kind=error&lines=200&level=all&auto=0",
         ),
         (
             "/ui/v1/page?path=%2Fdocker%2Fimages",

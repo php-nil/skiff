@@ -817,10 +817,10 @@ fn web(view: &str, s: &Search) -> PageSource {
     };
     let mut parts = vec![format!("view={view}"), "with_schema=true".to_string()];
     if view == "logs" {
-        parts.push("load=1".to_string());
         parts.push(format!("kind={}", enc(&s.or("type", "access"))));
         parts.push(format!("lines={}", enc(&s.or("lines", "200"))));
         parts.push(format!("level={}", enc(&s.or("level", "all"))));
+        parts.push(format!("auto={}", enc(&s.or("auto", "0"))));
         parts.push(kv("status", s.get("status")));
         parts.push(kv("q", s.get("q")));
     }
@@ -1311,7 +1311,7 @@ mod tests {
         );
         assert_eq!(
             url("/sites/web/logs", "type=error&lines=500&level=warn&status=500&q=oops"),
-            "/ui/v1/web?view=logs&with_schema=true&load=1&kind=error&lines=500&level=warn&status=500&q=oops"
+            "/ui/v1/web?view=logs&with_schema=true&kind=error&lines=500&level=warn&auto=0&status=500&q=oops"
         );
     }
 

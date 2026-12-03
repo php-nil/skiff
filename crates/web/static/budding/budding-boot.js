@@ -194,6 +194,28 @@
     }
   }
 
+  /// 写操作成功后的内容刷新：只重取当前页面的骨架与数据，保留壳（侧栏、页签、
+  /// 顶部操作区），不再整页 reload。
+  ///
+  /// SDK 的 `refreshPage` 递增页面版本，按当前地址重跑路由加载器（与
+  /// `skiffQueryNav` 同一条机制）；运行时不可用时才退回整页刷新。
+  ///
+  /// 同时清掉跨刷新提示缓存：toast 已经由运行时当场显示，缓存只服务真正的整页
+  /// 加载，留着会让下一次手动刷新重播一条旧提示。
+  function refreshContent() {
+    var runtime = buddingRuntime();
+    if (!runtime || typeof runtime.refreshPage !== 'function') {
+      window.location.reload();
+      return;
+    }
+    try {
+      sessionStorage.removeItem('skiff.flash');
+    } catch (e) {
+      /* 隐私模式禁用 storage 时只损失提示去重 */
+    }
+    runtime.refreshPage();
+  }
+
   /// 新页面消费一次跨刷新的提示；超过 10 秒视为过期，避免翻旧账。
   function consumeFlashToast() {
     var raw = null;
@@ -352,7 +374,7 @@
         }
         closeTopLayer();
         toast('操作已完成', 'success');
-        location.reload();
+        refreshContent();
       })
       .catch(function (error) {
         toast('操作失败：' + (error && error.message ? error.message : String(error)), 'error');
@@ -382,9 +404,6 @@
       };
     } else if (op === 'power') {
       path = '/sites/' + encodeURIComponent(id) + '/' + args.action;
-    } else if (op === 'default') {
-      path = '/sites/' + encodeURIComponent(id) + '/default';
-      payload = { enabled: !!args.enabled };
     } else if (op === 'domains') {
       path = '/sites/' + encodeURIComponent(id) + '/domains';
       payload = { action: args.action, alias: args.alias || formText(values.alias) };
@@ -452,11 +471,9 @@
             return;
           }
           if (args.inLayer) closeTopLayer();
-          toast(
-            (data && data.message) || (op === 'create' ? '站点已创建' : '操作已完成'),
-            'success'
-          );
-          location.reload();
+          var fallback = op === 'create' ? '站点已创建' : '操作已完成';
+          toast((data && data.message) || fallback, 'success');
+          refreshContent();
         })
         .catch(function (error) {
           formError(
@@ -642,7 +659,6 @@
         skiffRuntimePecl: runtimePecl,
         skiffRuntimeClone: runtimeClone,
         skiffRuntimeUnbind: runtimeUnbind,
-        skiffWebConfig: webConfigWrite,
         skiffWebEnv: webEnvAction,
         skiffWebParams: webParamsWrite,
         skiffWebLogs: webLogsLoad,
@@ -667,7 +683,7 @@
         skiffReload: reloadPage,
         skiffSearch: search,
         skiffTerminalReconnect: function () {
-          window.location.reload();
+          refreshContent();
         },
         skiffStoreInstall: storeInstall,
         skiffStoreConfirm: storeConfirm,
@@ -810,7 +826,7 @@
             return;
           }
           toast('项目 ' + project + ' 已' + (action === 'down' ? '清理' : '更新'), 'success');
-          location.reload();
+          refreshContent();
         })
         .catch(function (error) {
           toast('操作失败：' + (error && error.message ? error.message : String(error)), 'error');
@@ -837,7 +853,7 @@
               : '项目 ' + data.project + ' 已部署。',
             failed > 0 ? 'warning' : 'success'
           );
-          location.reload();
+          refreshContent();
           return;
         }
         toast(
@@ -883,6 +899,7 @@
     };
     return writePost('/settings/menu', payload, {
       fallbackMsg: '已保存菜单偏好',
+      shellReload: true,
       guard: function () {
         if (action === 'reset') {
           return hostConfirm({
@@ -927,7 +944,7 @@
       menu: menuCustom ? menu : '',
       page: page,
       menu_custom: menuCustom
-    }, { ctx: ctx, fallbackMsg: '已保存配色' });
+    }, { ctx: ctx, fallbackMsg: '已保存配色', shellReload: true });
   }
 
   /// 预设方案：一次提交整套颜色；服务端仍做严格校验与对比度校正。
@@ -937,7 +954,7 @@
       menu: formText(args.menu).trim(),
       page: formText(args.page).trim(),
       menu_custom: !!args.menu_custom
-    }, { fallbackMsg: '已应用预设配色' });
+    }, { fallbackMsg: '已应用预设配色', shellReload: true });
   }
 
   function runtimeNum(raw) {
@@ -964,7 +981,7 @@
     }, { ctx: ctx, args: args, fallbackMsg: '安装任务已提交' });
   }
 
-  /// 刷新镜像服务的版本清单：三类各拉一次，再整页重载让新建弹窗拿到新选项。
+  /// 刷新镜像服务的版本清单：三类各拉一次，再刷新页面内容让新建弹窗拿到新选项。
   ///
   /// 串行而不并发：清单拉取是一条条内网请求，串行能保持提示信息与顺序可读。
   function runtimeVersionsRefresh() {
@@ -1008,7 +1025,7 @@
       }
       toast('版本清单已刷新：' + ok.join('，'), 'success');
       setTimeout(function () {
-        location.reload();
+        refreshContent();
       }, 400);
     });
   }
@@ -1037,7 +1054,7 @@
           return;
         }
         toast((data && data.message) || '操作已完成', 'success');
-        location.reload();
+        refreshContent();
       }
     });
   }
@@ -1194,18 +1211,10 @@
       },
       onSuccess: function (data) {
         // 安装/重建：提交成功即刷新进入当前作业，不弹阻塞提示。
-        if (op === 'install' || op === 'rebuild') { location.reload(); return; }
+        if (op === 'install' || op === 'rebuild') { refreshContent(); return; }
         toast((data && data.message) || '操作已完成', 'success');
-        location.reload();
+        refreshContent();
       }
-    });
-  }
-
-  /// 主配置保存：复用 `/ui/v1/web/config`（nginx -t + reload + 审计）。
-  function webConfigWrite(args, ctx) {
-    var values = formValues(ctx);
-    return writePost('/web/config', { content: formText(values.content) }, {
-      fallbackMsg: '主配置已保存'
     });
   }
 
@@ -1236,17 +1245,24 @@
     }, { ctx: ctx, fallbackMsg: '性能参数已保存' });
   }
 
-  /// 日志按需加载：把筛选条件带回 URL，页面再走 `/ui/v1/web/logs`（不自动读文件）。
+  /// 日志筛选：改写当前地址的 query 后内容刷新，不再整页跳转。
+  /// 路由首屏只读一次 search，query 变化本身不会重渲染，必须配合 `refreshPage` 递增页面版本。
   function webLogsLoad(args, ctx) {
     var values = formValues(ctx);
     var qs = new URLSearchParams();
     qs.set('type', formText(values.type).trim() || 'access');
     qs.set('lines', formText(values.lines).trim() || '200');
     qs.set('level', formText(values.level).trim() || 'all');
+    qs.set('auto', formText(values.auto).trim() || '0');
     if (formText(values.status).trim()) qs.set('status', formText(values.status).trim());
     if (formText(values.q).trim()) qs.set('q', formText(values.q).trim());
-    // 日志已是三级子视图：查询条件走 URL query，路径固定 /sites/web/logs。
-    location.href = prefix + '/sites/web/logs?' + qs.toString();
+    var target = prefix + '/sites/web/logs?' + qs.toString();
+    if (window.history && typeof window.history.replaceState === 'function') {
+      window.history.replaceState(null, '', target);
+      refreshContent();
+    } else {
+      location.href = target;
+    }
     return Promise.resolve();
   }
 
@@ -1288,6 +1304,8 @@
           return;
         }
         toast((res.body && res.body.data && res.body.data.message) || '已保存', 'success');
+        // 监听地址 / 端口 / 入口前缀 / TLS 属于壳层参数：内容刷新拿不到新壳，
+        // 必须整页重载才能让新入口生效。
         location.reload();
       })
       .catch(function (error) {
@@ -1341,7 +1359,10 @@
   /// submitJson 通用收尾：guard → post → success handler → catch。
   /// 覆盖文件/运行环境/设置/站点等几乎所有写操作的共性模式：
   ///   - guard 提供二次确认（可选，不提供直接过）；
-  ///   - 默认成功链路：closeTopLayer + toast(data.message || fallback, 'success') + reload；
+  ///   - 默认成功链路：closeTopLayer + toast(data.message || fallback, 'success') +
+  ///     内容刷新（`refreshContent`，壳不动）；
+  ///   - `opts.shellReload` 只给「改动落在壳层」的动作（菜单顺序、界面配色——
+  ///     侧栏与文档级 CSS 都由壳页 HTML 下发），必须整页重载才能生效；
   ///   - 有 ctx 失败用 formError，没有 ctx 用 toast。
   /// 需要特殊处理（跳转、条件 toast、多 POST）时用 opts.onSuccess / opts.onCatch 覆盖。
   function writePost(path, payload, opts) {
@@ -1361,7 +1382,11 @@
               (data && data.message) || opts.fallbackMsg || '操作已完成',
               opts.successLevel || 'success'
             );
-            location.reload();
+            if (opts.shellReload) {
+              window.location.reload();
+            } else {
+              refreshContent();
+            }
           }
         })
         .catch(function (error) {
@@ -1468,7 +1493,7 @@
     }
   }
 
-  /// 改密：成功后轮换会话并回写新 CSRF，然后整页刷新让表单与状态归位。
+  /// 改密：成功后轮换会话并回写新 CSRF，然后刷新页面内容让表单与状态归位。
   function passwordChange(args, ctx) {
     var values = formValues(ctx);
     return writePost('/settings/password', {
@@ -1479,7 +1504,7 @@
       onSuccess: function (data) {
         if (sessionState) sessionState.csrf_token = data.csrf_token || sessionState.csrf_token;
         toast(data.message || '口令已修改', 'success');
-        window.location.reload();
+        refreshContent();
       },
       onCatch: function (error) {
         toast('修改失败：' + (error && error.message ? error.message : String(error)), 'error');
@@ -1500,7 +1525,7 @@
         var codes = data.backup_codes || [];
         if (codes.length === 0) {
           toast(data.message || '两步验证已启用', 'success');
-          window.location.reload();
+          refreshContent();
           return;
         }
         hostConfirm({
@@ -1508,7 +1533,7 @@
           content: codes.join('   ')
         }).then(function () {
           toast(data.message || '两步验证已启用', 'success');
-          window.location.reload();
+          refreshContent();
         });
       }
     });
@@ -1689,7 +1714,7 @@
     }
     return nextChunk().then(function (result) {
       toast(result.data.message, 'success');
-      window.location.reload();
+      refreshContent();
       return result;
     });
   }
@@ -1799,7 +1824,7 @@
       args: args,
       onSuccess: function (data) {
         toast((data.message || '已复制') + '：' + (data.to || to), 'success');
-        location.reload();
+        refreshContent();
       }
     });
   }
@@ -1821,7 +1846,7 @@
       args: args,
       onSuccess: function (data) {
         toast('权限已修改为 ' + (data.mode !== undefined ? data.mode.toString(8) : mode), 'success');
-        location.reload();
+        refreshContent();
       }
     });
   }
@@ -1851,7 +1876,7 @@
       args: args,
       onSuccess: function (data) {
         toast(data.message || '属主已修改', data.root_owned ? 'warning' : 'success');
-        location.reload();
+        refreshContent();
       }
     });
   }
@@ -1877,7 +1902,7 @@
         args: args,
         onSuccess: function (data) {
           toast('已创建压缩包 ' + (data.path || dest), 'success');
-          location.reload();
+          refreshContent();
         }
       }
     );
@@ -1907,7 +1932,7 @@
             '已解压 ' + (data.files || 0) + ' 个文件' + (skipped > 0 ? '，跳过 ' + skipped + ' 个特殊条目' : ''),
             skipped > 0 ? 'warning' : 'success'
           );
-          location.reload();
+          refreshContent();
         }
       }
     );
@@ -1931,7 +1956,7 @@
             (data.trash_id ? '（回收站编号 ' + data.trash_id + '）' : ''),
           'success'
         );
-        location.reload();
+        refreshContent();
       }
     });
   }
@@ -1968,9 +1993,10 @@
     );
   }
 
-  /// 整页重取：页面骨架与数据都由服务端按当前地址重新产出。
+  /// 重取当前页内容（`skiffReload`）：骨架与数据都由服务端按当前地址重新产出，
+  /// 壳（侧栏 / 页签）保持不动。
   function reloadPage() {
-    window.location.reload();
+    refreshContent();
   }
 
   /// 提交失败就地回填：1.8.6 起失败不关图层、字段值原样保留，所以只需要把错误
@@ -2548,7 +2574,7 @@
     var target = pluginBase(id) + '/' + encodeURIComponent(args.view);
     var text = qs.toString();
     if (text) target += '?' + text;
-    if (location.pathname + location.search === target) location.reload();
+    if (location.pathname + location.search === target) refreshContent();
     else location.assign(target);
     return Promise.resolve();
   }
@@ -2605,7 +2631,7 @@
         }
         return pluginRpcCall(id, method, params).then(function () {
           toast('操作已提交', 'success');
-          location.reload();
+          refreshContent();
         });
       })
       .catch(function (error) {

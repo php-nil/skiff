@@ -260,6 +260,70 @@ pub fn code_block(text: &str, height: i64) -> Value {
     })
 }
 
+/// 可编辑代码编辑器：`value` 顶格（`data.value` 语法糖），`saveApi` 负责提交。
+///
+/// `saveApi` 固定发送 `{ value, language }`（上游契约），保存成功后触发 `saved`，
+/// 由页面动作 `refreshPage` 重建当前页；失败由组件就地提示，不关编辑器。
+pub fn code_editor(
+    value: &str,
+    language: &str,
+    save_url: &str,
+    save_text: &str,
+    height: i64,
+) -> Value {
+    json!({
+        "type": "code",
+        "value": value,
+        "props": {
+            "language": language,
+            "readonly": false,
+            "height": height,
+            "lineNumbers": true,
+            "wrap": false,
+            "saveApi": { "method": "POST", "url": save_url },
+            "saveText": save_text
+        },
+        "onEvent": {
+            "saved": { "actions": [ { "type": "refreshPage" } ] }
+        }
+    })
+}
+
+/// 只读代码查看器，正文取自当前作用域的 `${text}`。
+///
+/// 用于 `service` 拉取后的日志正文：数据到达前不渲染，避免先闪一段空正文。
+pub fn code_from_text(height: i64) -> Value {
+    json!({
+        "type": "code",
+        "dataExp": { "value": "${text}" },
+        "props": {
+            "language": "plaintext",
+            "readonly": true,
+            "height": height,
+            "lineNumbers": true,
+            "wrap": true,
+            "wrapSwitcher": true,
+            "copyable": true
+        }
+    })
+}
+
+/// 纵向标签页：`items` 为 `(key, label, body)`，切换只切面板、不跳路由。
+pub fn vertical_tabs(items: Vec<(&str, &str, Vec<Value>)>) -> Value {
+    json!({
+        "type": "tabs",
+        "props": {
+            "direction": "vertical",
+            "modelValue": items.first().map(|(key, _, _)| *key).unwrap_or(""),
+            "density": "compact"
+        },
+        "items": items
+            .into_iter()
+            .map(|(key, label, body)| json!({ "key": key, "label": label, "body": body }))
+            .collect::<Vec<_>>()
+    })
+}
+
 /// 卡片内堆多行文本：详情页的键值信息用它，比表格省视觉。
 pub fn detail_lines(title: &str, lines: Vec<String>) -> Value {
     json!({

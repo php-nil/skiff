@@ -102,9 +102,10 @@ fn site_archives(state: &AppState, domain: &str) -> Vec<SiteArchiveItem> {
 
 /// `GET /ui/v1/sites/{id}`：站点详情（只读）。
 ///
-/// 只读分支复用详情页的既有查询（站点记录、运行环境实时视图、证书信息），
-/// 响应同时带回 `tab` 对应的 SDUI Schema（服务端生成试点），前端只 fetch + embed；
-/// 配置/目录/域名等标签页的写操作仍是既有的 `skiffSiteWrite` 动作。
+/// 复用详情页的既有查询（站点记录、运行环境实时视图、证书信息），响应始终为
+/// `{ data, schema }`：`refreshPage` 与页面首次加载走同一个端点、同一种形状。
+/// 概览的写操作是声明式 `request` + `refreshPage`，
+/// 配置/目录/域名等标签页仍是既有的 `skiffSiteWrite` 动作。
 pub async fn site_detail(
     State(state): State<Arc<AppState>>,
     UiAuthUser(user): UiAuthUser,

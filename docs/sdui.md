@@ -5,7 +5,7 @@
 ## 现状口径（共性）
 
 - **上游信息获取**：budding 官方站点 `http://10.10.10.8:5173/`（AI 入口 `/AGENTS.md`，机读目录 `/catalog.json`，静态交付包 `/download/budding-web-<ver>.zip`）。不再通过本地副本获取。
-- **P0/P1 已落地，P2 未实施**：budding 壳页 + `/ui/v1` 数据面已接入（当前基线 `budding-1.8.9`，含 `redirect`、`query-table`、`dataExp`、`visibleOn/hiddenOn` 完整条件、新增 `echarts/office/pdf` 三个可选 Pack）；除 [SDUI_HANDBOOK.md](sdui/SDUI_HANDBOOK.md) 外均为规则稿/台账，上线形态以 [PLUGIN_UI_CONTRACT.md](contract/PLUGIN_UI_CONTRACT.md) 与 URL 契约为准。
+- **P0/P1 已落地，P2 未实施**：budding 壳页 + `/ui/v1` 数据面已接入（当前基线 `budding-1.8.10`，含 `redirect`、`query-table`、`dataExp`、`visibleOn/hiddenOn` 完整条件、`source.initialFetch`、内核动作 `refreshPage`、`code` 组件编辑保存，以及 `echarts/office/pdf` 三个可选 Pack）；除 [SDUI_HANDBOOK.md](sdui/SDUI_HANDBOOK.md) 外均为规则稿/台账，上线形态以 [PLUGIN_UI_CONTRACT.md](contract/PLUGIN_UI_CONTRACT.md) 与 URL 契约为准。
 - **分工**：接入边界、DTO 字段与错误码见 [SDUI_BUDDING_INTEGRATION.md](sdui/SDUI_BUDDING_INTEGRATION.md)；组件/动作用法与宿主采用约定见 [BUDDING_INTERACTION_CAPABILITIES.md](sdui/BUDDING_INTERACTION_CAPABILITIES.md)；上游缺口台账**只记未关闭项**，见 [BUDDING_UPSTREAM_BACKLOG.md](sdui/BUDDING_UPSTREAM_BACKLOG.md)。
 - 全局口径决策（文案 key、时间 RFC3339、分页、CSP 等，D8–D13）钉在集成稿 §8 决策记录，不散落。
 

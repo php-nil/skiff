@@ -6,10 +6,12 @@
 //! 表达不了；这类页面由服务端产 JSON 是正当形态（见 docs/sdui/SDUI_HANDBOOK
 //! §2.9 与 SDUI_BUDDING_INTEGRATION/09-JSON_PAGES.md §9.1）。
 //!
-//! 前端只 fetch 本模块产出的 JSON 再 embed；写操作仍是既有的 `skiffSiteWrite`
-//! 动作，权限、CSRF 与审计口径不变；文件、终端、插件页继续由前端构建器拼装。
+//! 前端只 fetch 本模块产出的 JSON 再 embed。概览页已声明式化：启停/默认/删除走
+//! `request` + `refreshPage`（重建当前页 Schema，侧栏与路由不动）；其余页签仍用
+//! 既有的 `skiffSiteWrite` 动作。权限、CSRF 与审计口径不变。
 //!
-//! 切 tab 只换渲染块，数据仍由一次 `GET /ui/v1/sites/{id}` 取齐（一并带回 schema）。
+//! 切 tab 只换渲染块；页面加载与 `refreshPage` 走同一个 `GET /ui/v1/sites/{id}`
+//! 端点，响应始终带 `schema`，不再区分 `with_schema`。
 //!
 //! **拆分（2026-11-28）**：原单文件 898 行按 tab 拆为子目录，入口仍在本文件；
 //! 对外 `pub` 接口不变，调用方（`sites.rs`、`sites_extra_page.rs`）无需改路径。
@@ -48,7 +50,7 @@ pub fn site_page_schema(data: &SiteDetailData, tab: &str, prefix: &str) -> Value
     };
     // 概览页的站点操作放页头右侧；其它页签各自把操作留在内容区内。
     let actions = if view == "overview" {
-        overview::header_actions(data)
+        overview::header_actions(data, prefix)
     } else {
         Vec::new()
     };

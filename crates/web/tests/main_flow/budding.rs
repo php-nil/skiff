@@ -785,11 +785,13 @@ fn budding_boot_host_bridge_and_file_entries_present() {
         + include_str!("../../src/handlers/ui/site_page/backup.rs");
     for needle in [
         "\"requireText\": site.domain",
-        "\"op\": \"delete\", \"id\": site.id, \"domain\": site.domain",
+        "format!(\"{base}/delete\")",
+        "\"confirm\": site.domain",
+        "\"command\": \"reload\"",
     ] {
         assert!(
             site_page_src.contains(needle),
-            "服务端站点 Schema 缺少删除确认链：{needle}"
+            "服务端站点 Schema 缺少声明式删除链：{needle}"
         );
     }
     for banned in [
@@ -938,7 +940,7 @@ fn budding_boot_a_form_writes_are_declarative() {
     ] {
         assert!(!js.contains(banned), "写动作体应已迁出脚本：{banned}");
     }
-    // 详情页没有可重载的列表，写操作后统一整页重取。
+    // 详情页没有可重载的列表，写操作后统一重取页面内容（壳不动）。
     assert!(js.contains("skiffReload: reloadPage"), "整页重取动作缺失");
 
     let containers = include_str!("../../src/handlers/ui/containers_page.rs");
@@ -1002,6 +1004,68 @@ fn budding_boot_a_form_writes_are_declarative() {
         assert!(files.contains(needle), "回收站动作链缺失：{needle}");
     }
     assert!(!files.contains("skiffTrashWrite"), "回收站不应再有宿主动作");
+}
+
+/// 写操作成功后的默认收尾是「刷新页面内容」而不是整页重载：壳（侧栏 / 页签）
+/// 不动；只有菜单顺序与界面配色这类落在壳页 HTML 的改动才显式整页重载。
+#[test]
+fn budding_boot_write_success_refreshes_content_only() {
+    let js = include_str!("../../static/budding/budding-boot.js");
+    assert!(js.contains("function refreshContent("), "内容刷新入口缺失");
+
+    // 默认写链路：成功走内容刷新；整页重载只能由 `shellReload` 显式开启。
+    let write_post = js
+        .split("function writePost(path, payload, opts)")
+        .nth(1)
+        .expect("writePost 必须存在");
+    let write_post = &write_post[..write_post.find("function loadTerminalUrl").unwrap()];
+    assert!(write_post.contains("refreshContent();"));
+    assert!(write_post.contains("if (opts.shellReload) {"));
+    assert!(
+        write_post.contains("if (opts.shellReload) {\n              window.location.reload();"),
+        "壳层动作才允许整页重载"
+    );
+
+    // 站点写操作同样只刷新内容；「设为默认站点」已迁到页面声明式动作，
+    // 壳脚本不再保留该分支。
+    let site_write = js
+        .split("function siteWrite(args, ctx)")
+        .nth(1)
+        .expect("siteWrite 必须存在");
+    let site_write = &site_write[..site_write.find("function siteToggle").unwrap()];
+    assert!(site_write.contains("refreshContent();"));
+    assert!(!site_write.contains("location.reload()"));
+    assert!(
+        !site_write.contains("op === 'default'"),
+        "默认站点切换必须由页面 Schema 的 request + refreshPage 完成"
+    );
+
+    // 壳层写操作必须显式声明整页重载：侧栏与文档级 CSS 都由壳页 HTML 下发。
+    for (func, fallback) in [
+        (
+            "function menuWrite(args) {",
+            "fallbackMsg: '已保存菜单偏好'",
+        ),
+        (
+            "function uiThemeWrite(args, ctx) {",
+            "fallbackMsg: '已保存配色'",
+        ),
+        (
+            "function uiPresetApply(args) {",
+            "fallbackMsg: '已应用预设配色'",
+        ),
+    ] {
+        let block = js.split(func).nth(1).expect("壳层写操作必须存在");
+        let block = &block[..block.find("\n  }\n").unwrap_or(block.len())];
+        assert!(
+            block.contains(fallback),
+            "壳层写操作缺少回退文案：{fallback}"
+        );
+        assert!(
+            block.contains("shellReload: true"),
+            "壳层写操作必须整页重载：{func}"
+        );
+    }
 }
 
 /// B 形字段错误回填是可选能力：默认不声明就保持框架自身的提示；
@@ -1433,15 +1497,15 @@ fn budding_boot_has_ui_theme_and_web_env_entries() {
     ] {
         assert!(js.contains(needle), "Web 服务操作入口缺失：{needle}");
     }
-    // 安装/重建点击后不得先弹阻塞提示再刷新，否则旧作业结果会继续可见。
+    // 安装/重建点击后不得先弹阻塞提示再刷新，否则旧作业结果会继续可见；
+    // 刷新只重取页面内容，壳（侧栏 / 页签）保持不动。
     let action = js
         .split("function webEnvAction(args)")
         .nth(1)
         .expect("webEnvAction 必须存在");
     let compact = action.split_whitespace().collect::<Vec<_>>().join(" ");
     assert!(
-        compact
-            .contains("if (op === 'install' || op === 'rebuild') { location.reload(); return; }"),
+        compact.contains("if (op === 'install' || op === 'rebuild') { refreshContent(); return; }"),
         "安装/重建提交后应立即进入当前作业视图"
     );
 }
@@ -1752,8 +1816,8 @@ fn budding_boot_drops_pre_r3_workarounds() {
     assert!(!js.contains("旧版详情页"), "容器日志不得再指向旧详情页");
 }
 
-/// 1.8.0-r3 的代码渲染器注册名是 `code`、文本字段是 `modelValue`；
-/// 可编辑表单字段已改用 `textarea`（避免代码编辑器提交空串），`code` 只作只读查看器；
+/// 1.8.0-r3 的代码渲染器注册名是 `code`、文本字段是 `modelValue`；只读查看器统一走
+/// `schema_kit::code_block`，主配置编辑器走 `schema_kit::code_editor`（`saveApi` + `refreshPage`）；
 /// 列表必须渲染宿主给定的全部行（审计页定高内部滚动），游标才与本页末行对齐。
 #[test]
 fn budding_boot_uses_registered_code_component_and_full_rows() {
@@ -1766,16 +1830,20 @@ fn budding_boot_uses_registered_code_component_and_full_rows() {
         !js.contains("props: { code:"),
         "code 组件的文本字段是 modelValue，不是 code"
     );
-    // `code` 组件只用于只读查看器（日志 / 配置预览），必须显式传 `modelValue` 绑定文本；
-    // 可编辑表单字段（配置编辑器 / 文件编辑）统一走 `textarea`，不得再裸挂 `code`。
-    // 页面模块里的只读查看器统一由 `schema_kit::code_block` 产出（日志 / 配置预览），
-    // 契约钉在这一个构件上，避免各页各写一份后漂移。
+    // 页面模块里的只读查看器统一由 `schema_kit::code_block` 产出；
+    // 可编辑的主配置由 `code_editor` 产出，文本走节点级 `value` + `saveApi`。
     let kit = include_str!("../../src/handlers/ui/schema_kit.rs");
     assert!(
         kit.contains("pub fn code_block(text: &str, height: i64) -> Value {")
             && kit.contains("\"modelValue\": text")
             && kit.contains("\"readonly\": true"),
         "只读代码块必须由 schema_kit 统一产出并绑定 modelValue"
+    );
+    assert!(
+        kit.contains("pub fn code_editor(")
+            && kit.contains("\"saveApi\"")
+            && kit.contains("{ \"type\": \"refreshPage\" }"),
+        "主配置编辑器必须由 schema_kit 统一产出，保存后刷新内容"
     );
     let mut viewers = 0;
     for (pos, _) in js.match_indices("type: 'code'") {
@@ -1893,6 +1961,12 @@ fn budding_bundle_carries_layer_root_attach_contract() {
     assert!(
         js.contains("[data-bud-layer-root]"),
         "主包应把浮层 attach 到图层根选择器：{}",
+        bundles[0]
+    );
+    // 站点详情概览依赖该动作；上游曾在同一版本号下重发且产物缺失，钉住防回退。
+    assert!(
+        js.contains("`refreshPage`"),
+        "主包应内置 refreshPage 内核动作（1.8.9-r3 起）：{}",
         bundles[0]
     );
     let boot = include_str!("../../static/budding/budding-boot.js");

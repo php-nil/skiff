@@ -11,8 +11,14 @@ fn num_text(v: &Value, pointer: &str) -> String {
     }
 }
 
-/// `query`：日志筛选的当前值（type / lines / level / status / q）。
-pub fn web_schema(data: &Value, view: &str, query: &Value, logs: Option<&Value>) -> Value {
+/// 表单网格里让字段占 `span` 列（表单默认 `layout: vertical`，配置/日志页改成 12 列网格）。
+fn span(mut node: Value, span: u32) -> Value {
+    node["style"] = json!({ "gridColumn": format!("span {span}") });
+    node
+}
+
+/// `query`：日志筛选的当前值（type / lines / level / status / q / auto）。
+pub fn web_schema(data: &Value, view: &str, query: &Value) -> Value {
     let status = data.get("status").cloned().unwrap_or(Value::Null);
     let view = match view {
         "config" | "logs" | "modules" => view,
@@ -41,14 +47,14 @@ pub fn web_schema(data: &Value, view: &str, query: &Value, logs: Option<&Value>)
     match view {
         "status" => build_status(data, &status, &mut body, &mut actions),
         "config" => build_config(data, &mut body),
-        "logs" => build_logs(query, logs, &mut body),
+        "logs" => build_logs(query, &mut body),
         _ => build_modules(data, &mut body),
     }
 
     let subtitle = match view {
         "config" => "主配置、性能参数与站点配置；保存前执行 nginx -t，失败拒绝写入",
-        "logs" => "按需读取访问/错误日志尾部；默认参数为访问日志 200 行",
-        "modules" => "nginx -V 编译参数与模块清单",
+        "logs" => "按需读取访问/错误日志尾部；可自动刷新，筛选不再整页跳转",
+        "modules" => "nginx -V 编译参数与模块清单（随镜像编译，只读）",
         _ => "OpenResty 运行状态、安装进度与容器运维",
     };
     kit::page_with_actions("Web 服务", subtitle, actions, body)
@@ -387,85 +393,91 @@ fn build_config(data: &Value, body: &mut Vec<Value>) {
     let params = config.get("params").cloned().unwrap_or(Value::Null);
 
     let main_path = text(&config, "/main_path");
-    body.push(kit::write_card(
-        "主配置",
-        "保存前执行 nginx -t；失败会拒绝写入并保留当前配置。",
-        kit::form(
-            json!({ "type": "skiffWebConfig" }),
-            vec![kit::textarea(
-                "content",
-                &format!(
-                    "主配置 {}",
-                    if main_path.is_empty() {
-                        "nginx.conf"
-                    } else {
-                        main_path
-                    }
-                ),
-                20,
-            )],
+    let main_panel = vec![
+        kit::small_text(format!(
+            "主配置 {} · 保存前执行 nginx -t；失败会拒绝写入并保留当前配置。",
+            if main_path.is_empty() {
+                "nginx.conf"
+            } else {
+                main_path
+            }
+        )),
+        kit::code_editor(
+            text(&config, "/main_content"),
+            "nginx",
+            &format!("{API_BASE}/web/config"),
             "校验并重载",
-            Some(json!({ "content": text(&config, "/main_content") })),
+            520,
         ),
-    ));
+    ];
 
-    let mut connections = kit::text_input("worker_connections", "worker_connections（64–65535）");
+    let mut connections = span(
+        kit::text_input("worker_connections", "worker_connections（64–65535）"),
+        4,
+    );
     connections["props"]["rules"] = json!({
         "pattern": "^[0-9]+$",
         "messages": { "pattern": "worker_connections 需为 64–65535 的整数" }
     });
-    let mut keepalive = kit::text_input("keepalive_timeout", "keepalive_timeout（0–3600 秒）");
+    let mut keepalive = span(
+        kit::text_input("keepalive_timeout", "keepalive_timeout（0–3600 秒）"),
+        4,
+    );
     keepalive["props"]["rules"] = json!({
         "pattern": "^[0-9]+$",
         "messages": { "pattern": "keepalive_timeout 需为 0–3600 的整数" }
     });
-    body.push(kit::write_card(
-        "性能参数",
-        "数字字段非法会被拒绝，不会静默存成默认值。",
-        kit::form(
-            json!({ "type": "skiffWebParams" }),
-            vec![
-                kit::text_input("worker_processes", "worker_processes"),
-                connections,
-                keepalive,
+    let mut params_form = kit::form(
+        json!({ "type": "skiffWebParams" }),
+        vec![
+            span(kit::text_input("worker_processes", "worker_processes"), 4),
+            connections,
+            keepalive,
+            span(
                 kit::text_input("client_max_body_size", "client_max_body_size"),
+                4,
+            ),
+            span(
                 json!({ "type": "checkbox", "props": { "name": "gzip", "label": "启用 gzip" } }),
-                kit::text_input("gzip_types", "gzip_types（空格分隔）"),
-            ],
-            "保存性能参数",
-            Some(json!({
-                "worker_processes": text(&params, "/worker_processes"),
-                "worker_connections": num_text(&params, "/worker_connections"),
-                "keepalive_timeout": num_text(&params, "/keepalive_timeout"),
-                "client_max_body_size": text(&params, "/client_max_body_size"),
-                "gzip": flag(&params, "/gzip"),
-                "gzip_types": text(&params, "/gzip_types")
-            })),
-        ),
-    ));
+                4,
+            ),
+            span(kit::text_input("gzip_types", "gzip_types（空格分隔）"), 4),
+        ],
+        "保存性能参数",
+        Some(json!({
+            "worker_processes": text(&params, "/worker_processes"),
+            "worker_connections": num_text(&params, "/worker_connections"),
+            "keepalive_timeout": num_text(&params, "/keepalive_timeout"),
+            "client_max_body_size": text(&params, "/client_max_body_size"),
+            "gzip": flag(&params, "/gzip"),
+            "gzip_types": text(&params, "/gzip_types")
+        })),
+    );
+    params_form["props"]["layout"] = json!("grid");
+    params_form["props"]["columns"] = json!(12);
+    let params_panel = vec![
+        kit::small_text("数字字段非法会被拒绝，不会静默存成默认值。"),
+        params_form,
+    ];
 
     let include_path = text(&config, "/include_path");
-    let mut include_body = vec![kit::flex(
-        json!({ "gap": 8 }),
-        vec![kit::text_line(format!(
-            "include：{}",
-            if include_path.is_empty() {
-                "—"
-            } else {
-                include_path
-            }
-        ))],
-    )];
+    let mut include_panel = vec![kit::text_line(format!(
+        "include：{}",
+        if include_path.is_empty() {
+            "—"
+        } else {
+            include_path
+        }
+    ))];
     if text(&config, "/include_content").is_empty() {
-        include_body.push(kit::text_line("（空）"));
+        include_panel.push(kit::text_line("（空）"));
     } else {
-        include_body.push(kit::code_block(text(&config, "/include_content"), 260));
+        include_panel.push(kit::code_block(text(&config, "/include_content"), 260));
     }
-    let mut site_cards = Vec::new();
     if let Some(sites) = config.get("sites").and_then(Value::as_array) {
         for site in sites {
             let content = text(site, "/content");
-            site_cards.push(kit::card(
+            include_panel.push(kit::card(
                 &format!("{} · {}", text(site, "/domain"), text(site, "/path")),
                 vec![if content.is_empty() {
                     kit::text_line("（空）")
@@ -475,102 +487,171 @@ fn build_config(data: &Value, body: &mut Vec<Value>) {
             ));
         }
     }
-    include_body.extend(site_cards);
-    body.push(kit::card("包含配置与站点配置", include_body));
+
+    body.push(kit::vertical_tabs(vec![
+        ("main", "主配置", main_panel),
+        ("params", "性能参数", params_panel),
+        ("include", "包含与站点", include_panel),
+    ]));
 }
 
-fn build_logs(query: &Value, logs: Option<&Value>, body: &mut Vec<Value>) {
-    let log_form = kit::form(
+fn build_logs(query: &Value, body: &mut Vec<Value>) {
+    let kind = if text(query, "/type") == "error" {
+        "error"
+    } else {
+        "access"
+    };
+    let lines = if text(query, "/lines").is_empty() {
+        "200"
+    } else {
+        text(query, "/lines")
+    };
+    let level = if text(query, "/level").is_empty() {
+        "all"
+    } else {
+        text(query, "/level")
+    };
+    let status = text(query, "/status");
+    let keyword = text(query, "/q");
+    let auto = text(query, "/auto");
+    let auto_secs = auto.parse::<u64>().unwrap_or(0).min(300);
+
+    let mut form = kit::form(
         json!({ "type": "skiffWebLogs" }),
         vec![
-            kit::select(
-                "type",
-                "日志",
-                "",
-                vec![("访问日志", "access"), ("错误日志", "error")],
+            span(
+                kit::select(
+                    "type",
+                    "日志",
+                    "",
+                    vec![("访问日志", "access"), ("错误日志", "error")],
+                ),
+                4,
             ),
-            kit::select(
-                "lines",
-                "范围",
-                "",
-                vec![("50 行", "50"), ("200 行", "200"), ("500 行", "500")],
+            span(
+                kit::select(
+                    "lines",
+                    "范围",
+                    "",
+                    vec![("50 行", "50"), ("200 行", "200"), ("500 行", "500")],
+                ),
+                4,
             ),
-            kit::select(
-                "level",
-                "级别（错误日志）",
-                "",
-                vec![
-                    ("全部", "all"),
-                    ("error", "error"),
-                    ("warn", "warn"),
-                    ("info", "info"),
-                ],
+            span(
+                kit::select(
+                    "level",
+                    "级别（错误日志）",
+                    "",
+                    vec![
+                        ("全部", "all"),
+                        ("error", "error"),
+                        ("warn", "warn"),
+                        ("info", "info"),
+                    ],
+                ),
+                4,
             ),
-            kit::text_input("status", "状态码（如 404 / 4xx）"),
-            kit::text_input("q", "关键字"),
+            span(kit::text_input("status", "状态码（如 404 / 4xx）"), 4),
+            span(kit::text_input("q", "关键字"), 4),
+            span(
+                kit::select(
+                    "auto",
+                    "自动刷新",
+                    "",
+                    vec![
+                        ("关闭", "0"),
+                        ("5 秒", "5"),
+                        ("10 秒", "10"),
+                        ("30 秒", "30"),
+                    ],
+                ),
+                4,
+            ),
         ],
         "加载日志",
         Some(json!({
-            "type": if text(query, "/type").is_empty() { "access" } else { text(query, "/type") },
-            "lines": if text(query, "/lines").is_empty() { "200" } else { text(query, "/lines") },
-            "level": if text(query, "/level").is_empty() { "all" } else { text(query, "/level") },
-            "status": text(query, "/status"),
-            "q": text(query, "/q")
+            "type": kind,
+            "lines": lines,
+            "level": level,
+            "status": status,
+            "q": keyword,
+            "auto": if auto.is_empty() { "0" } else { auto }
         })),
     );
-    let mut log_body = vec![log_form];
-    if let Some(logs) = logs {
-        let rows = logs
-            .get("rows")
-            .and_then(Value::as_array)
-            .cloned()
-            .unwrap_or_default();
-        log_body.push(kit::detail_lines(
-            "读取范围",
-            vec![
-                format!("文件：{}", kit::or_dash(text(logs, "/path"))),
-                format!(
-                    "本次加载 {} 行；已扫描 {}（{} 行），文件共 {}",
-                    rows.len(),
-                    text(logs, "/scanned_text"),
-                    num_text(logs, "/scanned_lines"),
-                    text(logs, "/file_text")
-                ),
-                if flag(logs, "/truncated") {
-                    "已截断：只读取文件尾部 2 MiB".to_string()
-                } else {
-                    "未截断".to_string()
-                },
-                text(logs, "/reason").to_string(),
-            ],
-        ));
-        if let Some(counts) = logs.get("status_counts").and_then(Value::as_array) {
-            if !counts.is_empty() {
-                log_body.push(kit::detail_lines(
-                    "状态码分布",
-                    counts
-                        .iter()
-                        .map(|c| format!("{}：{}", text(c, "/label"), num_text(c, "/count")))
-                        .collect(),
-                ));
-            }
+    form["props"]["layout"] = json!("grid");
+    form["props"]["columns"] = json!(12);
+    body.push(form);
+
+    let mut api = json!({
+        "method": "GET",
+        "url": format!("{API_BASE}/web/logs"),
+        "params": {
+            "load": "1",
+            "kind": kind,
+            "lines": lines,
+            "level": level,
+            "status": status,
+            "q": keyword
         }
-        if rows.is_empty() {
-            log_body.push(kit::alert("info", "", "本次查询没有日志行"));
-        } else {
-            let joined = rows
-                .iter()
-                .filter_map(Value::as_str)
-                .collect::<Vec<_>>()
-                .join("\n");
-            log_body.push(kit::code_block(&joined, 480));
-        }
-    } else {
-        log_body.push(json!({ "type": "card", "content": { "body": [
-            kit::text_line("默认不读取日志：选择日志与范围后点「加载日志」。")
-        ] } }));
+    });
+    if auto_secs > 0 {
+        api["autoRefresh"] = json!(auto_secs * 1000);
     }
-    body.push(kit::card("日志", log_body));
+
+    let log_body = vec![
+        json!({
+            "type": "flex",
+            "props": { "gap": 16, "wrap": true },
+            "content": { "body": [
+                json!({ "type": "text", "props": { "text": "文件：${path || '—'}", "size": "small" } }),
+                json!({ "type": "text", "props": { "text": "本次 ${rows.length} 行 · 扫描 ${scanned_text}（${scanned_lines} 行）· 文件 ${file_text}", "size": "small" } })
+            ] }
+        }),
+        json!({
+            "type": "alert",
+            "props": { "type": "warning", "text": "${reason}" },
+            "visibleOn": "${!!reason}"
+        }),
+        json!({
+            "type": "flex",
+            "props": { "gap": 8, "wrap": true },
+            "visibleOn": "${status_counts.length > 0}",
+            "content": { "body": [
+                {
+                    "type": "each",
+                    "props": { "items": "${status_counts}" },
+                    "body": [
+                        { "type": "chip", "props": { "text": "${item.label} × ${item.count}", "variant": "tonal", "size": "small" } }
+                    ]
+                }
+            ] }
+        }),
+        json!({
+            "type": "alert",
+            "props": { "type": "info", "text": "本次查询没有日志行" },
+            "visibleOn": "${loaded && rows.length === 0}"
+        }),
+        kit::code_from_text(560),
+        json!({
+            "type": "text",
+            "props": { "text": "只读取文件尾部 2 MiB；${truncated ? '已截断（更早内容未读取）' : '未截断'}", "size": "small" },
+            "visibleOn": "${!truncated}"
+        }),
+        json!({
+            "type": "text",
+            "props": { "text": "只读取文件尾部 2 MiB：已截断，更早内容未读取。", "size": "small" },
+            "visibleOn": "${truncated}"
+        }),
+    ];
+    body.push(json!({
+        "type": "service",
+        "props": {
+            "api": api,
+            "loadingSkeleton": false,
+            "loadingText": "正在读取日志…"
+        },
+        "body": [kit::card("日志", log_body)]
+    }));
 }
 
 fn build_modules(data: &Value, body: &mut Vec<Value>) {
@@ -595,28 +676,72 @@ fn build_modules(data: &Value, body: &mut Vec<Value>) {
                 .collect()
         })
         .unwrap_or_default();
-    let mut lines = vec![
-        format!("版本：{}", {
-            let v = text(&modules, "/version");
-            if v.is_empty() {
-                "—"
-            } else {
-                v
-            }
-        }),
-        if flag(&modules, "/available") {
-            String::new()
-        } else {
-            format!("不可用：{}", text(&modules, "/reason"))
-        },
-        format!("编译参数：{}", configure.join(" "),),
-        format!("模块列表：{}", mods.join(" ")),
-    ];
-    lines.retain(|line| !line.is_empty());
+
+    let version = text(&modules, "/version");
+    body.push(json!({
+        "type": "grid",
+        "props": { "columns": 3, "gap": 12 },
+        "content": { "body": [
+            metric_card("版本", if version.is_empty() { "—" } else { version }, "", "nginx -V", None),
+            metric_card("模块", mods.len() as i64, "个", "随镜像编译", None),
+            metric_card("编译参数", configure.len() as i64, "项", "configure arguments", None)
+        ] }
+    }));
+    if !flag(&modules, "/available") {
+        body.push(kit::alert(
+            "warning",
+            "模块信息不可用",
+            format!(
+                "{}；以下内容为空不代表没有模块。",
+                text(&modules, "/reason")
+            ),
+        ));
+    }
     body.push(kit::card(
-        "模块",
-        vec![kit::detail_lines("nginx -V", lines)],
+        "编译参数",
+        vec![
+            kit::code_block(&configure.join("\n"), 220),
+            kit::small_text("每行一个 configure 参数，可复制用于自定义镜像构建。"),
+        ],
     ));
+
+    let items: Vec<Value> = mods
+        .iter()
+        .map(|name| json!({ "name": name, "category": module_category(name) }))
+        .collect();
+    let table = kit::table(
+        json!([
+            { "key": "name", "label": "模块", "filterable": true },
+            { "key": "category", "label": "类别" }
+        ]),
+        json!(items),
+        "name",
+        kit::TableOpts {
+            empty_text: Some("镜像未报告任何模块".to_string()),
+            height: Some(360),
+            ..Default::default()
+        },
+    );
+    body.push(kit::card(
+        "模块清单",
+        vec![
+            table,
+            kit::small_text(
+                "模块随 OpenResty 镜像编译，当前页面只读；增删模块需要更换包含对应模块的自定义镜像。",
+            ),
+        ],
+    ));
+}
+
+/// 编译开关粗分类，只用于列表展示。
+fn module_category(name: &str) -> &'static str {
+    if name.contains("stream") {
+        "Stream"
+    } else if name.contains("http") {
+        "HTTP"
+    } else {
+        "其他"
+    }
 }
 
 #[cfg(test)]
@@ -666,7 +791,7 @@ mod tests {
             "finished_at": "2026-11-24T20:10:00+08:00",
             "steps": [{ "key": "check", "name": "检查 Docker", "state": "ok", "detail": "" }],
         });
-        let page = web_schema(&page_data("running", install), "status", &json!({}), None);
+        let page = web_schema(&page_data("running", install), "status", &json!({}));
         let body = page["body"].as_array().expect("页面必须有正文");
         assert!(
             !body
@@ -695,7 +820,7 @@ mod tests {
             "phase_label": "拉取镜像", "progress": 30,
             "steps": [{ "key": "pull", "name": "拉取镜像", "state": "running", "detail": "" }],
         });
-        let page = web_schema(&page_data("missing", install), "status", &json!({}), None);
+        let page = web_schema(&page_data("missing", install), "status", &json!({}));
         let body = page["body"].as_array().expect("页面必须有正文");
         let alert = body
             .iter()
@@ -725,7 +850,7 @@ mod tests {
             "error": "宿主端口 80 已被占用",
             "steps": [{ "key": "check", "name": "检查 Docker 与 80 端口", "state": "failed", "detail": "" }],
         });
-        let page = web_schema(&page_data("missing", install), "status", &json!({}), None);
+        let page = web_schema(&page_data("missing", install), "status", &json!({}));
         let body = page["body"].as_array().expect("页面必须有正文");
         let alert = body
             .iter()
@@ -760,10 +885,124 @@ mod tests {
             &page_data("exited", json!({ "running": false, "steps": [] })),
             "status",
             &json!({}),
-            None,
         );
         assert_eq!(action_labels(&page), vec!["启动", "重启"]);
         // 「重新安装 / 删除」留在正文卡片，不进页头。
         assert!(card_titles(&page).iter().any(|t| t == "重新安装与删除"));
+    }
+
+    /// 配置页三块内容改为纵向标签页，主配置用可编辑 `code` 编辑器直接保存。
+    #[test]
+    fn config_view_uses_vertical_tabs_and_code_editor() {
+        let data = json!({
+            "status": { "available": true },
+            "install": {},
+            "config": {
+                "main_path": "/etc/nginx/nginx.conf",
+                "main_content": "worker_processes auto;",
+                "params": { "worker_connections": 1024 }
+            },
+            "modules": {},
+        });
+        let page = web_schema(&data, "config", &json!({}));
+        let tabs = &page["body"][0];
+        assert_eq!(tabs["type"], "tabs");
+        assert_eq!(tabs["props"]["direction"], "vertical");
+        let items = tabs["items"].as_array().expect("标签页必须有 items");
+        let labels: Vec<&str> = items
+            .iter()
+            .map(|i| i["label"].as_str().unwrap_or(""))
+            .collect();
+        assert_eq!(labels, vec!["主配置", "性能参数", "包含与站点"]);
+
+        let editor = &items[0]["body"][1];
+        assert_eq!(editor["type"], "code");
+        assert_eq!(editor["value"], "worker_processes auto;");
+        assert_eq!(editor["props"]["readonly"], false);
+        assert_eq!(
+            editor["props"]["saveApi"]["url"], "/ui/v1/web/config",
+            "code 编辑器必须直接保存主配置"
+        );
+        assert_eq!(
+            editor["onEvent"]["saved"]["actions"][0]["type"], "refreshPage",
+            "保存成功后重建页面内容（壳不动）"
+        );
+
+        // 性能参数保持表单，但改成 12 列网格，避免六行竖排。
+        let params_form = &items[1]["body"][1];
+        assert_eq!(params_form["props"]["layout"], "grid");
+        assert_eq!(params_form["props"]["columns"], 12);
+    }
+
+    /// 日志页：筛选表单就地刷新，正文由 `service` 拉取并自动刷新。
+    #[test]
+    fn logs_view_uses_service_and_in_place_filters() {
+        let data = page_data("running", json!({}));
+        let query = json!({
+            "type": "error", "lines": "500", "level": "warn",
+            "status": "500", "q": "oops", "auto": "5"
+        });
+        let page = web_schema(&data, "logs", &query);
+        let body = page["body"].as_array().expect("页面必须有正文");
+        let form = body
+            .iter()
+            .find(|n| n["type"] == "form")
+            .expect("日志筛选必须是表单");
+        assert_eq!(form["props"]["layout"], "grid");
+        assert_eq!(
+            form["onEvent"]["submit"][0]["type"], "skiffWebLogs",
+            "筛选提交必须走宿主动作就地刷新"
+        );
+
+        let service = body
+            .iter()
+            .find(|n| n["type"] == "service")
+            .expect("日志正文必须由 service 取数");
+        let api = &service["props"]["api"];
+        assert_eq!(api["url"], "/ui/v1/web/logs");
+        assert_eq!(api["params"]["load"], "1");
+        assert_eq!(api["params"]["kind"], "error");
+        assert_eq!(api["params"]["lines"], "500");
+        assert_eq!(api["params"]["level"], "warn");
+        assert_eq!(api["params"]["status"], "500");
+        assert_eq!(api["params"]["q"], "oops");
+        assert_eq!(api["autoRefresh"], 5000);
+        assert!(
+            service["body"][0]["content"]["body"]
+                .as_array()
+                .expect("日志卡片正文")
+                .iter()
+                .any(|n| n["type"] == "code" && n["dataExp"]["value"] == "${text}"),
+            "日志正文必须绑定 service 返回的 text"
+        );
+    }
+
+    /// 模块页：编译参数与模块清单分区展示，并明确模块随镜像编译、不支持在线增删。
+    #[test]
+    fn modules_view_lists_configure_args_and_modules() {
+        let data = json!({
+            "status": { "available": true },
+            "install": {},
+            "config": {},
+            "modules": {
+                "available": true,
+                "version": "nginx/1.27.0",
+                "configure_args": ["--with-http_ssl_module", "--with-stream"],
+                "modules": ["--with-http_ssl_module", "--with-stream"]
+            },
+        });
+        let page = web_schema(&data, "modules", &json!({}));
+        let body = page["body"].to_string();
+        assert!(body.contains("nginx/1.27.0"));
+        assert!(body.contains("--with-http_ssl_module"));
+        assert!(
+            body.contains("随镜像编译，当前页面只读"),
+            "必须说明模块只读"
+        );
+        assert!(
+            body.contains("\"category\":\"HTTP\""),
+            "模块应按类别分组展示"
+        );
+        assert!(body.contains("\"category\":\"Stream\""));
     }
 }

@@ -1,9 +1,9 @@
 # budding 交互能力速查
 
-> 来源：budding 官方产品产物实拉（2026-11-14 经 MCP `@budding/mcp-server` 0.2.0，2026-11-16 按上游 `a707369` 的 `catalog.json` / `examples.json` / `guide.json` 复核），2026-11-24 按上游 `8906804` 复拉：`catalogVersion=1.8.7`、`contentHash=sha256:a3b07ea7…e9e3`（组件目录），共 62 个组件、21 个动作、385 条示例、57 篇指南；2026-11-15 上游答复（1.9.0）补充了 `confirm` 图层字段、`property` 组件、表单 `setErrors` 与 `createUi(options)` / `setLocale` / `registerTheme`；2026-11-16 补充浮层归属图层根（§1 末尾）。仓内产物版本以 `crates/web/src/assets.rs::BUDDING_VERSION` 为准（当前 `1.8.7`，2026-11-24 同步上游 `8906804`；`page` 新增 `content.actions` 页头主操作区、表格新增 query-table 与表头筛选、`submitMode: "event"`、`setErrors` 动作、`confirm` 统一 `color`、`testId` / `data-bud-role` 锚点与 `inspectLayers()`）。
+> 来源：budding 官方产品产物实拉（2026-11-14 经 MCP `@budding/mcp-server` 0.2.0，2026-11-16 按上游 `a707369` 的 `catalog.json` / `examples.json` / `guide.json` 复核），2026-11-24 按上游 `8906804` 复拉：`catalogVersion=1.8.7`、`contentHash=sha256:a3b07ea7…e9e3`（组件目录），共 62 个组件、21 个动作、385 条示例、57 篇指南；2026-11-15 上游答复（1.9.0）补充了 `confirm` 图层字段、`property` 组件、表单 `setErrors` 与 `createUi(options)` / `setLocale` / `registerTheme`；2026-11-16 补充浮层归属图层根（§1 末尾）。仓内产物版本以 `crates/web/src/assets.rs::BUDDING_VERSION` 为准（当前 `1.8.10`，2026-12-03 同步上游正式升版；1.8.9 起含 `echarts` / `office` / `pdf` 三个可选 Pack、`source.initialFetch` 与内核动作 `refreshPage`，1.8.10 起 `code` 组件支持 `saveApi` 编辑保存；此前 1.8.7 轮次：`page` 新增 `content.actions` 页头主操作区、表格新增 query-table 与表头筛选、`submitMode: "event"`、`setErrors` 动作、`confirm` 统一 `color`、`testId` / `data-bud-role` 锚点与 `inspectLayers()`）。
 > 分工：接入边界、版本事实与 JSON 契约只在 [SDUI_BUDDING_INTEGRATION.md](SDUI_BUDDING_INTEGRATION.md) 维护；上游缺口与宿主待补契约见 [BUDDING_UPSTREAM_BACKLOG.md](BUDDING_UPSTREAM_BACKLOG.md)；本文只做「怎么用」的摘录，不复述契约全文。
 > 校验：文中 dialog+form、confirm+request+invoke、table 游标分页、virtual-list 四段完整 Schema 已用 MCP `validateSchema` 校验通过（`ok: true`，非 strict）。
-> 更名（2026-11-22 核对）：写请求动作 `ajax` 已由上游改名 **`request`**（提交 `1120d2`，2026-11-20），旧名无别名，写 `ajax` 运行时按「未知动作类型」拒绝；本仓自带 bundle（`budding-1.8.7.min.js`，同步 `8906804`）与上游现行 `catalog.json` 均以 `request` 为准，`C:/dev/budding/dist/mcp/` 下的归档副本是改名前的过期产物，勿再引用。
+> 更名（2026-11-22 核对）：写请求动作 `ajax` 已由上游改名 **`request`**（提交 `1120d2`，2026-11-20），旧名无别名，写 `ajax` 运行时按「未知动作类型」拒绝；本仓自带 bundle（`budding-1.8.10.min.js`，上游 1.8.10）与上游现行 `catalog.json` 均以 `request` 为准。
 
 ## 0. MCP 接入方式
 
@@ -317,8 +317,8 @@ Skiff 现状：文件查看与站点 / 作业 / 容器 / 运行环境日志均�
 
 1. **确认框**：Schema 一律用 `confirm` 动作；宿主已接管 `platform.confirm`（K2，落到实例 `openLayer`）。需要输入指定文本才能继续的，用 `requireText`；不新增 `window.confirm` / `window.prompt`。
 2. **反馈**：操作结果统一用 `toast`（成功 / 失败 / 警告），常驻说明用 `alert`，表单错误用 `errorMessage`；不新增 `window.alert`。
-3. **弹窗内表单**：字段校验交给 `form` / 字段组件的 `required` / `rules` / `validateApi`，不在按钮动作里手写；提交按钮按 1.8.5+ 的写法放图层 `footer`，表单声明 `props.submitMode: "event"`，宿主动作给提交动作打 `inLayer`（成功后关层、页面表单则整页刷新）；失败不要关层重开，用 `setErrors` 原地回填。
-4. **写操作后刷新**：表格 / `query-table` / 虚拟列表的删除或编辑成功后，显式 `invoke` 对应组件的 `reload`；组件必须声明稳定 `id`，不依赖自动刷新。
+3. **弹窗内表单**：字段校验交给 `form` / 字段组件的 `required` / `rules` / `validateApi`，不在按钮动作里手写；提交按钮按 1.8.5+ 的写法放图层 `footer`，表单声明 `props.submitMode: "event"`，宿主动作给提交动作打 `inLayer`（成功后关层、页面表单则刷新页面内容，壳与侧栏不动）；失败不要关层重开，用 `setErrors` 原地回填。
+4. **写操作后刷新**：表格 / `query-table` / 虚拟列表的删除或编辑成功后，显式 `invoke` 对应组件的 `reload`；组件必须声明稳定 `id`，不依赖自动刷新。详情页的数据随写操作变化时，用 `request` 写接口 + 内核动作 `refreshPage` 重建当前页 Schema（侧栏、路由、页签不动），**不要**为此新增 `skiff*` 宿主动作；页面根不需要再挂 `source` + `data` 双入口。若确实需要数据级刷新（只重取数据、不重建 Schema），才保留 `source`，并可用 `initialFetch: false` 跳过挂载首取（仓内 `1.8.9-r2` 起支持）。站点详情概览已按 `refreshPage` 切换（2026-12-02）。Web 服务日志页用 `service` + `source.autoRefresh` 就地轮询，筛选只改写当前地址 query 后 `refreshPage`（2026-12-03）。
 5. **查看详情**：统一用 `property` 键值栅格；旧的 `card` + `text` 组合只作为迁移期遗留，不再新增。
 6. **Vuetify 内部文案**：`embed` 接受扁平 `locale` / `theme` / `uiDefaults`，宿主可据此把 Vuetify locale 设为中文；当前壳仍保留自带主题 CSS，迁移到 `createUi({ theme })` 属宿主改造（backlog A5）。
 7. **交付前**：新 Schema 跑一次 MCP `validateSchema`；`strict: true` 作为终检。

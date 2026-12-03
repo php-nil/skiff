@@ -119,50 +119,18 @@ pub async fn web(
     });
     let mut body = json!({ "data": data });
     if q.with_schema {
-        let loaded = q.load == "1" || q.load == "true";
-        let logs = if q.view == "logs" {
-            let logs = state.nginx_logs(&skiff_app::nginx::NginxLogQuery {
-                loaded,
-                kind: if q.kind == "error" {
-                    "error".into()
-                } else {
-                    "access".into()
-                },
-                keyword: q.q.clone(),
-                level: if q.level.is_empty() {
-                    "all".into()
-                } else {
-                    q.level.clone()
-                },
-                status: q.status.clone(),
-                page_lines: q.lines.unwrap_or(200),
-                offset: 0,
-            });
-            Some(json!({
-                "path": logs.path,
-                "reason": logs.reason,
-                "rows": logs.rows,
-                "scanned_text": logs.scanned_text,
-                "scanned_lines": logs.scanned_lines,
-                "file_text": logs.file_text,
-                "truncated": logs.truncated,
-                "status_counts": logs.status_counts.iter().map(|c| json!({
-                    "label": c.label,
-                    "count": c.count,
-                })).collect::<Vec<_>>(),
-            }))
-        } else {
-            None
-        };
         let query = json!({
             "type": if q.kind.is_empty() { "access" } else { q.kind.as_str() },
             "lines": q.lines.unwrap_or(200).to_string(),
             "level": if q.level.is_empty() { "all" } else { q.level.as_str() },
             "status": q.status.as_str(),
             "q": q.q.as_str(),
+            "auto": if q.auto.is_empty() { "0" } else { q.auto.as_str() },
         });
-        // 骨架吃的是同一份 `data`（不是另取一次快照），页面与接口因此不会各说各话。
-        body["schema"] = super::web_page::web_schema(&body["data"], &q.view, &query, logs.as_ref());
+        // 骨架吃的是同一份 `data`（不是另取一次快照），页面与接口因此不会各说各话；
+        // 日志正文由页面里的 `service` 按 `/ui/v1/web/logs` 自行拉取（含自动刷新），
+        // 页面 Schema 生成阶段不再读文件。
+        body["schema"] = super::web_page::web_schema(&body["data"], &q.view, &query);
     }
     let mut resp = Json(body).into_response();
     resp.headers_mut()
@@ -216,6 +184,7 @@ pub async fn web_logs(
         "offset": logs.offset,
         "next_offset": logs.next_offset,
         "rows": logs.rows,
+        "text": logs.rows.join("\n"),
         "path": logs.path,
         "reason": logs.reason,
         "scanned_lines": logs.scanned_lines,
@@ -241,7 +210,7 @@ pub async fn web_config_save(
 ) -> Result<Response, ApiError> {
     guard::write(&state, &user, &parts, act::WEB_CONFIG_MAIN_SAVE)?;
     let ip = handlers::client_ip(&state, &parts);
-    match handlers::nginx::apply_main(&state, &user, &ip, &body.content).await {
+    match handlers::nginx::apply_main(&state, &user, &ip, &body.text()).await {
         Ok(message) => write_done(json!({ "message": message })),
         Err(message) => Err(ApiError(AppError::BadRequest(message))),
     }

@@ -24,15 +24,15 @@ const CACHE_NO_CACHE: &str = "no-cache";
 /// 入库的 budding 产物版本：文件名与 `crates/web/static/budding/budding-<ver>.min.*` 一致，
 /// 壳页引用与别名映射共用这一个来源（升级时只改这里）。
 ///
-/// 上游 2026-12-01 发布（版本号升到 **1.8.9**）。本次同步从
-/// `http://10.10.10.8:5173/download/budding-web-1.8.9.zip` 取完整 bundle，icons 也升到 1.8.9。
+/// 上游 2026-12-03 发布 1.8.10（正式升版本号）：主包 1,052,232 B、CSS 582,826 B，
+/// 五个 Pack 各 +1 B（仅版本串变化），图标子集 CSS 4,754 B / woff2 4,048 B 同步更新。
+/// 能力清单无 `since=1.8.10` 新增项，沿用 1.8.9 已入库的 `source.initialFetch` /
+/// `refreshPage`；本仓使用 `code` 组件的 `saveApi`（编辑 + 保存）作为主配置编辑器。
 /// 分包从 `packs/*.mjs` 复制并改名为 `.min.js`（ESM 模块格式，由 `registerPack` 动态 import 加载）。
-/// 1.8.9 新增 `echarts` / `office` / `pdf` 三个可选 Pack（之前只有 `code` / `terminal`）。
-pub const BUDDING_VERSION: &str = "1.8.9";
+pub const BUDDING_VERSION: &str = "1.8.10";
 
 /// 入库的包内图标字体版本（`budding-icons-<ver>.min.css` / `.woff2`）。
-/// 随上游主包版本同步升到 1.8.9（`woff2` 4,048 B / `css` 4,753 B，随 catalog 重生成）。
-pub const BUDDING_ICONS_VERSION: &str = "1.8.9";
+pub const BUDDING_ICONS_VERSION: &str = "1.8.10";
 
 /// 壳页自有资产（`skiff-shell.css` / `budding-boot.js` / `form-enter-submit.js`）的缓存版本。
 ///
@@ -125,7 +125,12 @@ pub const BUDDING_ICONS_VERSION: &str = "1.8.9";
 ///   外观改回下划线页签（主色 + 2px 底轨），不再使用按钮组的圆角高亮块。
 /// v58：删除 `.skiff-l3*` 全部自定义样式，菜单节点回到 budding 原生 `btn-toggle`
 ///   （variant/color/rounded/density 全走 props），壳脚本与样式表都只保留放置逻辑。
-pub const SHELL_VERSION: &str = "58";
+/// v59：写操作成功后改为内容刷新（SDK `refreshPage`，壳与侧栏不动），不再整页
+///   `location.reload()`；菜单偏好与界面配色等落在壳页 HTML 的改动仍显式整页重载。
+/// v60：站点概览的启停/默认/删除改为页面声明式 `request`（v60 接 `invoke reload`，
+///   1.8.9-r3 起改接 `refreshPage`），壳脚本删除 `siteWrite` 的 `default` 分支。
+/// v61：Web 服务日志筛选改为「改写当前地址 query + 内容刷新」，不再整页跳转。
+pub const SHELL_VERSION: &str = "61";
 
 /// 稳定别名 → 版本化真实文件名：别名不复制第二份字节，只做映射（SDUI D11）。
 fn resolve_alias(rel: &str) -> String {
