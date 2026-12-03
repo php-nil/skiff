@@ -134,12 +134,22 @@ fn so_container_path(s: &crate::sites::SiteSettings, e: &CatalogEntry, so: &str)
     }
 }
 
-/// 一组 `.so` 是否都在容器内探测到的文件名里；比较显式用 `&str`，不依赖
-/// 引用层级的 `PartialEq` 推断。
-fn all_so_present(detected: &[String], needed: &[&str]) -> bool {
-    needed
-        .iter()
-        .all(|so| detected.iter().any(|name| name.as_str() == *so))
+/// 内置动态模块在 `nginx -V` 里的编译开关。
+///
+/// 镜像是否附带 `.so` 以 configure 参数为准，不再依赖容器内 `ls`：`exec_capture`
+/// 对 stdout 的采集在 TTY 下不稳定，而 `nginx -V`（stderr）已验证可靠。
+fn builtin_flag(id: &str) -> Option<&'static str> {
+    match id {
+        "geoip" => Some("--with-http_geoip_module=dynamic"),
+        "image_filter" => Some("--with-http_image_filter_module=dynamic"),
+        "xslt" => Some("--with-http_xslt_module=dynamic"),
+        _ => None,
+    }
+}
+
+/// 内置模块是否出现在当前镜像的 configure 参数里。
+fn builtin_available(id: &str, configure_args: &[String]) -> bool {
+    builtin_flag(id).is_some_and(|flag| configure_args.iter().any(|arg| arg == flag))
 }
 
 /// 页面展示用：取该模块首个 `.so` 的容器内路径。
@@ -150,14 +160,15 @@ fn conf_path(s: &crate::sites::SiteSettings, id: &str) -> Option<String> {
 
 impl AppState {
     /// 模块页数据：清单 + 启用/已构建状态 + 构建作业状态。
-    pub async fn web_modules_view(&self) -> Value {
+    ///
+    /// `configure_args` 由调用方从同一次 `nginx -V` 快照传入，避免每页多跑一次 exec。
+    pub fn web_modules_view(&self, configure_args: &[String]) -> Value {
         let s = self.site_settings();
         let enabled = self.module_enabled_ids(&s);
-        let builtins = self.builtin_so_names().await;
         let mut items = Vec::new();
         for e in CATALOG {
             let built = if e.kind == ModuleKind::Builtin {
-                all_so_present(&builtins, e.so_files)
+                builtin_available(e.id, configure_args)
             } else {
                 e.so_files
                     .iter()
@@ -178,8 +189,6 @@ impl AppState {
             "dir": modules_dir(&s).display().to_string(),
             "conf_path": modules_conf(&s).display().to_string(),
             "container_conf_path": s.container_path(&modules_conf(&s)),
-            // 容器内实际探测到的内置 `.so`，便于排查「镜像是否附带」与路径漂移。
-            "detected": builtins,
             "items": items,
         })
     }
@@ -197,9 +206,9 @@ impl AppState {
         let _lock = nginx_write_lock().lock().await;
         let fs = self.admin_fs();
 
-        let builtin = self.builtin_so_names().await;
+        let configure_args = self.nginx_modules().await.configure_args;
         let available = if e.kind == ModuleKind::Builtin {
-            all_so_present(&builtin, e.so_files)
+            builtin_available(e.id, &configure_args)
         } else {
             e.so_files
                 .iter()
@@ -343,33 +352,6 @@ impl AppState {
             .iter()
             .filter(|e| e.so_files.iter().all(|so| raw.contains(&format!("/{so};"))))
             .map(|e| e.id.to_string())
-            .collect()
-    }
-
-    async fn builtin_so_names(&self) -> Vec<String> {
-        // 直接 exec `ls`：不走 shell，避免登录/非登录 shell 的 PATH 与 glob 差异；
-        // `.so` 过滤放在 Rust 侧。
-        let Ok((code, out)) = self
-            .docker()
-            .exec_capture(
-                NGINX_CONTAINER,
-                vec![
-                    "ls".into(),
-                    "-1".into(),
-                    "/usr/local/openresty/nginx/modules".into(),
-                ],
-            )
-            .await
-        else {
-            return Vec::new();
-        };
-        if code != 0 {
-            return Vec::new();
-        }
-        out.lines()
-            .filter_map(|line| line.rsplit('/').next())
-            .filter(|name| name.ends_with(".so"))
-            .map(str::to_string)
             .collect()
     }
 
@@ -673,23 +655,16 @@ mod tests {
     }
 
     #[test]
-    fn builtin_presence_requires_every_so() {
-        let detected = vec![
-            "ngx_http_geoip_module.so".to_string(),
-            "ngx_http_image_filter_module.so".to_string(),
+    fn builtin_availability_follows_configure_args() {
+        let args = vec![
+            "--with-http_geoip_module=dynamic".to_string(),
+            "--with-http_xslt_module=dynamic".to_string(),
         ];
-        assert!(all_so_present(&detected, &["ngx_http_geoip_module.so"]));
-        assert!(all_so_present(
-            &detected,
-            &[
-                "ngx_http_geoip_module.so",
-                "ngx_http_image_filter_module.so"
-            ]
-        ));
-        assert!(!all_so_present(
-            &detected,
-            &["ngx_http_xslt_filter_module.so"]
-        ));
+        assert!(builtin_available("geoip", &args));
+        assert!(builtin_available("xslt", &args));
+        assert!(!builtin_available("image_filter", &args));
+        // 非内置 id 不参与该判定。
+        assert!(!builtin_available("vts", &args));
     }
 
     #[test]

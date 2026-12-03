@@ -65,7 +65,7 @@ pub async fn web(
         .map_err(|e| ApiError(e.into()))?;
     let modules = state.nginx_modules().await;
     let dynamic_modules = if q.with_schema && q.view == "modules" {
-        state.web_modules_view().await
+        state.web_modules_view(&modules.configure_args)
     } else {
         Value::Null
     };
