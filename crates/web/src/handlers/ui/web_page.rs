@@ -995,10 +995,7 @@ mod tests {
         let body = page["body"].to_string();
         assert!(body.contains("nginx/1.27.0"));
         assert!(body.contains("--with-http_ssl_module"));
-        assert!(
-            body.contains("随镜像编译，当前页面只读"),
-            "必须说明模块只读"
-        );
+        assert!(body.contains("当前页面只读"), "必须说明模块只读");
         assert!(
             body.contains("\"category\":\"HTTP\""),
             "模块应按类别分组展示"

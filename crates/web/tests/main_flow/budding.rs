@@ -787,7 +787,7 @@ fn budding_boot_host_bridge_and_file_entries_present() {
         "\"requireText\": site.domain",
         "format!(\"{base}/delete\")",
         "\"confirm\": site.domain",
-        "\"command\": \"reload\"",
+        "\"type\": \"refreshPage\"",
     ] {
         assert!(
             site_page_src.contains(needle),
