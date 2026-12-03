@@ -606,7 +606,8 @@ export OR_VER={version}
 
 apk add --no-cache gcc g++ make perl musl-dev linux-headers pcre2-dev zlib-dev openssl-dev ca-certificates curl tar git >/dev/null
 rm -rf /tmp/build && mkdir -p /tmp/build && cd /tmp/build
-curl -fsSL -o openresty.tar.gz "https://openresty.org/download/openresty-${{OR_VER}}.tar.gz"
+curl -fsSL -o openresty.tar.gz "https://openresty.org/download/openresty-${{OR_VER}}.tar.gz" \
+  || curl -fsSL -o openresty.tar.gz "https://github.com/openresty/openresty/releases/download/v${{OR_VER}}/openresty-${{OR_VER}}.tar.gz"
 tar -xzf openresty.tar.gz
 {fetch}
 NGX=$(ls -d openresty-*/bundle/nginx-* | head -1)
