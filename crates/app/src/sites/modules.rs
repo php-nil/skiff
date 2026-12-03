@@ -134,6 +134,14 @@ fn so_container_path(s: &crate::sites::SiteSettings, e: &CatalogEntry, so: &str)
     }
 }
 
+/// 一组 `.so` 是否都在容器内探测到的文件名里；比较显式用 `&str`，不依赖
+/// 引用层级的 `PartialEq` 推断。
+fn all_so_present(detected: &[String], needed: &[&str]) -> bool {
+    needed
+        .iter()
+        .all(|so| detected.iter().any(|name| name.as_str() == *so))
+}
+
 /// 页面展示用：取该模块首个 `.so` 的容器内路径。
 fn conf_path(s: &crate::sites::SiteSettings, id: &str) -> Option<String> {
     let e = entry(id)?;
@@ -149,7 +157,7 @@ impl AppState {
         let mut items = Vec::new();
         for e in CATALOG {
             let built = if e.kind == ModuleKind::Builtin {
-                e.so_files.iter().all(|so| builtins.iter().any(|n| n == so))
+                all_so_present(&builtins, e.so_files)
             } else {
                 e.so_files
                     .iter()
@@ -170,6 +178,8 @@ impl AppState {
             "dir": modules_dir(&s).display().to_string(),
             "conf_path": modules_conf(&s).display().to_string(),
             "container_conf_path": s.container_path(&modules_conf(&s)),
+            // 容器内实际探测到的内置 `.so`，便于排查「镜像是否附带」与路径漂移。
+            "detected": builtins,
             "items": items,
         })
     }
@@ -189,7 +199,7 @@ impl AppState {
 
         let builtin = self.builtin_so_names().await;
         let available = if e.kind == ModuleKind::Builtin {
-            e.so_files.iter().all(|so| builtin.iter().any(|n| n == so))
+            all_so_present(&builtin, e.so_files)
         } else {
             e.so_files
                 .iter()
@@ -337,15 +347,16 @@ impl AppState {
     }
 
     async fn builtin_so_names(&self) -> Vec<String> {
-        // 用非登录 shell：镜像 ENV 的 PATH 只对直接 exec 生效，`sh -lc` 会丢失。
+        // 直接 exec `ls`：不走 shell，避免登录/非登录 shell 的 PATH 与 glob 差异；
+        // `.so` 过滤放在 Rust 侧。
         let Ok((code, out)) = self
             .docker()
             .exec_capture(
                 NGINX_CONTAINER,
                 vec![
-                    "sh".into(),
-                    "-c".into(),
-                    "ls -1 /usr/local/openresty/nginx/modules/*.so 2>/dev/null".into(),
+                    "ls".into(),
+                    "-1".into(),
+                    "/usr/local/openresty/nginx/modules".into(),
                 ],
             )
             .await
@@ -357,6 +368,7 @@ impl AppState {
         }
         out.lines()
             .filter_map(|line| line.rsplit('/').next())
+            .filter(|name| name.ends_with(".so"))
             .map(str::to_string)
             .collect()
     }
@@ -658,6 +670,26 @@ mod tests {
             .contains("load_module /usr/local/openresty/nginx/modules/ngx_http_geoip_module.so;"));
         assert!(conf.contains("load_module /www/nginx/modules/ngx_http_brotli_filter_module.so;"));
         assert!(conf.contains("load_module /www/nginx/modules/ngx_http_brotli_static_module.so;"));
+    }
+
+    #[test]
+    fn builtin_presence_requires_every_so() {
+        let detected = vec![
+            "ngx_http_geoip_module.so".to_string(),
+            "ngx_http_image_filter_module.so".to_string(),
+        ];
+        assert!(all_so_present(&detected, &["ngx_http_geoip_module.so"]));
+        assert!(all_so_present(
+            &detected,
+            &[
+                "ngx_http_geoip_module.so",
+                "ngx_http_image_filter_module.so"
+            ]
+        ));
+        assert!(!all_so_present(
+            &detected,
+            &["ngx_http_xslt_filter_module.so"]
+        ));
     }
 
     #[test]

@@ -720,15 +720,19 @@ fn build_dynamic_modules(dynamic: &Value) -> Value {
                 .and_then(Value::as_bool)
                 .unwrap_or(false);
             let built = item.get("built").and_then(Value::as_bool).unwrap_or(false);
+            // 内置模块不能再构建：镜像没带就只能换镜像，不能给「启用」制造死路。
+            let is_builtin = kind == "builtin";
             let state = if enabled {
                 "已启用"
             } else if built {
                 "未启用"
+            } else if is_builtin {
+                "镜像未附带"
             } else {
                 "未构建"
             };
             let mut actions = Vec::new();
-            if kind == "buildable" && !built {
+            if !built && !is_builtin {
                 actions.push(dynamic_request_button(
                     "构建",
                     "/ui/v1/web/modules/action/build",
@@ -736,7 +740,7 @@ fn build_dynamic_modules(dynamic: &Value) -> Value {
                     "已开始构建，进度见下方",
                     false,
                 ));
-            } else {
+            } else if built {
                 actions.push(dynamic_request_button(
                     if enabled { "停用" } else { "启用" },
                     "/ui/v1/web/modules/action/toggle",
@@ -746,7 +750,7 @@ fn build_dynamic_modules(dynamic: &Value) -> Value {
                 ));
             }
             // 已构建且已停用的第三方模块允许删除产物，重新构建即可再装。
-            if kind == "buildable" && built && !enabled {
+            if !is_builtin && built && !enabled {
                 actions.push(dynamic_request_button(
                     "删除",
                     "/ui/v1/web/modules/action/remove",
