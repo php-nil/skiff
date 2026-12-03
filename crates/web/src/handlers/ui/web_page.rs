@@ -603,23 +603,23 @@ fn build_logs(query: &Value, body: &mut Vec<Value>) {
             "type": "flex",
             "props": { "gap": 16, "wrap": true },
             "content": { "body": [
-                json!({ "type": "text", "props": { "text": "文件：${path || '—'}", "size": "small" } }),
-                json!({ "type": "text", "props": { "text": "本次 ${rows.length} 行 · 扫描 ${scanned_text}（${scanned_lines} 行）· 文件 ${file_text}", "size": "small" } })
+                json!({ "type": "text", "props": { "text": "文件：${data.path || '—'}", "size": "small" } }),
+                json!({ "type": "text", "props": { "text": "本次 ${data.rows.length} 行 · 扫描 ${data.scanned_text}（${data.scanned_lines} 行）· 文件 ${data.file_text}", "size": "small" } })
             ] }
         }),
         json!({
             "type": "alert",
-            "props": { "type": "warning", "text": "${reason}" },
-            "visibleOn": "${!!reason}"
+            "props": { "type": "warning", "text": "${data.reason}" },
+            "visibleOn": "${!!data.reason}"
         }),
         json!({
             "type": "flex",
             "props": { "gap": 8, "wrap": true },
-            "visibleOn": "${status_counts.length > 0}",
+            "visibleOn": "${data.status_counts.length > 0}",
             "content": { "body": [
                 {
                     "type": "each",
-                    "props": { "items": "${status_counts}" },
+                    "props": { "items": "${data.status_counts}" },
                     "body": [
                         { "type": "chip", "props": { "text": "${item.label} × ${item.count}", "variant": "tonal", "size": "small" } }
                     ]
@@ -629,18 +629,18 @@ fn build_logs(query: &Value, body: &mut Vec<Value>) {
         json!({
             "type": "alert",
             "props": { "type": "info", "text": "本次查询没有日志行" },
-            "visibleOn": "${loaded && rows.length === 0}"
+            "visibleOn": "${data.loaded && data.rows.length === 0}"
         }),
         kit::code_from_text(560),
         json!({
             "type": "text",
-            "props": { "text": "只读取文件尾部 2 MiB；${truncated ? '已截断（更早内容未读取）' : '未截断'}", "size": "small" },
-            "visibleOn": "${!truncated}"
+            "props": { "text": "只读取文件尾部 2 MiB；${data.truncated ? '已截断（更早内容未读取）' : '未截断'}", "size": "small" },
+            "visibleOn": "${!data.truncated}"
         }),
         json!({
             "type": "text",
             "props": { "text": "只读取文件尾部 2 MiB：已截断，更早内容未读取。", "size": "small" },
-            "visibleOn": "${truncated}"
+            "visibleOn": "${data.truncated}"
         }),
     ];
     body.push(json!({
@@ -734,10 +734,13 @@ fn build_modules(data: &Value, body: &mut Vec<Value>) {
 }
 
 /// 编译开关粗分类，只用于列表展示。
+///
+/// 只认 nginx 官方开关前缀：`--with-stream*` 归 Stream，`--with-http*` 归 HTTP；
+/// 第三方 `--add-module=...` 一律归其他（名字里带 `stream` 的模块不代表 Stream 子系统）。
 fn module_category(name: &str) -> &'static str {
-    if name.contains("stream") {
+    if name.starts_with("--with-stream") {
         "Stream"
-    } else if name.contains("http") {
+    } else if name.starts_with("--with-http") {
         "HTTP"
     } else {
         "其他"
@@ -972,8 +975,8 @@ mod tests {
                 .as_array()
                 .expect("日志卡片正文")
                 .iter()
-                .any(|n| n["type"] == "code" && n["dataExp"]["value"] == "${text}"),
-            "日志正文必须绑定 service 返回的 text"
+                .any(|n| n["type"] == "code" && n["props"]["modelValue"] == "${data.text}"),
+            "日志正文必须绑定 service 返回的 data.text"
         );
     }
 
@@ -1001,5 +1004,11 @@ mod tests {
             "模块应按类别分组展示"
         );
         assert!(body.contains("\"category\":\"Stream\""));
+        assert_eq!(
+            module_category("--add-module=../ngx_lua_upstream-0.08"),
+            "其他",
+            "第三方模块名含 stream 也不能算 Stream 子系统"
+        );
+        assert_eq!(module_category("--with-stream_ssl_module"), "Stream");
     }
 }

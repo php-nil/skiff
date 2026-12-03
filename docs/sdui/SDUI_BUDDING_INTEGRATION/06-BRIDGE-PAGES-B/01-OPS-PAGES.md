@@ -137,7 +137,7 @@
 - `GET /ui/v1/web/logs?load=&kind=&lines=&level=&status=&q=&offset=`：未 `load` 时不触碰文件，返回读取范围、状态码分布、截断标记、行数据与拼好的 `text`。
 - 页面拆三级子视图（2026-11-17）：`/{p}/sites/web` 状态、`/config` 配置、`/logs` 日志、`/modules` 模块，每次只渲染当前视图（详见 `01-SCOPE.md` §2.3.1「三级子视图登记」）。
 - 配置视图（2026-12-03）：三块内容改为纵向 `tabs`（主配置 / 性能参数 / 包含与站点），主配置用 `code` 组件编辑（节点级 `value` + `saveApi` 直发 `POST /ui/v1/web/config`，保存成功 `refreshPage`）；性能参数表单改 12 列网格。
-- 日志视图（2026-12-03）：筛选表单改 12 列网格并新增「自动刷新」；**筛选只改写当前地址 query 后 `refreshPage`，不再整页跳转**。正文由页面内 `service` 拉 `GET /ui/v1/web/logs`（进入即取，默认访问日志 200 行），`autoRefresh` 由 `?auto=` 秒数决定；状态码分布用 chip，正文用只读 `code` 查看器绑定 `${text}`。
+- 日志视图（2026-12-03）：筛选表单改 12 列网格并新增「自动刷新」；**筛选只改写当前地址 query 后 `refreshPage`，不再整页跳转**。正文由页面内 `service` 拉 `GET /ui/v1/web/logs`（进入即取，默认访问日志 200 行），`autoRefresh` 由 `?auto=` 秒数决定；`service` 作用域是宿主原样信封，正文 / 统计 / 路径分别绑定 `${data.text}`、`${data.status_counts}`、`${data.path}`，状态码分布用 chip，正文用只读 `code` 查看器。
 - 模块视图（2026-12-03）：版本 / 模块数 / 编译参数数三块指标卡；编译参数逐行 `code` 块；模块清单表格按 HTTP / Stream / 其他分类。**模块随镜像编译，页面只读，不支持在线增删**（需更换自定义镜像，列为待决策）。
 - 写操作：`POST /ui/v1/web/config`（主配置，`nginx -t` + reload）与 `POST /ui/v1/web/params`（性能参数）；HTML 表单路径已删除，写入统一经 `nginx::apply_main` / `apply_params`，审计事件 `nginx.config.save` / `nginx.params.save` 不变。失败返回 400 并保留错误文本，不伪装成功。
 - 骨架：`GET /ui/v1/web?view=status|config|logs|modules&with_schema=true` 由 `handlers/ui/web_page.rs` 产出，壳脚本只 fetch + `prepareServerSchema`；`webSchema` / `webEnvButton` / `webStepState` / 安装轮询已删。

@@ -289,14 +289,16 @@ pub fn code_editor(
     })
 }
 
-/// 只读代码查看器，正文取自当前作用域的 `${text}`。
+/// 只读代码查看器，正文取自当前作用域的 `${data.text}`。
 ///
-/// 用于 `service` 拉取后的日志正文：数据到达前不渲染，避免先闪一段空正文。
+/// 宿主 `/ui/v1/*` 统一返回 `{ data: ... }` 信封（壳未配 unwrap），`service` 把整份
+/// 响应合入作用域，因此字段要走 `data.*`；`modelValue` 走模板求值，随 service
+/// 数据到达/轮询更新，不会停在首帧。
 pub fn code_from_text(height: i64) -> Value {
     json!({
         "type": "code",
-        "dataExp": { "value": "${text}" },
         "props": {
+            "modelValue": "${data.text}",
             "language": "plaintext",
             "readonly": true,
             "height": height,
