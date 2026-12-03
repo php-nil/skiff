@@ -6,30 +6,37 @@
 
 ## 5. 当前部署
 
-> **2026-12-01 就地升级：三级菜单回到 budding 原生组件、删除自定义样式（当前；包 head `2426623`）**
-> - 背景：上一轮在 `skiff-shell.css` 写了一整套 `.skiff-l3*` 外观，属于宿主过度参与前端表现层。
->   本轮菜单节点改为原生 `btn-toggle`（`variant:text` / `color:primary` / `rounded:0` /
->   `density:comfortable`），删除全部自定义 CSS；`/ui/v1/page` 直接输出该节点，壳脚本仍只有
->   `withSubnav` 一次前插。上游「L3 子导航组件」诉求已记入
->   `docs/sdui/BUDDING_UPSTREAM_BACKLOG.md` §三。
->   CI Run `46662748925` 全绿；Release run `46663816279` success。
-> - **包**：Release run `46663816279`（dispatch head `2426623`，`publish=true`、`release_tag=v0.1.0`）amd64 16,067,033 B `adcd1248…2c55`（测试机 `sha256sum` 一致）。
-> - **升级**：`sh install.sh --listen 0.0.0.0:18080 --tls off --no-start` exit 0 → `systemctl restart skiff`；前缀 `mauxi352`、`config.toml` 与容器保留；`/healthz` 200，`skiff.css?v=58` 生效。
-> - **验收（浏览器 PASS）**：`/sites/web` 菜单为 `v-btn-group v-btn-toggle bud-btn-toggle rounded-0 mb-4`，无 `skiff-l3` 类；四项可见，当前项 `text-primary`；点击配置/日志/模块/状态，URL 与正文正确切换、高亮移动。
-> - **访问**：`http://10.10.15.4:18080/mauxi352/login`，用户 `admin`，初始口令文件 `/www/skiff/initial-admin.txt`（口令见文件）。
+> **2026-12-03 还原后干净首装 + 两次就地升级：budding 1.8.10、Web 服务配置/日志/模块页优化（当前；包 head `b47084c`）**
+> - 背景：测试机还原后干净首装（Debian 13 trixie，uptime 归零），随后同步上游 budding `1.8.10`，
+>   并优化 Web 服务配置（纵向标签页 + `code` 编辑器直存）、日志（筛选就地刷新 + 自动轮询）、
+>   模块（分区展示 + 明确只读）三页。首版 `1eacd51` 验收发现日志页 `service` 作用域取错
+>   （宿主信封是 `{ data }`，需走 `data.*`）与模块分类误判，修复后出新包 `b47084c` 就地升级复验通过。
+> - **包**：Release run `47114134180`（dispatch head `b47084c`，`publish=true`、`release_tag=v0.1.0`）
+>   amd64 16,090,628 B `ebdfd2e7…9291`（测试机 `sha256sum` 一致）。
+> - **安装/升级**：首装 `sh install.sh --listen 0.0.0.0:18080 --tls off --no-start` exit 0；
+>   修复包 `sh install.sh --no-start` exit 0 → `systemctl restart skiff`；前缀、`config.toml`、
+>   OpenResty 容器与数据保留；`/healthz` 200，壳页加载 `budding-1.8.10.min.js`。
+> - **配置补充**：首装后手工在 `config.toml` 顶层加 `allow_insecure_http = true` /
+>   `allow_reduced_sandbox = true`（`tls_enabled = false` 保留），配置 sha256
+>   `4ccb2e2fbb7fa7e49ddafc20eaaf8c9454461e6a8ae929b443f567fca73b47fa`。
+> - **验收**：`accept.sh --group all` **49 PASS / 0 FAIL / 3 SKIP**（PF4 装后端口不适用 /
+>   A6h 已改密机器无口令文件 / B4 未开限流）；浏览器专项：配置页竖向标签页与 code 编辑器、
+>   日志页 2 行正文 + `4xx × 2` + 状态码筛选就地刷新、模块页指标卡 / 编译参数 / 分类表 / 只读说明均 PASS。
+> - **访问**：`http://10.10.15.4:18080/3h33qphq/login`，用户 `admin`，口令见测试机
+>   `/root/iter/admin-pw.txt`（`initial-admin.txt` 已在 `accept.sh` 改密流程中删除）。
 > - 更早的部署轮次见 [03-DEPLOY_LOG.md](03-DEPLOY_LOG.md)。
 
 ## 6. Release 资产台账（当前资产；历史坐标见 03-DEPLOY_LOG.md）
 
 测试期只有 `v0.1.0` 一个 tag，**每次 dispatch 都用 `--clobber` 覆盖同一 Release 的同名资产**，因此「某轮的资产 sha」只在该轮有效；对比历史请查 [03-DEPLOY_LOG.md](03-DEPLOY_LOG.md) 的坐标表。
 
-- **当前资产来源**：Release run `46663816279`（dispatch `ref=main`，head `2426623`，`publish=true`、`release_tag=v0.1.0`），success；资产覆盖于 2026-12-01 14:20 UTC。
-- **tag 与资产不同源**：tag `v0.1.0` 仍指向 `ef7058b2cdc622f300cdc97c4466e482d105740c`，与资产构建提交（`2426623`）不同——这是「不移动 tag + dispatch 覆盖资产」的约定结果。
-- 本轮覆盖了上一轮 `46656173782` 的资产，下表只列当前。
+- **当前资产来源**：Release run `47114134180`（dispatch `ref=main`，head `b47084c`，`publish=true`、`release_tag=v0.1.0`），success；资产覆盖于 2026-12-03。
+- **tag 与资产不同源**：tag `v0.1.0` 仍指向 `ef7058b2cdc622f300cdc97c4466e482d105740c`，与资产构建提交（`b47084c`）不同——这是「不移动 tag + dispatch 覆盖资产」的约定结果。
+- 本轮覆盖了上一轮 `46663816279` 的资产，下表只列当前。
 
 | 资产 | 大小 | sha256 |
 | --- | --- | --- |
-| `skiff-0.1.0-x86_64-unknown-linux-musl.tar.gz` | 16,067,033 B | `adcd1248c3df149dacbea7666f0c8d55c87cb655ffc3d85d18c902ef9cdd2c55`（head `2426623`） |
+| `skiff-0.1.0-x86_64-unknown-linux-musl.tar.gz` | 16,090,628 B | `ebdfd2e746b4092525bfa7189af731926ba9aa353223926aec2afdaa81899291`（head `b47084c`） |
 | `skiff-0.1.0-x86_64-unknown-linux-musl.tar.gz.sha256` | 111 B | 侧车，内容即上一行摘要 |
 | `skiff-0.1.0-aarch64-unknown-linux-musl.tar.gz` | 本轮已构建并覆盖资产，未下载实测 | 见 Release `checksums.txt` |
 

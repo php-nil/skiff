@@ -4,7 +4,19 @@
 
 ---
 
-## 8. 最近一次验收结论（截至 2026-12-01 22:25：三级菜单回到原生组件、无自定义样式）
+## 8. 最近一次验收结论（截至 2026-12-03 20:35：budding 1.8.10、Web 服务配置/日志/模块页优化）
+
+**2026-12-03 还原后干净首装 + 修复包就地升级（当前包 head `b47084c` / 16,090,628 B / `ebdfd2e7…9291`）：accept 49/0/3 + 浏览器三页 PASS**
+
+- **前置与安装（通过）**：测试机还原（uptime 归零、无 `/root/iter`、无站群数据）→ 干净首装 `1eacd51`（`install.sh --listen 0.0.0.0:18080 --tls off --no-start` exit 0）→ 手工补 `allow_insecure_http` / `allow_reduced_sandbox` → `systemctl start skiff`，前缀 `3h33qphq`。
+- **首版问题与修复**：日志页正文空白、状态码分布缺失——`service` 作用域是宿主原样 `{ data }` 信封，Schema 需绑定 `${data.text}` / `${data.status_counts}`；模块分类把 `--add-module=../ngx_lua_upstream` 误归 Stream——改为只认 `--with-stream*` / `--with-http*` 前缀。修复包 `b47084c` 就地升级（`install.sh --no-start` exit 0 → restart），配置、前缀、OpenResty 容器保留。
+- **`accept.sh --group all`（通过）**：**49 PASS / 0 FAIL / 3 SKIP**（PF4 装后端口不适用 / A6h 已改密机器无口令文件 / B4 未开限流）；`/healthz` 200。
+- **浏览器专项（通过）**：
+  - 配置页：竖向标签页「主配置 / 性能参数 / 包含与站点」可切换；主配置为带行号 `code` 编辑器，含「校验并重载」；三个面板无控制台报错。
+  - 日志页：进入即显示 2 行访问日志（行号 1/2），状态码分布 `4xx × 2`；`status=404` 提交后地址栏更新且正文仍 2 行；「自动刷新」下拉含关闭/5/10/30 秒。
+  - 模块页：指标卡 `openresty/1.31.8.1` / 39 个模块 / 54 项编译参数；编译参数代码块可复制；模块表含 HTTP/Stream/其他分类；只读说明可见。
+- **补救记录**：配置保存按钮的浏览器点击验证因浏览器视口不可用（`Browser viewport is not ready`）一次 BLOCKED；已用同构请求 `POST /ui/v1/web/config {value,language}` 验证后端接受 `value` 并完成 `nginx -t` + 重载。
+- **未做**：模块在线增删（架构上需自定义镜像/动态模块文件通道，列入待决策）；日志自动轮询的长时间稳定性未做 soak。
 
 **2026-12-01 就地升级（当前包 head `2426623` / 16,067,033 B / `adcd1248…2c55`）：原生组件与切换 PASS**
 
