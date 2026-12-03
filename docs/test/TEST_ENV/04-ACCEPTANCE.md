@@ -4,9 +4,21 @@
 
 ---
 
-## 8. 最近一次验收结论（截至 2026-12-03 20:35：budding 1.8.10、Web 服务配置/日志/模块页优化）
+## 8. 最近一次验收结论（截至 2026-12-03 23:50：纵向标签左右布局 + 模块在线管理）
 
-**2026-12-03 还原后干净首装 + 修复包就地升级（当前包 head `b47084c` / 16,090,628 B / `ebdfd2e7…9291`）：accept 49/0/3 + 浏览器三页 PASS**
+**2026-12-03 就地升级（当前包 head `858f162` / 16,132,489 B / `962412b6…779e`）：布局与模块在线管理 PASS**
+
+- **升级（通过）**：测试机直连 GitHub Release → 侧车 `sha256sum -c` OK → `sh install.sh --no-start` exit 0 → `systemctl restart skiff`；`/healthz` 200，前缀 `3h33qphq`、`config.toml`、容器与站点保留。
+- **配置页（通过）**：`.skiff-side-tabs` 实测 flex row：tablist `x=245,w=176`，面板 `x=698`，同一 `top=148`；三个标签可切换。修复了原先「标题全宽竖排、内容在下方」。
+- **日志页（通过）**：三级子导航 `height=40px` 可见（原被压成 0）；筛选表单 `bud-form-body--inline`，6 个字段两行紧凑排布；正文显示 2 行访问日志。
+- **模块页（通过）**：
+  - 内置 geoip / image_filter / xslt：`built=true`（以 `nginx -V` 的 `--with-http_*_module=dynamic` 判定）；GeoIP 启用 → `modules.conf` 写入 `load_module …/ngx_http_geoip_module.so;`、主配置第 2 行自动插入 `include /www/nginx/modules.conf;`，`nginx -t` successful；停用后清单清空、`nginx -t` 仍 successful。
+  - 第三方 vts：构建作业 `web.module.build` succeeded（约 2.5 分钟），产出 `ngx_http_vhost_traffic_status_module.so` 657,432 B；启用后 `nginx -t` successful、`/healthz` 200；停用 → 删除产物后目录清空。
+- **修正过程**：内置模块最初全部显示「未构建」——容器 stdout 采集在 TTY 下不稳定；改为用 `nginx -V` 的 configure 参数判定。
+- **受限**：最后一轮浏览器环境报 `Browser viewport is not ready`，模块页 UI 改用同源 Schema 断言（toggle / build / remove 动作与 chip 文案均在）；配置页与日志页的浏览器实测已完成。
+- **未做**：`accept.sh --group all` 本轮未全跑（改动集中在 UI schema、模块管理与 nginx 配置生成）。
+
+**2026-12-03 还原后干净首装 + 修复包就地升级（包 head `b47084c` / 16,090,628 B / `ebdfd2e7…9291`）：accept 49/0/3 + 浏览器三页 PASS**
 
 - **前置与安装（通过）**：测试机还原（uptime 归零、无 `/root/iter`、无站群数据）→ 干净首装 `1eacd51`（`install.sh --listen 0.0.0.0:18080 --tls off --no-start` exit 0）→ 手工补 `allow_insecure_http` / `allow_reduced_sandbox` → `systemctl start skiff`，前缀 `3h33qphq`。
 - **首版问题与修复**：日志页正文空白、状态码分布缺失——`service` 作用域是宿主原样 `{ data }` 信封，Schema 需绑定 `${data.text}` / `${data.status_counts}`；模块分类把 `--add-module=../ngx_lua_upstream` 误归 Stream——改为只认 `--with-stream*` / `--with-http*` 前缀。修复包 `b47084c` 就地升级（`install.sh --no-start` exit 0 → restart），配置、前缀、OpenResty 容器保留。

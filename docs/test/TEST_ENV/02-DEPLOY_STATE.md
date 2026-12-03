@@ -6,22 +6,18 @@
 
 ## 5. 当前部署
 
-> **2026-12-03 还原后干净首装 + 两次就地升级：budding 1.8.10、Web 服务配置/日志/模块页优化（当前；包 head `b47084c`）**
-> - 背景：测试机还原后干净首装（Debian 13 trixie，uptime 归零），随后同步上游 budding `1.8.10`，
->   并优化 Web 服务配置（纵向标签页 + `code` 编辑器直存）、日志（筛选就地刷新 + 自动轮询）、
->   模块（分区展示 + 明确只读）三页。首版 `1eacd51` 验收发现日志页 `service` 作用域取错
->   （宿主信封是 `{ data }`，需走 `data.*`）与模块分类误判，修复后出新包 `b47084c` 就地升级复验通过。
-> - **包**：Release run `47114134180`（dispatch head `b47084c`，`publish=true`、`release_tag=v0.1.0`）
->   amd64 16,090,628 B `ebdfd2e7…9291`（测试机 `sha256sum` 一致）。
-> - **安装/升级**：首装 `sh install.sh --listen 0.0.0.0:18080 --tls off --no-start` exit 0；
->   修复包 `sh install.sh --no-start` exit 0 → `systemctl restart skiff`；前缀、`config.toml`、
->   OpenResty 容器与数据保留；`/healthz` 200，壳页加载 `budding-1.8.10.min.js`。
-> - **配置补充**：首装后手工在 `config.toml` 顶层加 `allow_insecure_http = true` /
->   `allow_reduced_sandbox = true`（`tls_enabled = false` 保留），配置 sha256
->   `4ccb2e2fbb7fa7e49ddafc20eaaf8c9454461e6a8ae929b443f567fca73b47fa`。
-> - **验收**：`accept.sh --group all` **49 PASS / 0 FAIL / 3 SKIP**（PF4 装后端口不适用 /
->   A6h 已改密机器无口令文件 / B4 未开限流）；浏览器专项：配置页竖向标签页与 code 编辑器、
->   日志页 2 行正文 + `4xx × 2` + 状态码筛选就地刷新、模块页指标卡 / 编译参数 / 分类表 / 只读说明均 PASS。
+> **2026-12-03 就地升级：纵向标签左右布局 + 模块在线启停/构建/删除（当前；包 head `858f162`）**
+> - 背景：修复配置页纵向标签仍为「标题竖排、内容在下方」（现为左侧 176px 导航 + 右侧面板），
+>   日志页三级子导航被长页压成 0 高（加 `flex-shrink-0`）；模块页新增在线管理：
+>   内置 geoip / image_filter / xslt 直接启停，vts / brotli 按需构建，产物可删除。
+> - **包**：Release run `47140644200`（dispatch head `858f162`，`publish=true`、`release_tag=v0.1.0`）
+>   amd64 16,132,489 B `962412b6d2534aebfadd274d57706f4d8e5f1371814f4ef1859857440577779e`（测试机侧车校验 OK）。
+> - **升级**：`sh install.sh --no-start` exit 0 → `systemctl restart skiff`；前缀 `3h33qphq`、
+>   `config.toml`、OpenResty/PHP 容器与站点均保留；`/healthz` 200。
+> - **验收**：配置页标签组件实测两列（tablist 176px 在左、面板在右、同一行）；日志页子导航
+>   40px 可见；模块页 geoip 启用/停用均 `nginx -t` 通过，`modules.conf` 与主配置
+>   `include /www/nginx/modules.conf;` 按预期生成；vts 构建 succeeded（`.so` 657,432 B）→
+>   启用 → 停用 → 删除产物全通过。`accept.sh` 本轮未全跑（改动集中在 UI schema 与模块管理）。
 > - **访问**：`http://10.10.15.4:18080/3h33qphq/login`，用户 `admin`，口令见测试机
 >   `/root/iter/admin-pw.txt`（`initial-admin.txt` 已在 `accept.sh` 改密流程中删除）。
 > - 更早的部署轮次见 [03-DEPLOY_LOG.md](03-DEPLOY_LOG.md)。
@@ -30,13 +26,13 @@
 
 测试期只有 `v0.1.0` 一个 tag，**每次 dispatch 都用 `--clobber` 覆盖同一 Release 的同名资产**，因此「某轮的资产 sha」只在该轮有效；对比历史请查 [03-DEPLOY_LOG.md](03-DEPLOY_LOG.md) 的坐标表。
 
-- **当前资产来源**：Release run `47114134180`（dispatch `ref=main`，head `b47084c`，`publish=true`、`release_tag=v0.1.0`），success；资产覆盖于 2026-12-03。
-- **tag 与资产不同源**：tag `v0.1.0` 仍指向 `ef7058b2cdc622f300cdc97c4466e482d105740c`，与资产构建提交（`b47084c`）不同——这是「不移动 tag + dispatch 覆盖资产」的约定结果。
+- **当前资产来源**：Release run `47140644200`（dispatch `ref=main`，head `858f162`，`publish=true`、`release_tag=v0.1.0`），success；资产覆盖于 2026-12-03。
+- **tag 与资产不同源**：tag `v0.1.0` 仍指向 `ef7058b2cdc622f300cdc97c4466e482d105740c`，与资产构建提交（`858f162`）不同——这是「不移动 tag + dispatch 覆盖资产」的约定结果。
 - 本轮覆盖了上一轮 `46663816279` 的资产，下表只列当前。
 
 | 资产 | 大小 | sha256 |
 | --- | --- | --- |
-| `skiff-0.1.0-x86_64-unknown-linux-musl.tar.gz` | 16,090,628 B | `ebdfd2e746b4092525bfa7189af731926ba9aa353223926aec2afdaa81899291`（head `b47084c`） |
+| `skiff-0.1.0-x86_64-unknown-linux-musl.tar.gz` | 16,132,489 B | `962412b6d2534aebfadd274d57706f4d8e5f1371814f4ef1859857440577779e`（head `858f162`） |
 | `skiff-0.1.0-x86_64-unknown-linux-musl.tar.gz.sha256` | 111 B | 侧车，内容即上一行摘要 |
 | `skiff-0.1.0-aarch64-unknown-linux-musl.tar.gz` | 本轮已构建并覆盖资产，未下载实测 | 见 Release `checksums.txt` |
 
