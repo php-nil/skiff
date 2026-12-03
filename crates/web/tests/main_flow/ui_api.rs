@@ -1354,6 +1354,8 @@ async fn ui_v1_key_response_shapes_are_frozen() {
             "version",
             "configure_args",
             "modules",
+            // 模块视图才带动态模块快照；字段新增属可选扩展，不升 api_version。
+            "dynamic",
         ],
         "web.modules",
     );

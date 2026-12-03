@@ -1248,8 +1248,9 @@ mod tests {
     fn page_subnav_node_is_native_toggle() {
         let node = subnav_node("/p", "/sites/web/logs", None).expect("应生成菜单节点");
         assert_eq!(node["type"], "btn-toggle");
-        // 样式只来自 budding props；`mb-4` 是框架既有工具类，不新增 CSS 规则。
-        assert_eq!(node["className"], "mb-4");
+        // 样式只来自 budding props；`mb-4` 是框架既有工具类。`flex-shrink-0`
+        // 防止长页面把子导航压成 0 高（flex 容器的默认收缩）。
+        assert_eq!(node["className"], "mb-4 flex-shrink-0");
         let props = &node["props"];
         assert_eq!(props["variant"], "text");
         assert_eq!(props["color"], "primary");
