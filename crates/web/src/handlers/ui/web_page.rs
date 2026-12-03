@@ -11,12 +11,6 @@ fn num_text(v: &Value, pointer: &str) -> String {
     }
 }
 
-/// 表单网格里让字段占 `span` 列（表单默认 `layout: vertical`，配置/日志页改成 12 列网格）。
-fn span(mut node: Value, span: u32) -> Value {
-    node["style"] = json!({ "gridColumn": format!("span {span}") });
-    node
-}
-
 /// `query`：日志筛选的当前值（type / lines / level / status / q / auto）。
 pub fn web_schema(data: &Value, view: &str, query: &Value) -> Value {
     let status = data.get("status").cloned().unwrap_or(Value::Null);
@@ -411,18 +405,12 @@ fn build_config(data: &Value, body: &mut Vec<Value>) {
         ),
     ];
 
-    let mut connections = span(
-        kit::text_input("worker_connections", "worker_connections（64–65535）"),
-        4,
-    );
+    let mut connections = kit::text_input("worker_connections", "worker_connections（64–65535）");
     connections["props"]["rules"] = json!({
         "pattern": "^[0-9]+$",
         "messages": { "pattern": "worker_connections 需为 64–65535 的整数" }
     });
-    let mut keepalive = span(
-        kit::text_input("keepalive_timeout", "keepalive_timeout（0–3600 秒）"),
-        4,
-    );
+    let mut keepalive = kit::text_input("keepalive_timeout", "keepalive_timeout（0–3600 秒）");
     keepalive["props"]["rules"] = json!({
         "pattern": "^[0-9]+$",
         "messages": { "pattern": "keepalive_timeout 需为 0–3600 的整数" }
@@ -430,18 +418,12 @@ fn build_config(data: &Value, body: &mut Vec<Value>) {
     let mut params_form = kit::form(
         json!({ "type": "skiffWebParams" }),
         vec![
-            span(kit::text_input("worker_processes", "worker_processes"), 4),
+            kit::text_input("worker_processes", "worker_processes"),
             connections,
             keepalive,
-            span(
-                kit::text_input("client_max_body_size", "client_max_body_size"),
-                4,
-            ),
-            span(
-                json!({ "type": "checkbox", "props": { "name": "gzip", "label": "启用 gzip" } }),
-                4,
-            ),
-            span(kit::text_input("gzip_types", "gzip_types（空格分隔）"), 4),
+            kit::text_input("client_max_body_size", "client_max_body_size"),
+            json!({ "type": "checkbox", "props": { "name": "gzip", "label": "启用 gzip" } }),
+            kit::text_input("gzip_types", "gzip_types（空格分隔）"),
         ],
         "保存性能参数",
         Some(json!({
@@ -453,8 +435,7 @@ fn build_config(data: &Value, body: &mut Vec<Value>) {
             "gzip_types": text(&params, "/gzip_types")
         })),
     );
-    params_form["props"]["layout"] = json!("grid");
-    params_form["props"]["columns"] = json!(12);
+    params_form["props"]["layout"] = json!("inline");
     let params_panel = vec![
         kit::small_text("数字字段非法会被拒绝，不会静默存成默认值。"),
         params_form,
@@ -519,53 +500,41 @@ fn build_logs(query: &Value, body: &mut Vec<Value>) {
     let mut form = kit::form(
         json!({ "type": "skiffWebLogs" }),
         vec![
-            span(
-                kit::select(
-                    "type",
-                    "日志",
-                    "",
-                    vec![("访问日志", "access"), ("错误日志", "error")],
-                ),
-                4,
+            kit::select(
+                "type",
+                "日志",
+                "",
+                vec![("访问日志", "access"), ("错误日志", "error")],
             ),
-            span(
-                kit::select(
-                    "lines",
-                    "范围",
-                    "",
-                    vec![("50 行", "50"), ("200 行", "200"), ("500 行", "500")],
-                ),
-                4,
+            kit::select(
+                "lines",
+                "范围",
+                "",
+                vec![("50 行", "50"), ("200 行", "200"), ("500 行", "500")],
             ),
-            span(
-                kit::select(
-                    "level",
-                    "级别（错误日志）",
-                    "",
-                    vec![
-                        ("全部", "all"),
-                        ("error", "error"),
-                        ("warn", "warn"),
-                        ("info", "info"),
-                    ],
-                ),
-                4,
+            kit::select(
+                "level",
+                "级别（错误日志）",
+                "",
+                vec![
+                    ("全部", "all"),
+                    ("error", "error"),
+                    ("warn", "warn"),
+                    ("info", "info"),
+                ],
             ),
-            span(kit::text_input("status", "状态码（如 404 / 4xx）"), 4),
-            span(kit::text_input("q", "关键字"), 4),
-            span(
-                kit::select(
-                    "auto",
-                    "自动刷新",
-                    "",
-                    vec![
-                        ("关闭", "0"),
-                        ("5 秒", "5"),
-                        ("10 秒", "10"),
-                        ("30 秒", "30"),
-                    ],
-                ),
-                4,
+            kit::text_input("status", "状态码（如 404 / 4xx）"),
+            kit::text_input("q", "关键字"),
+            kit::select(
+                "auto",
+                "自动刷新",
+                "",
+                vec![
+                    ("关闭", "0"),
+                    ("5 秒", "5"),
+                    ("10 秒", "10"),
+                    ("30 秒", "30"),
+                ],
             ),
         ],
         "加载日志",
@@ -578,8 +547,7 @@ fn build_logs(query: &Value, body: &mut Vec<Value>) {
             "auto": if auto.is_empty() { "0" } else { auto }
         })),
     );
-    form["props"]["layout"] = json!("grid");
-    form["props"]["columns"] = json!(12);
+    form["props"]["layout"] = json!("inline");
     body.push(form);
 
     let mut api = json!({
@@ -727,10 +695,146 @@ fn build_modules(data: &Value, body: &mut Vec<Value>) {
         vec![
             table,
             kit::small_text(
-                "模块随 OpenResty 镜像编译，当前页面只读；增删模块需要更换包含对应模块的自定义镜像。",
+                "上表是编译进镜像的静态模块，只读；下方「动态模块」可在线上启用或按需构建。",
             ),
         ],
     ));
+
+    let dynamic = modules.get("dynamic").cloned().unwrap_or(Value::Null);
+    if !dynamic.is_null() {
+        body.push(build_dynamic_modules(&dynamic));
+    }
+}
+
+/// 动态模块管理：随镜像附带的 `.so` 直接启停；第三方模块先构建再启用。
+fn build_dynamic_modules(dynamic: &Value) -> Value {
+    let mut rows = Vec::new();
+    if let Some(items) = dynamic.get("items").and_then(Value::as_array) {
+        for item in items {
+            let id = text(item, "/id");
+            let title = text(item, "/title");
+            let summary = text(item, "/summary");
+            let kind = text(item, "/kind");
+            let enabled = item
+                .get("enabled")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            let built = item.get("built").and_then(Value::as_bool).unwrap_or(false);
+            let state = if enabled {
+                "已启用"
+            } else if built {
+                "未启用"
+            } else {
+                "未构建"
+            };
+            let mut actions = Vec::new();
+            if kind == "buildable" && !built {
+                actions.push(dynamic_request_button(
+                    "构建",
+                    "/ui/v1/web/modules/action/build",
+                    json!({ "id": id }),
+                    "已开始构建，进度见下方",
+                    false,
+                ));
+            } else {
+                actions.push(dynamic_request_button(
+                    if enabled { "停用" } else { "启用" },
+                    "/ui/v1/web/modules/action/toggle",
+                    json!({ "id": id, "enabled": !enabled }),
+                    if enabled { "已停用" } else { "已启用" },
+                    true,
+                ));
+            }
+            // 已构建且已停用的第三方模块允许删除产物，重新构建即可再装。
+            if kind == "buildable" && built && !enabled {
+                actions.push(dynamic_request_button(
+                    "删除",
+                    "/ui/v1/web/modules/action/remove",
+                    json!({ "id": id }),
+                    "已删除模块产物",
+                    true,
+                ));
+            }
+            rows.push(json!({
+                "type": "flex",
+                "props": { "justify": "space-between", "align": "center", "gap": 12 },
+                "content": { "body": [
+                    json!({ "type": "flex", "props": { "direction": "column", "gap": 2 }, "content": { "body": [
+                        json!({ "type": "text", "props": { "text": title } }),
+                        json!({ "type": "text", "props": { "text": summary, "size": "small" } })
+                    ] } }),
+                    json!({ "type": "flex", "props": { "align": "center", "gap": 8 }, "content": { "body": [
+                        json!({ "type": "chip", "props": {
+                            "text": state,
+                            "variant": "tonal",
+                            "size": "small",
+                            "color": if enabled { "success" } else if built { "default" } else { "warning" }
+                        } }),
+                        json!({ "type": "flex", "props": { "align": "center", "gap": 8 }, "content": { "body": actions } })
+                    ] } })
+                ] }
+            }));
+        }
+    }
+
+    let progress = json!({
+        "type": "service",
+        "props": {
+            "api": {
+                "method": "GET",
+                "url": format!("{API_BASE}/web/modules/build"),
+                "autoRefresh": 3000
+            },
+            "loadingSkeleton": false,
+            "loadingText": "读取构建进度…"
+        },
+        "body": [json!({
+            "type": "text",
+            "props": {
+                "text": "构建 ${data.module}：${data.phase_label}（${data.progress}%）${data.error ? ' · ' + data.error : ''}",
+                "size": "small"
+            },
+            "visibleOn": "${!!data}"
+        })]
+    });
+
+    let mut body = rows;
+    body.push(kit::small_text(format!(
+        "构建产物目录：{}；加载清单：{}",
+        text(dynamic, "/dir"),
+        text(dynamic, "/conf_path")
+    )));
+    body.push(progress);
+    body.push(kit::action_button(
+        "刷新列表",
+        vec![json!({ "type": "refreshPage" })],
+        "text",
+    ));
+    kit::card("动态模块（在线启用 / 构建）", body)
+}
+
+fn dynamic_request_button(
+    text_value: &str,
+    url: &str,
+    data: Value,
+    success: &str,
+    refresh: bool,
+) -> Value {
+    let mut actions = vec![json!({
+        "type": "request",
+        "props": {
+            "api": { "method": "POST", "url": url, "data": data },
+            "messages": { "success": success }
+        }
+    })];
+    if refresh {
+        actions.push(json!({ "type": "refreshPage" }));
+    }
+    json!({
+        "type": "button",
+        "props": { "text": text_value, "variant": "tonal", "size": "small" },
+        "onEvent": { "click": { "actions": actions } }
+    })
 }
 
 /// 编译开关粗分类，只用于列表展示。
@@ -933,8 +1037,7 @@ mod tests {
 
         // 性能参数保持表单，但改成 12 列网格，避免六行竖排。
         let params_form = &items[1]["body"][1];
-        assert_eq!(params_form["props"]["layout"], "grid");
-        assert_eq!(params_form["props"]["columns"], 12);
+        assert_eq!(params_form["props"]["layout"], "inline");
     }
 
     /// 日志页：筛选表单就地刷新，正文由 `service` 拉取并自动刷新。
@@ -951,7 +1054,7 @@ mod tests {
             .iter()
             .find(|n| n["type"] == "form")
             .expect("日志筛选必须是表单");
-        assert_eq!(form["props"]["layout"], "grid");
+        assert_eq!(form["props"]["layout"], "inline");
         assert_eq!(
             form["onEvent"]["submit"][0]["type"], "skiffWebLogs",
             "筛选提交必须走宿主动作就地刷新"
@@ -998,7 +1101,10 @@ mod tests {
         let body = page["body"].to_string();
         assert!(body.contains("nginx/1.27.0"));
         assert!(body.contains("--with-http_ssl_module"));
-        assert!(body.contains("当前页面只读"), "必须说明模块只读");
+        assert!(
+            body.contains("静态模块，只读"),
+            "必须说明静态模块只读、动态模块可管理"
+        );
         assert!(
             body.contains("\"category\":\"HTTP\""),
             "模块应按类别分组展示"
@@ -1010,5 +1116,56 @@ mod tests {
             "第三方模块名含 stream 也不能算 Stream 子系统"
         );
         assert_eq!(module_category("--with-stream_ssl_module"), "Stream");
+    }
+
+    /// 动态模块区：未构建的给「构建」，已构建的给「启用/停用」，并轮询构建进度。
+    #[test]
+    fn modules_view_exposes_dynamic_actions() {
+        let data = json!({
+            "status": { "available": true },
+            "install": {},
+            "config": {},
+            "modules": {
+                "available": true,
+                "version": "openresty/1.27.1.2",
+                "configure_args": [],
+                "modules": [],
+                "dynamic": {
+                    "dir": "/www/nginx/modules",
+                    "conf_path": "/www/nginx/modules.conf",
+                    "items": [
+                        { "id": "geoip", "title": "GeoIP", "summary": "内置", "kind": "builtin",
+                          "built": true, "enabled": false, "so_files": [],
+                          "load_path": "/usr/local/openresty/nginx/modules/ngx_http_geoip_module.so" },
+                        { "id": "vts", "title": "Traffic Status（vts）", "summary": "待构建",
+                          "kind": "buildable", "built": false, "enabled": false,
+                          "so_files": [], "load_path": null },
+                        { "id": "brotli", "title": "Brotli", "summary": "已构建未启用",
+                          "kind": "buildable", "built": true, "enabled": false,
+                          "so_files": [], "load_path": null }
+                    ]
+                }
+            },
+        });
+        let page = web_schema(&data, "modules", &json!({}));
+        let body = page["body"].to_string();
+        assert!(body.contains("动态模块（在线启用 / 构建）"));
+        assert!(
+            body.contains("/ui/v1/web/modules/action/build"),
+            "未构建模块必须能触发构建"
+        );
+        assert!(
+            body.contains("/ui/v1/web/modules/action/toggle"),
+            "内置/已构建模块必须能启停"
+        );
+        assert!(
+            body.contains("/ui/v1/web/modules/action/remove"),
+            "已构建且停用的第三方模块必须能删除产物"
+        );
+        assert!(
+            body.contains("/ui/v1/web/modules/build"),
+            "必须有构建进度轮询"
+        );
+        assert!(body.contains("刷新列表"));
     }
 }

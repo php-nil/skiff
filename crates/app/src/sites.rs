@@ -44,6 +44,7 @@ mod health;
 mod install;
 mod layout;
 mod logs;
+mod modules;
 mod network;
 mod runtime;
 pub mod runtime_catalog;

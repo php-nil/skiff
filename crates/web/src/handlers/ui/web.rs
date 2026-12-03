@@ -64,6 +64,11 @@ pub async fn web(
         .await
         .map_err(|e| ApiError(e.into()))?;
     let modules = state.nginx_modules().await;
+    let dynamic_modules = if q.with_schema && q.view == "modules" {
+        state.web_modules_view().await
+    } else {
+        Value::Null
+    };
     // `/ui/v1/*` 的统一信封是 `{ data, ... }`：页面骨架与表格数据源都从这里取，
     // 少一层 `data` 会让前端与既有用例同时取空（`web_schema` 拿到的就是 Null）。
     let data = json!({
@@ -114,6 +119,7 @@ pub async fn web(
             "version": modules.version,
             "configure_args": modules.configure_args,
             "modules": modules.modules,
+            "dynamic": dynamic_modules,
         },
         "can_admin": user.can(skiff_model::Permission::Admin),
     });
@@ -239,6 +245,67 @@ pub async fn web_params_save(
     }
 }
 
+/// `POST /ui/v1/web/modules/action/toggle`：启用/停用动态模块。
+pub async fn web_module_toggle(
+    State(state): State<Arc<AppState>>,
+    UiAuthUser(user): UiAuthUser,
+    parts: Parts,
+    Json(body): Json<WebModuleToggleBody>,
+) -> Result<Response, ApiError> {
+    guard::write(&state, &user, &parts, act::WEB_MODULE_TOGGLE)?;
+    let ip = handlers::client_ip(&state, &parts);
+    match state
+        .web_module_toggle(&user.user.username, &ip, &body.id, body.enabled)
+        .await
+    {
+        Ok(message) => write_done(json!({ "message": message })),
+        Err(message) => Err(ApiError(AppError::BadRequest(message))),
+    }
+}
+
+/// `POST /ui/v1/web/modules/action/build`：启动动态模块构建作业。
+pub async fn web_module_build(
+    State(state): State<Arc<AppState>>,
+    UiAuthUser(user): UiAuthUser,
+    parts: Parts,
+    Json(body): Json<WebModuleBuildBody>,
+) -> Result<Response, ApiError> {
+    guard::write(&state, &user, &parts, act::WEB_MODULE_BUILD)?;
+    let ip = handlers::client_ip(&state, &parts);
+    match state.start_web_module_build(&user.user.username, user.role().as_str(), &ip, &body.id) {
+        Ok(job_id) => write_done(json!({ "job_id": job_id })),
+        Err(message) => Err(ApiError(AppError::BadRequest(message))),
+    }
+}
+
+/// `POST /ui/v1/web/modules/action/remove`：删除现场构建的模块产物。
+pub async fn web_module_remove(
+    State(state): State<Arc<AppState>>,
+    UiAuthUser(user): UiAuthUser,
+    parts: Parts,
+    Json(body): Json<WebModuleRemoveBody>,
+) -> Result<Response, ApiError> {
+    guard::write(&state, &user, &parts, act::WEB_MODULE_REMOVE)?;
+    let ip = handlers::client_ip(&state, &parts);
+    match state
+        .web_module_remove(&user.user.username, &ip, &body.id)
+        .await
+    {
+        Ok(message) => write_done(json!({ "message": message })),
+        Err(message) => Err(ApiError(AppError::BadRequest(message))),
+    }
+}
+
+/// `GET /ui/v1/web/modules/build`：最近一次模块构建状态（页面轮询）。
+pub async fn web_module_build_progress(
+    State(state): State<Arc<AppState>>,
+    UiAuthUser(user): UiAuthUser,
+    Query(q): Query<WebModuleBuildQuery>,
+) -> Result<Response, ApiError> {
+    crate::authz::authorize_for(&user, skiff_model::Permission::Admin).map_err(ApiError)?;
+    write_done(state.web_module_build_progress(q.id.as_deref()))
+}
+
 pub(super) fn router() -> Router<Arc<AppState>> {
     Router::new()
         .route("/ui/v1/web", get(web))
@@ -246,4 +313,8 @@ pub(super) fn router() -> Router<Arc<AppState>> {
         .route("/ui/v1/web/logs", get(web_logs))
         .route("/ui/v1/web/config", post(web_config_save))
         .route("/ui/v1/web/params", post(web_params_save))
+        .route("/ui/v1/web/modules/action/toggle", post(web_module_toggle))
+        .route("/ui/v1/web/modules/action/build", post(web_module_build))
+        .route("/ui/v1/web/modules/action/remove", post(web_module_remove))
+        .route("/ui/v1/web/modules/build", get(web_module_build_progress))
 }

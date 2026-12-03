@@ -26,7 +26,7 @@ pub const NGINX_LAST_RELOAD_KEY: &str = "nginx.last_reload_at";
 pub const STUB_ADDR: &str = "127.0.0.1:8081";
 pub const STUB_URL: &str = "http://127.0.0.1:8081/nginx_status";
 /// 主配置里内核生成标记；有标记才允许内核追加 stub 段。
-const MAIN_CONF_MARKER: &str = "# 由 Skiff 内核生成";
+pub(crate) const MAIN_CONF_MARKER: &str = "# 由 Skiff 内核生成";
 
 /// 容器内 `nginx -t` 的执行上限。
 ///
@@ -182,6 +182,7 @@ pub fn render_main_nginx_conf(p: &NginxParams) -> String {
          worker_rlimit_nofile {rlimit};\n\
          error_log /www/log/nginx-error.log warn;\n\
          pid /var/run/nginx.pid;\n\
+         include /www/nginx/modules.conf;\n\
          \n\
          events {{\n    worker_connections {wc};\n}}\n\
          \n\
@@ -224,6 +225,14 @@ pub fn ensure_nginx_main_conf(fs: &AdminFs, s: &SiteSettings, db: &Db) -> Result
     fs.ensure_dir_kernel(&s.global_log_dir())?;
     if let Some(parent) = s.nginx_main_conf().parent() {
         fs.ensure_dir_kernel(parent)?;
+    }
+    // 模块加载清单必须存在，否则主配置里的 include 会让 nginx -t 失败。
+    let modules_conf = s.web_root.join("nginx").join("modules.conf");
+    if !modules_conf.is_file() {
+        fs.write_kernel(
+            &modules_conf,
+            "# 由 Skiff 内核生成：Web 服务动态模块加载清单。\n".as_bytes(),
+        )?;
     }
     let params = db
         .get_setting(NGINX_PARAMS_KEY)

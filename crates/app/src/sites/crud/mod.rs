@@ -108,6 +108,13 @@ pub(crate) async fn activate_with<N: NginxControl>(nginx: &N) -> Result<NginxAct
     nginx.restart().await.map(|()| NginxActivation::Restarted)
 }
 
+/// 供模块管理等内核路径复用的「reload/重启确认」入口。
+///
+/// 调用方必须已持有 [`super::nginx_write_lock`]（模块管理在写 include 时先持锁）。
+pub(crate) async fn reload_nginx_locked(state: &AppState) -> Result<NginxActivation, String> {
+    activate_with(&DockerNginx { state }).await
+}
+
 /// 生产环境的 nginx 激活实现。
 struct DockerNginx<'a> {
     state: &'a AppState,

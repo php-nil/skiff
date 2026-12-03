@@ -120,3 +120,28 @@
 .skiff-code-no-lang .bud-code__status {
   display: none !important;
 }
+
+/* --------------------------------------------------------------------------
+   纵向标签页改左右结构
+
+   budding `tabs(direction:vertical)` 只把 tab 标题竖排，内容仍落在标题下方，
+   页面会被拉得很长。这里把 tabs 根改成两列：左侧固定导航、右侧内容自适应。
+   只作用于显式加了 `skiff-side-tabs` 的页面，不影响其他横向 tags/tabs。
+   -------------------------------------------------------------------------- */
+.skiff-side-tabs {
+  display: flex !important;
+  align-items: flex-start;
+  gap: 16px;
+}
+.skiff-side-tabs > .v-tabs--vertical {
+  flex: 0 0 176px;
+  max-width: 176px;
+  border-inline-end: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+}
+.skiff-side-tabs > .v-tabs-window {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.skiff-side-tabs .v-tab {
+  justify-content: flex-start;
+}

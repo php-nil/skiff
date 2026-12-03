@@ -130,7 +130,8 @@ pub const BUDDING_ICONS_VERSION: &str = "1.8.10";
 /// v60：站点概览的启停/默认/删除改为页面声明式 `request`（v60 接 `invoke reload`，
 ///   1.8.9-r3 起改接 `refreshPage`），壳脚本删除 `siteWrite` 的 `default` 分支。
 /// v61：Web 服务日志筛选改为「改写当前地址 query + 内容刷新」，不再整页跳转。
-pub const SHELL_VERSION: &str = "61";
+/// v62：纵向标签页改左右两列；三级子导航加 `flex-shrink-0`，避免内容过长时压成 0 高。
+pub const SHELL_VERSION: &str = "62";
 
 /// 稳定别名 → 版本化真实文件名：别名不复制第二份字节，只做映射（SDUI D11）。
 fn resolve_alias(rel: &str) -> String {

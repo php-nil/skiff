@@ -46,6 +46,29 @@ pub struct WebLogsQuery {
 }
 
 #[derive(Debug, Deserialize)]
+pub struct WebModuleToggleBody {
+    pub id: String,
+    #[serde(default)]
+    pub enabled: bool,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct WebModuleBuildBody {
+    pub id: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct WebModuleRemoveBody {
+    pub id: String,
+}
+
+#[derive(Debug, Default, Deserialize)]
+pub struct WebModuleBuildQuery {
+    #[serde(default)]
+    pub id: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
 pub struct WebConfigBody {
     #[serde(default)]
     pub content: String,

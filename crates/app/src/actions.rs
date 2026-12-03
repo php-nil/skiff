@@ -220,6 +220,9 @@ action_table! {
 
     // ---- 网站运行环境（nginx 主配置/参数）----
     WEB_CONFIG_MAIN_SAVE = "web.config_main_save": Web, Some(Permission::Admin), false;
+    WEB_MODULE_TOGGLE = "web.module_toggle": Web, Some(Permission::Admin), false;
+    WEB_MODULE_BUILD = "web.module_build": Web, Some(Permission::Admin), false;
+    WEB_MODULE_REMOVE = "web.module_remove": Web, Some(Permission::Admin), false;
     WEB_CONFIG_PARAMS_SAVE = "web.config_params_save": Web, Some(Permission::Admin), false;
 
     // ---- 作业（Admin：取消、重试、读日志）----

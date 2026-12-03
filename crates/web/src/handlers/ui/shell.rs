@@ -1080,7 +1080,7 @@ fn subnav_node(prefix: &str, raw_path: &str, plugin: Option<Subnav>) -> Option<s
         .collect();
     Some(json!({
         "type": "btn-toggle",
-        "className": "mb-4",
+        "className": "mb-4 flex-shrink-0",
         "props": {
             "modelValue": nav.active,
             "items": items,
