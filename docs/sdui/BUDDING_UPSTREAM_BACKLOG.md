@@ -1,6 +1,6 @@
 # 上游 budding 需求与建议（处理台账）
 
-> 基线：`1.8.10`（上游 2026-12-03 正式升版；含 `source.initialFetch`、内核动作 `refreshPage` 与 `code` 组件编辑保存）。上游回执见 [`tests/BUDDING_UPSTREAM_BACKLOG_UP.md`](../../tests/BUDDING_UPSTREAM_BACKLOG_UP.md)——**逐条答复的原文在那里**，本文只记「还要不要做、我们怎么处置」，不复制回执正文。
+> 基线：`1.9.0`（上游 2026-12-04 升版；`embed().instance`、内联 `packs`、根节点 `className` / `brandLogo`、原生纵向 `tabs`、`form.actionsSticky`）。上游回执见 [`tests/BUDDING_UPSTREAM_BACKLOG_UP.md`](../../tests/BUDDING_UPSTREAM_BACKLOG_UP.md)——**逐条答复的原文在那里**，本文只记「还要不要做、我们怎么处置」，不复制回执正文。
 > 口径：§一 是上游侧事项（有回执即标状态）；§二 是宿主自己该补的（K 编号）；§三 是仍然开放、下一轮该提的。编号不复用。
 > 用法摘录见 [BUDDING_INTERACTION_CAPABILITIES.md](BUDDING_INTERACTION_CAPABILITIES.md)；接入边界见 [SDUI_BUDDING_INTEGRATION.md](SDUI_BUDDING_INTEGRATION.md)。
 
@@ -31,7 +31,7 @@
 | K2 | 确认框接管（`window.confirm` / `prompt` / `alert` 全量替换） | **未做**。上游 `confirm` 已具备 `color` / `requireText`；命令式 JS 走 `hostConfirm`（已映射 `runtime.confirm`），页面 Schema 走 `confirm` 动作 |
 | K3 | 弹窗失败恢复用注册表 + 克隆重开 | ✅ 已删除。失败不关图层，`formError` 直接 `setErrors` 原地回填（`__form__` 或具体字段），壳里不再有 `dialogRegistry` / `clone content` |
 | K4 | 插件 schema 注入 no-op `api` | ✅ 已删除。改为 `submitMode: "event"` 声明；`skiff-pkgfmt` 对「有 `onEvent.submit` 但没声明 event 模式」的表单**直接拒装**，避免提交静默空转 |
-| K5 | 写操作成功后只刷新页面内容 | ✅ 已做，并开始去掉壳脚本兜底。站点详情概览改为 `request` + 内核动作 `refreshPage`（2026-12-02，仓内已同步 `1.8.10`），页面根不再挂 `source` / `data`；其余写操作暂由壳脚本 `refreshContent` 调 SDK `refreshPage`（壳与侧栏不动）；菜单顺序 / 界面配色等落在壳页 HTML 的改动仍显式整页重载 |
+| K5 | 写操作成功后只刷新页面内容 | ✅ 已做，并开始去掉壳脚本兜底。站点详情概览改为 `request` + 内核动作 `refreshPage`（2026-12-02，仓内已同步 `1.9.0`），页面根不再挂 `source` / `data`；其余写操作暂由壳脚本 `refreshContent` 调实例 `refreshPage`（壳与侧栏不动）；菜单顺序 / 界面配色等落在壳页 HTML 的改动仍显式整页重载 |
 
 ## 三、仍开放、下一轮可提
 
@@ -45,6 +45,19 @@
    语义与外观都不是导航；`page-tabs` 表达「已访问路由的页签」，不是单页子视图。
    宿主当前用 `btn-toggle` 的 props 组合（`variant: text` / `color: primary` / `rounded: 0`）
    兜底，**不再写自定义 CSS**；上游出组件后替换节点类型即可。
+6. **表格「没有更多了」可配置**：cursor 分页到底后固定渲染该行；数据一次取齐时宿主只能
+   用 `.bud-table-load-more-end { display:none }` 压掉。希望提供 `loadMoreEndText: false`
+   或 `showLoadMoreEnd: false`。
+7. **`code` 状态条可关**：语言 / 行数状态条没有对应字段；不指定语言时宿主仍用
+   `.bud-code__status { display:none }`。希望提供 `status: false`（或在 `readonly` 且
+   `lineNumbers:false` 时自动收起）。
+8. **出口重载键纳入 query**：`outlet` 目前只监听 `path#name + pageVersion`，`?filter=`
+   这类只改 query 的跳转不会重载页面内容；宿主只能 patch `history.pushState` 兜底
+   （`watchQueryOnlyHistory`）。希望重载键改为 `fullPath`，或在 `navigateTo` 支持
+   `reload: true`。
+9. **完整主题令牌（可选）**：admin 的 `theme` 已覆盖主色与导航 chrome，但页面底色 /
+   卡片面仍走 `--v-theme-*`；若 `theme` 能接收 `background` / `surface` / `onSurface`
+   等完整令牌，宿主可不再内联主题 CSS。
 
 ## 四、已关闭（编号不复用）
 
@@ -56,3 +69,4 @@
 | 1.8.5 新增能力 | 页脚 `submit` / `reset` 解析本层唯一表单；`confirm` 支持 `warning` / `alertdialog`；`loop` 组件替代旧 `loop` 动作 |
 | 1.8.6 新增能力 | `submitMode: "event"`、`setErrors` 动作、`ApiError.payload`、`onError` 错误快照、`testId` / `data-bud-role`、`inspectLayers()`、`@budding/schema-lint`、改名提示 |
 | 1.8.7 新增能力 | `page` 的 `content.actions` 页头主操作区（稳定锚点 `page-header` / `page-actions`）、`query-table` 替代 `crud`、表头快速筛选 / 自定义筛选、`SYNC_URL_MODES` |
+| 1.9.0 新增能力 | `embed().instance`（宿主桥不再反查 provides）、内联 `packs` 声明（替代 `registerPack`）、根节点 `className` / `brandLogo`、`tabs(direction: vertical)` 原生左右布局、`form.actionsSticky`、字符串裸 `/` 不再误判为正则起始符 |

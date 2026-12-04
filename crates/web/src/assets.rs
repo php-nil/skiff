@@ -24,15 +24,15 @@ const CACHE_NO_CACHE: &str = "no-cache";
 /// 入库的 budding 产物版本：文件名与 `crates/web/static/budding/budding-<ver>.min.*` 一致，
 /// 壳页引用与别名映射共用这一个来源（升级时只改这里）。
 ///
-/// 上游 2026-12-03 发布 1.8.10（正式升版本号）：主包 1,052,232 B、CSS 582,826 B，
-/// 五个 Pack 各 +1 B（仅版本串变化），图标子集 CSS 4,754 B / woff2 4,048 B 同步更新。
-/// 能力清单无 `since=1.8.10` 新增项，沿用 1.8.9 已入库的 `source.initialFetch` /
-/// `refreshPage`；本仓使用 `code` 组件的 `saveApi`（编辑 + 保存）作为主配置编辑器。
-/// 分包从 `packs/*.mjs` 复制并改名为 `.min.js`（ESM 模块格式，由 `registerPack` 动态 import 加载）。
-pub const BUDDING_VERSION: &str = "1.8.10";
+/// 上游 2026-12-04 发布 1.9.0：主包 1,058,636 B、CSS 586,829 B，图标子集 4,753 B /
+/// woff2 4,048 B；`admin` 新增 `theme` / `brandLogo` / 节点级 `className`，
+/// `tabs(direction: vertical)` 改为原生左右布局，`form.actionsSticky` 原生吸底，
+/// 内联 `packs` 声明取代 `registerPack` 逐包注册，`embed` 回传 `{ instance }`。
+/// 分包从 `packs/*.mjs` 复制并改名为 `.min.js`（ESM 模块格式，由 `packs` 选项动态 import）。
+pub const BUDDING_VERSION: &str = "1.9.0";
 
 /// 入库的包内图标字体版本（`budding-icons-<ver>.min.css` / `.woff2`）。
-pub const BUDDING_ICONS_VERSION: &str = "1.8.10";
+pub const BUDDING_ICONS_VERSION: &str = "1.9.0";
 
 /// 壳页自有资产（`skiff-shell.css` / `budding-boot.js` / `form-enter-submit.js`）的缓存版本。
 ///
@@ -131,7 +131,10 @@ pub const BUDDING_ICONS_VERSION: &str = "1.8.10";
 ///   1.8.9-r3 起改接 `refreshPage`），壳脚本删除 `siteWrite` 的 `default` 分支。
 /// v61：Web 服务日志筛选改为「改写当前地址 query + 内容刷新」，不再整页跳转。
 /// v62：纵向标签页改左右两列；三级子导航加 `flex-shrink-0`，避免内容过长时压成 0 高。
-pub const SHELL_VERSION: &str = "62";
+/// v63：上游升 1.9.0，壳侧改用原生能力：`packs` 选项、`embed().instance`、
+///   根节点 `className`、`brandLogo`、原生 vertical tabs 与 `actionsSticky`；
+///   删除 `buddySafeString`（1.9.0 不再把字符串里的裸 `/` 当正则起始符）。
+pub const SHELL_VERSION: &str = "63";
 
 /// 稳定别名 → 版本化真实文件名：别名不复制第二份字节，只做映射（SDUI D11）。
 fn resolve_alias(rel: &str) -> String {
@@ -385,22 +388,22 @@ mod tests {
 
     /// 侧栏品牌区必须用产品图标，不是上游默认的「首字母色块」。
     ///
-    /// 图形取 `favicon.svg` 且写成**相对** URL——样式表在 `/<前缀>/static/` 下，
-    /// 相对路径自动带入口前缀；写成 `/static/...` 会在自定义前缀下 404。
+    /// 1.9.0 起走 `admin.brandLogo`：图形取 `favicon.svg`，URL 由壳脚本按入口前缀拼出；
+    /// 不再用 CSS 覆写 `.bud-admin__mark`。外壳 chrome 也改由根节点 `className` 声明。
     #[test]
-    fn shell_css_brands_the_sidebar_with_product_icon() {
-        let css = include_str!("../static/skiff-shell.css");
+    fn shell_schema_brands_the_sidebar_with_product_icon() {
+        let js = include_str!("../static/budding/budding-boot.js");
         assert!(
-            css.contains("url(\"favicon.svg\")"),
-            "侧栏品牌标记必须引用 favicon.svg（相对样式表解析）"
+            js.contains("brandLogo: prefix + '/static/favicon.svg'"),
+            "品牌图标必须走原生 brandLogo，并按入口前缀拼绝对路径"
         );
         assert!(
-            !css.contains("url(\"/static/favicon.svg\")"),
-            "品牌图标不能用绝对路径：自定义入口前缀下会 404"
+            js.contains("className: 'bud-admin--chrome'"),
+            "外壳 chrome 必须由根节点 className 声明"
         );
         assert!(
-            css.contains(".bud-admin .bud-admin__brand .bud-admin__mark"),
-            "覆盖必须压过上游 scoped 规则（.bud-admin__mark[data-v-…]）"
+            !js.contains("markShellChrome"),
+            "不应再保留挂载后补类的 DOM 观察器"
         );
     }
 

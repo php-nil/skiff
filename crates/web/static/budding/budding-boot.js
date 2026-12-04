@@ -5,10 +5,10 @@
  * CSS 目录靠 `document.currentScript` 推导，所以产物只能用普通 `<script src>` 加载
  * （不能内联、不能 import()）。
  *
- * 链路：GET /ui/v1/session → 入口根再取 GET /ui/v1/overview 渲染只读概览；
- * 其余页面仍 embed 占位卡片。失败显示错误而不是白屏。
- * 未认证由服务端 303 到登录页（页面请求既有行为）；运行期 401（会话过期）直接
- * `location.replace` 硬跳登录页，见 `showSessionExpired`。
+ * 链路：GET /ui/v1/session → GET /ui/v1/routes → embed 壳页（admin + outlet），
+ * 页面 schema 由服务端 UI 端点按路由下发；写操作通过事件动作回到宿主。
+ * 失败显示错误而不是白屏。未认证由服务端 303 到登录页（页面请求既有行为）；
+ * 运行期 401（会话过期）直接 `location.replace` 硬跳登录页，见 `showSessionExpired`。
  */
 (function () {
   'use strict';
@@ -55,31 +55,13 @@
     );
   }
 
-  // 安全 escape：把裸 "/" 替换成全角斜杠 ／ (U+FF0F)。
-  // 根因：budding 表达式引擎在解析 modelValue 字符串时，遇到裸 "/" 会误认为
-  // 正则字面量起始符，若后续没有闭合 "/" 即抛 "Unterminated regular expression"
-  // 并导致整个 code 组件渲染崩溃（SKIFF_BASE%/ 这类 bash 参数展开片段就是触发器）。
-  // 替换规则：被非 "/" 字符夹住的 "/" → 全角；连续 "//"（如 http://）保留。
-  // 已知副作用：全角斜杠视觉近似但不可作为 shell/path 使用；code 组件 copy 按钮
-  // 返回的也是 escape 后的文本，后续可按需在 copyable handler 里反替换。
-  function buddySafeString(text) {
-    if (text == null) return text;
-    if (typeof text !== 'string') return text;
-    return text
-      .replace(/([^\/])\/([^\/])/g, '$1／$2')
-      .replace(/^\/|\/$/gm, '／');
-  }
-
-  // 服务端下发的 Schema 也要过同一层安全转义：`code` 节点的 modelValue 若带裸 "/"，
-  // budding 表达式引擎会当成正则起始符并整棵树编译失败。前端构建器与这里共用同一规则。
+  // 服务端下发的 Schema 只补壳层需要的标记（弹窗内表单的提交 / 吸底行为），
+  // 不再改写文本：1.9.0 起字符串里的裸 `/` 不会被当成正则字面量起始符。
   function prepareServerSchema(node) {
     if (!node || typeof node !== 'object') return node;
     if (Array.isArray(node)) {
       node.forEach(prepareServerSchema);
       return node;
-    }
-    if (node.type === 'code' && node.props && typeof node.props.modelValue === 'string') {
-      node.props.modelValue = buddySafeString(node.props.modelValue);
     }
     if (node.type === 'button' && node.action && node.action.type === 'dialog') {
       markLayerSubmit(node);
@@ -100,6 +82,10 @@
   function markLayerSubmit(button) {
     var slot = button.action.content || {};
     collectForms(slot.body).forEach(function (form) {
+      // 弹窗内表单的主操作吸底：1.9.0 起 `actionsSticky` 是一等字段，
+      // 不再用全局 CSS 命中 `.bud-layer-body .bud-form-actions`。
+      form.props = form.props || {};
+      if (form.props.actionsSticky === undefined) form.props.actionsSticky = true;
       var submit = form.onEvent && form.onEvent.submit && form.onEvent.submit[0];
       if (!submit) return;
       submit.props = submit.props || {};
@@ -140,48 +126,26 @@
   }
 
   // ---- 宿主桥：运行时实例、确认框与轻提示 --------------------------------
-  // 为什么需要这一层：SDK 在 `platform.confirm` 缺省时退化为浏览器原生
-  // `window.confirm`；而 `embed()` 只回 `{manifest, unmount}`，拿不到实例。
-  // 实例在 `install()` 时同时写进 Vue app 的 `globalProperties.$budding` 与
-  // provides，这里从挂载节点反查，再用实例自己的图层（和 `dialog` 动作同一渲染
-  // 栈）呈现确认框——不手写遮罩、不复制弹窗实现。
+  // 1.9.0 起 `embed()` resolve 出 `{ instance, unmount }`，实例本身就是宿主桥
+  // （confirm / snackbar / openLayer / invokeComponent / refreshPage 都在这上面）。
+  // 不再从 Vue app 的 provides 反查，也不需要 `platform.confirm` 注入。
   var runtimeRef = null;
 
   function buddingRuntime() {
-    if (runtimeRef) return runtimeRef;
-    var app = mount.__vue_app__;
-    if (!app) return null;
-    var props = app.config && app.config.globalProperties;
-    if (props && props.$budding) {
-      runtimeRef = props.$budding;
-      return runtimeRef;
-    }
-    var provides = app._context && app._context.provides;
-    if (provides && typeof Reflect !== 'undefined' && Reflect.ownKeys) {
-      // provides 的键可能是 Symbol，`Object.keys` 枚举不到。
-      var keys = Reflect.ownKeys(provides);
-      for (var i = 0; i < keys.length; i++) {
-        var value = provides[keys[i]];
-        if (value && typeof value.openLayer === 'function' && typeof value.toast === 'function') {
-          runtimeRef = value;
-          return runtimeRef;
-        }
-      }
-    }
-    return null;
+    return runtimeRef;
   }
 
   /// 轻提示：运行时不可用（embed 尚未完成）时只写控制台，不阻塞页面。
   ///
-  /// 写操作普遍是「toast 后整页刷新」，刷新会立刻销毁提示节点，所以成功/失败
+  /// 写操作普遍是「提示后整页刷新」，刷新会立刻销毁提示节点，所以成功/失败
   /// 类提示同时写入 sessionStorage，由新页面消费一次（`consumeFlashToast`）。
   function toast(message, level) {
     var text = String(message === undefined || message === null ? '' : message);
     if (!text) return;
     var lv = level || 'info';
     var runtime = buddingRuntime();
-    if (runtime && typeof runtime.toast === 'function') {
-      runtime.toast(text, lv);
+    if (runtime && typeof runtime.snackbar === 'function') {
+      runtime.snackbar(text, { color: lv });
     } else if (window.console && console.warn) {
       console.warn('[skiff] ' + text);
     }
@@ -230,8 +194,8 @@
       var flash = JSON.parse(raw);
       if (!flash || !flash.message || Date.now() - Number(flash.t || 0) > 10000) return;
       var runtime = buddingRuntime();
-      if (runtime && typeof runtime.toast === 'function') {
-        runtime.toast(String(flash.message), flash.level || 'info');
+      if (runtime && typeof runtime.snackbar === 'function') {
+        runtime.snackbar(String(flash.message), { color: flash.level || 'info' });
       }
     } catch (e) {
       /* 损坏的缓存直接丢弃 */
@@ -548,48 +512,27 @@
 
   /// 壳页 Schema：后台骨架 + 路由出口。菜单与当前页都由内核路由表驱动。
   ///
-  /// 注意：budding 1.8.0-r7 的 schema 根没有注册 `theme` 顶层属性，写进树里会
-  /// 触发 CompileError（整棵树拒绝编译）。主题改由壳页内联 `<style>` 下发（`spa.rs::theme_css`），并给
-  /// 外壳补 `bud-admin--chrome` 类，见 `markShellChrome`。
+  /// 主题仍由壳页内联 `<style>`（`spa.rs::theme_css`）下发：页面底色、卡片面与
+  /// 深浅模式对比度都依赖 `--v-theme-*`，而 admin 的 `theme` 字段只覆盖主色与
+  /// 导航 chrome；保留一处取色来源，避免两套主题算法漂移。
+  /// 1.9.0 起 `className` / `brandLogo` 是根节点原生字段，不再手工补类或覆写
+  /// `.bud-admin__mark` 的样式。
   function shellSchema() {
-    var schema = {
+    return {
       type: 'admin',
-      // `bar: false` 关掉内容区顶部那条通栏（品牌 / 页面标题 / 账号 / 退出登录）：
-      // 页内子视图切换由页面 schema 里的三级菜单承担（见 `withSubnav`），账号与退出登录
-      // 已搬进「设置」页（见 `settingsSchema`）。`actions` 槽在 bar 关闭时不渲染，
-      // 因此这里不再放任何节点，避免出现「看不见但仍在 Tab 序里」的控件。
-      props: { title: 'Skiff', brandTitle: 'Skiff', bar: false, tabsMode: 'single', breadcrumbs: false },
-      content: {
-        // 原生面包屑与三级菜单重复：那是「路径」，这里是「菜单」，只用后者。
-        // 1.8.4 起 `content.breadcrumbs` 插槽已移除，关闭面包屑改走 props.breadcrumbs=false。
-        body: [{ type: 'outlet' }]
-      }
+      className: 'bud-admin--chrome',
+      // `bar: false` 关掉顶部通栏；页内子视图切换由页面 schema 里的三级菜单承担，
+      // 账号与退出登录已搬进「设置」页。
+      props: {
+        title: 'Skiff',
+        brandTitle: 'Skiff',
+        brandLogo: prefix + '/static/favicon.svg',
+        bar: false,
+        tabsMode: 'single',
+        breadcrumbs: false
+      },
+      content: { body: [{ type: 'outlet' }] }
     };
-    return schema;
-  }
-
-  /// 给外壳补 `bud-admin--chrome` 类。
-  ///
-  /// r5 的编译期校验拒绝在 schema 根写 `theme`，但外壳的侧栏 / 顶栏 / 页签条
-  /// 换底色依赖 `bud-admin--chrome`。这里在挂载后补类，颜色仍由文档级变量提供。
-  /// 外壳的 class 由 Vue 绑定，路由切换重渲染会把手工类抹掉，所以观察器常驻。
-  var chromeObserver = null;
-
-  function markShellChrome() {
-    function mark() {
-      var shell = document.querySelector('.bud-admin');
-      if (!shell || shell.classList.contains('bud-admin--chrome')) return;
-      shell.classList.add('bud-admin--chrome');
-    }
-    mark();
-    if (chromeObserver || typeof MutationObserver === 'undefined') return;
-    chromeObserver = new MutationObserver(mark);
-    chromeObserver.observe(document.body, {
-      childList: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: ['class']
-    });
   }
 
   // ---- 页面内三级菜单（L3） -------------------------------------------------
@@ -699,11 +642,11 @@
       }
     };
     if (cssHref) options.css = cssHref;
-    registerPacks();
+    var packs = buddingPacks();
+    if (packs) options.packs = packs;
     window.BuddingSDK.embed(mount, schema, options)
-      .then(function () {
-        // 预先解析一次，避免第一次确认时才扫 provides（结果会被缓存）。
-        buddingRuntime();
+      .then(function (app) {
+        runtimeRef = (app && app.instance) || null;
         consumeFlashToast();
       })
       .catch(function (error) {
@@ -731,27 +674,32 @@
 
   /// 独立 Pack：`code`（语法高亮）、`terminal`（xterm 终端）、`echarts`（图表）、
   /// `office`（docx/xlsx 预览）、`pdf`（PDF 预览）均由上游按需包提供。
-  /// 未注册或加载失败时组件按降级态工作（纯文本 / 报错提示），不影响其余页面。
-  function registerPacks() {
-    if (!buddingVersion || !window.BuddingSDK) return;
-    if (typeof window.BuddingSDK.registerPack !== 'function') return;
-    try {
-      var packs = ['code', 'terminal', 'echarts', 'office', 'pdf'];
-      packs.forEach(function (pack) {
-        window.BuddingSDK.registerPack(
-          pack,
-          prefix +
-            '/static/budding/budding-' +
-            pack +
-            '-' +
-            buddingVersion +
-            '.min.js?v=' +
-            buddingVersion
-        );
-      });
-    } catch (e) {
-      /* 注册失败只影响高亮/终端/图表，其余页面仍可用 */
+  /// 1.9.0 起在 `embed` 的 `packs` 选项里声明地址：官方包共用 `budding` 命名空间，
+  /// 但各自只接管一个类型；首次用到该类型时才加载，未加载不影响其余页面。
+  function packUrl(name) {
+    return (
+      prefix +
+      '/static/budding/budding-' +
+      name +
+      '-' +
+      buddingVersion +
+      '.min.js?v=' +
+      buddingVersion
+    );
+  }
+
+  function buddingPacks() {
+    if (!buddingVersion) return null;
+    function pack(name, type) {
+      return { url: packUrl(name), namespace: 'budding', types: [type] };
     }
+    return {
+      code: pack('code', 'code'),
+      terminal: pack('terminal', 'terminal'),
+      echarts: pack('echarts', 'chart'),
+      office: pack('office', 'office'),
+      pdf: pack('pdf', 'pdf')
+    };
   }
 
   /// 把当前地址拆成入口前缀之后的路径段（已解码）。
@@ -2381,7 +2329,7 @@
             : '错误由内核/插件原样透传；预期失败即通过。'
         }
       },
-      { type: 'code', props: { modelValue: buddySafeString(text), language: 'json' } }
+      { type: 'code', props: { modelValue: text, language: 'json' } }
     ]);
     var runtime = buddingRuntime();
     if (!runtime || typeof runtime.openLayer !== 'function') {
@@ -2840,7 +2788,6 @@
             if (meta && meta.plugin_id) pluginMeta[meta.plugin_id] = meta;
           });
           embed(shellSchema(), data.routes || []);
-          markShellChrome();
         });
       })
       .catch(function (error) {

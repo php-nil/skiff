@@ -90,7 +90,6 @@ pub fn section(data: &SiteDetailData) -> Vec<Value> {
         };
         let code_props = json!({
             "language": "nginx",
-            "className": "skiff-code-no-lang",
             "modelValue": data.config.content
         });
         if data.can_manage {

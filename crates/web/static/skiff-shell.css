@@ -1,43 +1,7 @@
-/* --------------------------------------------------------------------------
-   内容区三级菜单（L3）
+/* 壳层补丁：只保留上游暂时没有原生字段的少数规则。
+   品牌图标、面包屑、侧栏滚动、纵向标签布局、弹窗表单吸底都已切到 1.9.0 原生能力。 */
 
-   L3 是「同一页面内的互斥子视图」，形态对齐旧版 `<nav class="tabs">`：
-   横向平铺全部子视图，当前项用一条 2px 底部强调轨，不做下拉、不做面包屑——
-   「我在哪」由左侧菜单的当前项承担，再叠一条路径条只会和侧栏重复。
-
-   底色取内容区表面色（`--v-theme-surface`），**不用**侧栏 chrome 的底色——
-   那样会和左侧菜单连成一整块；
-   全部色值走主题变量，深浅主题自动跟随。
-   -------------------------------------------------------------------------- */
-
-/* budding 自带面包屑槽：`bar: false` 后仍会回落默认面包屑，与三级菜单重复。 */
-.bud-admin__crumbs { display: none !important; }
-
-/* --------------------------------------------------------------------------
-   侧栏顶部品牌标记
-
-   上游 `.bud-admin__mark` 渲染的是「品牌名首字母 + 强调色方块」（Skiff → `S`），
-   不是产品图标。这里换成入库的 `favicon.svg`（与浏览器标签页、登录页同一图形）：
-   URL 相对**样式表**解析，自动落到 `/<入口前缀>/static/favicon.svg`，CSS 里
-   不必拼前缀。选择器多两级是为了压过上游的 scoped 规则
-   `.bud-admin__mark[data-v-…]`（特异度 0,2,0）。
-   -------------------------------------------------------------------------- */
-.bud-admin .bud-admin__brand .bud-admin__mark {
-  background-color: transparent;
-  background-image: url("favicon.svg");
-  background-position: center;
-  background-repeat: no-repeat;
-  background-size: 26px 26px;
-  /* 首字母仍在 DOM 里（上游插槽默认内容），用字号归零藏掉，别用 display:none 之外的手段。 */
-  color: transparent;
-  font-size: 0;
-  letter-spacing: 0;
-}
-
-/* --------------------------------------------------------------------------
-   列表收尾：cursor 分页到底后 budding 表格会硬编码渲染「没有更多了」，
-   在短列表里像表格下浮着一行错字；数据一次取齐的列表不需要这个尾巴。
-   -------------------------------------------------------------------------- */
+/* 列表收尾：cursor 分页到底后上游会渲染「没有更多了」，数据一次取齐的列表不需要。 */
 .bud-table-load-more-end { display: none !important; }
 
 /* 界面设置预设色点：白色/奶油色在浅色卡片上需要描边才分得清。 */
@@ -45,6 +9,7 @@
   border: 1px solid rgba(0, 0, 0, 0.16);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.4);
 }
+
 /* 插件页文本编辑器：等宽字体，避免 PHP/nginx 配置在比例字体下难对齐。 */
 .skiff-file-editor textarea,
 .skiff-file-editor .v-field__input {
@@ -53,34 +18,7 @@
   line-height: 1.55;
 }
 
-/* --------------------------------------------------------------------------
-   侧栏菜单可滚动：budding 默认侧栏 (.bud-admin__aside) 和外壳根 (.bud-admin--chrome)
-   都是 overflow:hidden，子菜单项多时底部 offscreen。
-   覆盖纵向为 auto（启用滚动），横向保持 hidden。
-   -------------------------------------------------------------------------- */
-.bud-admin.bud-admin--chrome {
-  overflow: hidden !important; /* 外壳整体仍裁剪，防页面溢出 */
-}
-.bud-admin__aside,
-.bud-admin aside,
-.bud-admin .bud-admin__aside {
-  overflow-y: auto !important;
-  overflow-x: hidden !important;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(0, 0, 0, 0.18) transparent;
-}
-.bud-admin__aside::-webkit-scrollbar,
-.bud-admin aside::-webkit-scrollbar {
-  width: 6px;
-}
-.bud-admin__aside::-webkit-scrollbar-thumb,
-.bud-admin aside::-webkit-scrollbar-thumb {
-  background: rgba(0, 0, 0, 0.18);
-  border-radius: 3px;
-}
-
-/* 表格最小列宽：Docker 容器等表格有 7 列，总宽 1298px > 视口 660px。
-   让 wrapper 最大全宽 + 允许横向滚动，但列内文字用 white-space:nowrap 防挤压。 */
+/* 表格最小列宽：Docker 容器等表格列多，允许横向滚动，列内文字不折行挤压。 */
 .bud-table .v-table__wrapper,
 .bud-table .v-data-table-wrapper {
   width: 100% !important;
@@ -100,48 +38,5 @@
   min-width: 90px;
 }
 
-/* 弹窗内长表单：主操作吸底，避免小屏需滚动到底才能提交。 */
-.bud-layer-body .bud-form-actions {
-  position: sticky;
-  bottom: 0;
-  z-index: 2;
-  padding-bottom: 4px;
-  background: rgb(var(--v-theme-surface, 255, 255, 255));
-}
-
-/* Tooltip z-index：设置页 tooltip 被内容遮挡。确保 tooltip 层在最顶层。 */
-.bud-tooltip,
-.bud-tooltip__content {
-  z-index: 9999 !important;
-  pointer-events: auto;
-}
-/* 代码查看器：不指定语言时隐藏「语言选择」与状态条（原在主题内联样式里）。 */
-.skiff-code-no-lang .bud-code__select,
-.skiff-code-no-lang .bud-code__status {
-  display: none !important;
-}
-
-/* --------------------------------------------------------------------------
-   纵向标签页改左右结构
-
-   budding `tabs(direction:vertical)` 只把 tab 标题竖排，内容仍落在标题下方，
-   页面会被拉得很长。这里把 tabs 根改成两列：左侧固定导航、右侧内容自适应。
-   只作用于显式加了 `skiff-side-tabs` 的页面，不影响其他横向 tags/tabs。
-   -------------------------------------------------------------------------- */
-.skiff-side-tabs {
-  display: flex !important;
-  align-items: flex-start;
-  gap: 16px;
-}
-.skiff-side-tabs > .v-tabs--vertical {
-  flex: 0 0 176px;
-  max-width: 176px;
-  border-inline-end: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
-}
-.skiff-side-tabs > .v-tabs-window {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-.skiff-side-tabs .v-tab {
-  justify-content: flex-start;
-}
+/* 代码查看器：不指定语言时上游仍显示底部状态条，这里收起。 */
+.skiff-code-no-lang .bud-code__status { display: none !important; }

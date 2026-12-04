@@ -752,7 +752,8 @@ fn budding_boot_host_bridge_and_file_entries_present() {
     for needle in [
         // 确认框走 budding 内建图层，不再注入 platform.confirm 或自建按钮动作。
         "runtime.confirm(payload)",
-        "buddingRuntime()",
+        "runtimeRef = (app && app.instance) || null;",
+        "runtime.snackbar(text, { color: lv })",
         "consumeFlashToast();",
         // 文件能力面入口（后端 /ui/v1/files/* 已补齐）。
         "skiffFileWrite: fileWrite,",
@@ -767,6 +768,10 @@ fn budding_boot_host_bridge_and_file_entries_present() {
     ] {
         assert!(js.contains(needle), "宿主桥/文件入口缺失：{needle}");
     }
+    assert!(
+        !js.contains("buddySafeString") && !js.contains("node.props.modelValue ="),
+        "1.9.0 已能解析字符串里的裸 /，不应再改写 code 节点的 modelValue"
+    );
     // 文件目录行模板已迁到 JSON 资产：解压入口按文件类型显隐的声明在这里。
     // 表格行作用域是扁平行字段（不是 virtual-list 的 `item`）。
     let file_row = include_str!("../../static/budding/pages/_file-row.json");
@@ -1438,12 +1443,16 @@ fn budding_boot_has_ui_theme_and_web_env_entries() {
         "前端不得再自带主题实现（亮度/对比度算法会与服务端漂移）"
     );
     assert!(
-        !js.contains("schema.theme"),
-        "budding 1.8.0-r7 根节点未注册 theme，禁止写进 schema 树"
+        js.contains("className: 'bud-admin--chrome'"),
+        "外壳换底色必须由根节点 className 声明，不能靠挂载后手工补类"
     );
     assert!(
-        js.contains("markShellChrome();") && js.contains("classList.add('bud-admin--chrome')"),
-        "外壳换底色必须补 bud-admin--chrome 类（schema.theme 被编译期拒绝）"
+        !js.contains("markShellChrome") && !js.contains("MutationObserver"),
+        "1.9.0 起根节点 className 原生生效，不应再保留 DOM 观察器补类"
+    );
+    assert!(
+        js.contains("brandLogo: prefix + '/static/favicon.svg'"),
+        "品牌图标应走原生 brandLogo，不再覆写 .bud-admin__mark 样式"
     );
     assert!(
         js.contains("skiffUiThemeWrite: uiThemeWrite,"),
@@ -1782,15 +1791,25 @@ fn budding_boot_drops_pre_r3_workarounds() {
             "菜单图标映射缺失：{name}: '{glyph}'"
         );
     }
-    // T13：高亮包已改名 @budding/code，旧 highlight 注册与产物不得残留。
+    // T13：高亮包已改名 @budding/code；1.9.0 起改走 embed 的 packs 选项，
+    // 官方包共用 budding 命名空间，按类型各自懒加载。
     assert!(
-        js.contains("var packs = ['code', 'terminal', 'echarts', 'office', 'pdf']"),
-        "registerPacks 应循环注册 5 个 Pack"
+        js.contains("options.packs = packs"),
+        "Pack 必须在 embed 的 packs 选项里声明，不再逐包 registerPack"
     );
     assert!(
-        js.contains("packs.forEach(function (pack)") || js.contains("packs.forEach(function(pack)"),
-        "Pack 应走版本化文件名（循环拼接）"
+        !js.contains("registerPack("),
+        "1.9.0 已提供 packs 选项，宿主不应再调用 registerPack"
     );
+    for pack in [
+        "code: pack('code', 'code')",
+        "terminal: pack('terminal', 'terminal')",
+        "echarts: pack('echarts', 'chart')",
+        "office: pack('office', 'office')",
+        "pdf: pack('pdf', 'pdf')",
+    ] {
+        assert!(js.contains(pack), "Pack 声明缺失：{pack}");
+    }
     assert!(
         !js.contains("budding-highlight-"),
         "不得再引用旧 highlight 产物"
@@ -1814,6 +1833,26 @@ fn budding_boot_drops_pre_r3_workarounds() {
     );
     assert!(!js.contains("翻页待接入"), "翻页待接入提示应删除");
     assert!(!js.contains("旧版详情页"), "容器日志不得再指向旧详情页");
+    // 1.9.0 原生能力接管后，壳层不再保留对应补丁类 / 样式。
+    let css = include_str!("../../static/skiff-shell.css");
+    for gone in [
+        "skiff-side-tabs",
+        "bud-admin__crumbs",
+        "bud-admin__mark",
+        "bud-form-actions",
+        "bud-admin__aside",
+        "bud-tooltip",
+    ] {
+        assert!(!css.contains(gone), "壳层补丁应随 1.9.0 原生能力删除：{gone}");
+    }
+    assert!(
+        !kit.contains("skiff-side-tabs"),
+        "纵向标签页已由原生 vertical 布局接管，不应再挂补丁类"
+    );
+    assert!(
+        js.contains("form.props.actionsSticky = true"),
+        "弹窗表单吸底应走原生 actionsSticky 字段"
+    );
 }
 
 /// 1.8.0-r3 的代码渲染器注册名是 `code`、文本字段是 `modelValue`；只读查看器统一走

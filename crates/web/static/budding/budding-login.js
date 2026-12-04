@@ -80,10 +80,9 @@
       type: 'form',
       onEvent: { submit: [{ type: 'skiffLogin' }] },
       props: {
-        // 真正的提交在 onEvent.submit 的自定义动作里；这里给一个不发送的 api，
-        // 只为避开“表单未配置 api”的告警分支（sendOn: false 不会发请求）。
-        api: { method: 'POST', url: apiBase + '/auth/login', sendOn: false },
-        successMessage: '登录成功',
+        // 请求由宿主动作完成（需要判断 401 并把错误文案带回页面），用原生事件模式，
+        // 不再挂一个只为“占位”的 api。
+        submitMode: 'event',
         actionsAlign: 'end',
         initialValues: { username: username, otp: '' }
       },
