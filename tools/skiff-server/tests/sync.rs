@@ -34,10 +34,11 @@ fn publish_primary(dir: &Path, signer: &Signer) -> Result<()> {
     Ok(())
 }
 
-/// 在已有主站目录上追加一个插件与 blob，并把 seq 递增到 2（重新签名）。
+/// 在已有主站目录上追加一个插件与 blob，并把 seq 递增（重新签名）。
 fn bump_release(primary: &Path, signer: &Signer) -> Result<Vec<u8>> {
     let index_path = primary.join("channels/stable/index.json");
     let mut index: Value = serde_json::from_slice(&fs::read(&index_path)?)?;
+    let seq = index["seq"].as_u64().unwrap_or(1) + 1;
     let asset = b"second package payload".to_vec();
     let sha = sha256_hex(&asset);
     let mut entry = index["plugins"][0].clone();
@@ -47,7 +48,7 @@ fn bump_release(primary: &Path, signer: &Signer) -> Result<Vec<u8>> {
     entry["pkg_url"] = json!(format!("blobs/sha256/{sha}"));
     entry["size"] = json!(asset.len());
     index["plugins"].as_array_mut().unwrap().push(entry);
-    index["seq"] = json!(2);
+    index["seq"] = json!(seq);
     index["generated_at"] = json!("2026-11-11T00:00:00Z");
     let index_bytes = serde_json::to_vec(&index)?;
     fs::write(&index_path, &index_bytes)?;
@@ -55,7 +56,7 @@ fn bump_release(primary: &Path, signer: &Signer) -> Result<Vec<u8>> {
 
     let manifest_path = primary.join("channels/stable/manifest.json");
     let mut manifest: Value = serde_json::from_slice(&fs::read(&manifest_path)?)?;
-    manifest["seq"] = json!(2);
+    manifest["seq"] = json!(seq);
     manifest["generated_at"] = json!("2026-11-11T00:00:00Z");
     manifest["index"]["sha256"] = json!(sha256_hex(&index_bytes));
     manifest["index"]["size"] = json!(index_bytes.len());
