@@ -4,9 +4,24 @@
 
 ---
 
-## 8. 最近一次验收结论（截至 2026-12-04 20:48：budding 1.9.0 壳层精简 + Pack 注册回退）
+## 8. 最近一次验收结论（截至 2026-12-04 23:40：镜像协议 v2 + 商店展示名/分类）
 
-**2026-12-04 就地升级（当前包 head `0693484` / 16,170,987 B / `8240c605…cc5c`）：壳层精简与 Pack 修复 PASS**
+**2026-12-04 就地升级（当前包 head `40c7960` / 16,244,880 B / `c20f0b0e…f44f`）：v2 目录对接 PASS**
+
+- **升级（通过）**：测试机直连 GitHub Release → 侧车 `sha256sum -c` OK → `sh install.sh` exit 0 → active；`/healthz` 200；前缀 `3h33qphq`、`[catalog]` 段逐字节保留。
+- **目录（通过）**：`[catalog].mirrors` 指向
+  `https://raw.githubusercontent.com/php-nil/skiff/main/deploy/mirror/skiff.json`；
+  首次刷新 `state.code=fresh`、`seq=2`、`total=34`（插件 9 / 应用 1 / 运行环境 23 / 升级 1），
+  `source` 为根地址、`key_configured=true`、`allow_unsigned=false`。
+- **缓存（通过）**：第二次 `?refresh=1` 为 `state.code=cached`，消息「目录未更新（304），展示 … 的本地缓存」。
+- **元数据（通过）**：插件分区 `display_name` 为中文名（`容器守护`、`资源监控`、`防火墙` 等），
+  `categories` 为 `系统 / 安全` 这类连接串；`name` 仍是稳定 id，安装动作不受影响。
+- **运行环境（通过）**：`/ui/v1/runtimes/versions?kind=php` 返回 `source=registry`、`failed=false`、
+  `generated_at=2026-12-04T00:00:00Z`、13 条，来源为 `runtime_images` 组件。
+- **未做**：断网降级（MIRROR-06）未单独制造断网，由 `catalog::tests` 的离线缓存用例覆盖；
+  `accept.sh` 全量、浏览器逐页巡检未在本轮重跑。
+
+**2026-12-04 20:48 就地升级（包 head `0693484` / 16,170,987 B / `8240c605…cc5c`）：壳层精简与 Pack 修复 PASS**
 
 - **升级（通过）**：测试机直连 GitHub Release → 侧车 `sha256sum -c` OK → `sh install.sh` exit 0 → active；`/healthz` 200，前缀 `3h33qphq`、`config.toml`（`4ccb2e2f…b47fa`）、容器与站点保留。
 - **accept.sh（通过）**：`--group all` **34 PASS / 0 FAIL / 3 SKIP**（PF4 装后端口不适用 / A6h 无口令文件 / B0 未传口令）。

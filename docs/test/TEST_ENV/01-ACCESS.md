@@ -39,17 +39,17 @@
 - Cookie 断言：形态一/二为 `__Host-skiff_session`（`Secure; HttpOnly; SameSite=Lax`）；形态三为 `skiff_dev_session`（`HttpOnly; SameSite=Lax`，无 `Secure`）。
 - 形态二下直连 `:18080` 明文端口：`GET /<prefix>/login` 仍 200 但不写会话，`POST /<prefix>/login` 返回 403「跨站登录请求被拒绝」；`curl -k https://<host>:18080/healthz` 返回 000（该端口无 TLS）。
 
-### 2.2 商店目录镜像（本机托管，2026-11-25）
+### 2.2 商店目录镜像（仓库托管 v2，2026-12-04）
 
 | 项 | 值 |
 | --- | --- |
-| 镜像基址 | `http://10.66.52.7:8080`（**开发机**，即 `[catalog].mirrors` 的一期默认值） |
-| 服务进程 | 开发机 `target/debug/skiff-server.exe serve --dist target/skiff-server/dist --listen 0.0.0.0:8080 --http --access-log .workbuddy/server-access.log`（明文，仅供内网；Windows 无 systemd，进程随会话存续） |
-| 产物 | `target/skiff-server/dist`（`publish` 生成，含 `channels/stable/{manifest.json,.sig,index.json,runtime-index/{php,node,rust}.json}` 与 `blobs/sha256/*`）。当前 `seq=1`、`key_id=707cede3…ac2`、`index.json` 8,303 B；三份清单 php 1,030 B / node 777 B / rust 214 B |
-| 安装包（客户端侧） | `v0.1.0` Release 的 `skiff-0.1.0-x86_64-unknown-linux-musl.tar.gz`：**16,090,628 B**、`sha256=ebdfd2e746b4092525bfa7189af731926ba9aa353223926aec2afdaa81899291`（Release run `47114134180`，提交 `b47084c`，CI run `47112538833` 全绿） |
-| 客户端配置 | 测试机 `/etc/skiff/config.toml`：本轮干净首装**未启用 `[catalog]`**（当前无商店入口，运行时由 Docker 镜像安装）；需要验镜像源时按 MIRROR-05 手工追加 `[catalog]`。就地升级（`sh install.sh --no-start`，不传 `--listen/--tls`）**不会改这份配置**——脚本只在文件不存在时才放示例配置 |
-| 默认关闭 | 面板出厂 `[catalog] enabled = false`，装完不显示商店入口；要验对接必须手工开启（MIRROR-05） |
-| 发布密钥 | 测试期用临时 Ed25519 密钥对，私钥只在发布机环境变量里（`SKIFF_SIGNING_KEY`），公钥写进上面 `public_key`；仓库与文档都不保存私钥 |
+| 根地址 | `https://raw.githubusercontent.com/php-nil/skiff/main/deploy/mirror/skiff.json`（**`[catalog].mirrors` 当前值**） |
+| 产物 | 仓库 `deploy/mirror/`：根文档 + `.sig` + 四组件（`plugins` / `docker-apps` / `runtime-images` / `kernel-upgrades`）+ `blobs/sha256/*`；`seq=2`、`channel=stable`、`generated_at=2026-12-04T00:00:00Z` |
+| 条目 | 插件 9（8 官方 + 1 示例占位）/ 应用 1 / 运行环境 23 / 升级 1；11 个 blob |
+| 发布公钥 | `638ea221b2c29b8b470d36a64d977987d54eb882b26e6ce62b799e060fcd5cb4`（`key_id=aff5b80a…6243`） |
+| 签名私钥 | 测试期临时 Ed25519，仅开发机仓库外 `%USERPROFILE%\.skiff-secrets\catalog-signing.pem`；仓库与文档不保存 |
+| 再生成 | 改 `deploy/skiff-server/catalog/**` 后递增 `channel.json.seq` → `skiff-server mirror --catalog deploy/skiff-server/catalog --schema deploy/skiff-server/schema --out <dist>` → 复制到 `deploy/mirror/` → push |
+| 客户端配置 | 测试机 `/etc/skiff/config.toml` 的 `[catalog]` 已启用；就地升级（`sh install.sh`）不改该段 |
 | 用例归属 | 本册只记坐标；验收步骤与预期见 [TEST_MATRIX/08-SELFHOST_MIRROR.md](../TEST_MATRIX/08-SELFHOST_MIRROR.md) |
 
 ## 3. 账号与口令

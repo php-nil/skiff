@@ -6,52 +6,52 @@
 
 ## 5. 当前部署
 
-> **2026-12-04 就地升级：budding 1.9.0 壳层精简 + Pack 注册回退（当前；包 head `0693484`）**
-> - 背景：上游 budding 升 1.9.0（`embed().instance`、内联 `packs`、根节点 `className` /
->   `brandLogo`、原生 vertical tabs 与 `actionsSticky`），壳层自定义逻辑与 CSS 大幅精简。
-> - **上机缺陷与修复**：1.9.0 内联 `packs` 对 bundled Pack 报「检测到重复的 runtime/SDK 实例」
->   （bundled Pack 未导出 kernel `runtimeId`；`.external` 变体依赖打包器解析裸模块，静态托管不可用），
->   `code` 渲染器组全部加载失败。回退为 `registerPack(url)`，并升 `SHELL_VERSION` 63→64
->   破壳脚本的一年 immutable 缓存；修复后 code 编辑器实测正常。
-> - **包**：Release run `47334838979`（dispatch head `0693484`，`publish=true`、`release_tag=v0.1.0`）
->   amd64 **16,170,987 B** `8240c6050225be61f9a2dd2edc873c004deb4744f1b11028276b09198d58cc5c`（测试机侧车校验 OK）。
-> - **升级**：`sh install.sh` exit 0 → active；前缀 `3h33qphq`、`config.toml`
->   （`sha256=4ccb2e2f…b47fa`）、容器与站点均保留；`/healthz` 200。
-> - **验收**：`accept.sh --group all` **34 PASS / 0 FAIL / 3 SKIP**；浏览器 PASS：登录正常、
->   侧栏品牌图标为 `favicon.svg`、配置页纵向标签左右两列（tablist x=244.8 w=102.6，面板 x=360）、
->   code 编辑器（行号 + nginx.conf 全文）正常且控制台 0 error、新建站点弹窗底部操作栏吸底
->   （footer bottom=539.2 ≤ 视口 571）。
+> **2026-12-04 就地升级：镜像协议 v2 + 商店展示名/分类（当前；包 head `40c7960`）**
+> - 背景：目录渠道切到仓库托管的 v2 根文档（`deploy/mirror/skiff.json`），组件含
+>   9 插件 / 1 应用 / 23 运行环境 / 1 升级；`seq=2`，根签名公钥
+>   `638ea221…5cb4`（`key_id=aff5b80a…6243`）。
+> - **包**：Release run `47364819114`（dispatch head `40c7960`，`publish=true`、`release_tag=v0.1.0`）
+>   amd64 **16,244,880 B** `c20f0b0efd3e04105082efd7a7c3b939d041e81af299969a87890cd089dbf44f`（测试机侧车校验 OK）。
+> - **升级**：`sh install.sh` exit 0 → active；前缀 `3h33qphq`、`[catalog]` 段逐字节保留；
+>   `/healthz` 200（启动约 3 s 后可探活）。
+> - **镜像验收**：`GET /ui/v1/store?refresh=1` 首次 `fresh`/`seq=2`/`total=34`（9/1/23/1），
+>   `key_configured=true`、`allow_unsigned=false`、`source` 为 raw 根地址；第二次 `cached`
+>   且消息为「目录未更新（304）」；插件条目展示名与分类正确（如 `com.skiff.guard` →
+>   `容器守护` / `系统 / 安全`）；`/ui/v1/runtimes/versions?kind=php` 返回
+>   `source=registry`、`failed=false`、`generated_at=2026-12-04T00:00:00Z`、13 条。
 > - **访问**：`http://10.10.15.4:18080/3h33qphq/login`，用户 `admin`，口令见测试机
->   `/root/iter/admin-pw.txt`。
+>   `/root/iter/admin-pw.txt`（沿用）。
 > - 更早的部署轮次见 [03-DEPLOY_LOG.md](03-DEPLOY_LOG.md)。
 
 ## 6. Release 资产台账（当前资产；历史坐标见 03-DEPLOY_LOG.md）
 
 测试期只有 `v0.1.0` 一个 tag，**每次 dispatch 都用 `--clobber` 覆盖同一 Release 的同名资产**，因此「某轮的资产 sha」只在该轮有效；对比历史请查 [03-DEPLOY_LOG.md](03-DEPLOY_LOG.md) 的坐标表。
 
-- **当前资产来源**：Release run `47334838979`（dispatch `ref=main`，head `0693484`，`publish=true`、`release_tag=v0.1.0`），success；资产覆盖于 2026-12-04。
-- **tag 与资产不同源**：tag `v0.1.0` 仍指向 `ef7058b2cdc622f300cdc97c4466e482d105740c`，与资产构建提交（`0693484`）不同——这是「不移动 tag + dispatch 覆盖资产」的约定结果。
-- 本轮两次中间构建（`47325312365` head `bcd32d5`、`47331906086` head `458f645`）的资产已被当前 run 覆盖，下表只列当前。
+- **当前资产来源**：Release run `47364819114`（dispatch `ref=main`，head `40c7960`，`publish=true`、`release_tag=v0.1.0`），success；资产覆盖于 2026-12-04 15:34（UTC）。
+- **tag 与资产不同源**：tag `v0.1.0` 仍指向 `ef7058b2cdc622f300cdc97c4466e482d105740c`，与资产构建提交（`40c7960`）不同——这是「不移动 tag + dispatch 覆盖资产」的约定结果。
+- 上一轮 head `0693484` 的资产已被当前 run 覆盖，历史坐标见 03-DEPLOY_LOG.md。
 
 | 资产 | 大小 | sha256 |
 | --- | --- | --- |
-| `skiff-0.1.0-x86_64-unknown-linux-musl.tar.gz` | 16,170,987 B | `8240c6050225be61f9a2dd2edc873c004deb4744f1b11028276b09198d58cc5c`（head `0693484`） |
+| `skiff-0.1.0-x86_64-unknown-linux-musl.tar.gz` | 16,244,880 B | `c20f0b0efd3e04105082efd7a7c3b939d041e81af299969a87890cd089dbf44f`（head `40c7960`） |
 | `skiff-0.1.0-x86_64-unknown-linux-musl.tar.gz.sha256` | 111 B | 侧车，内容即上一行摘要 |
 | `skiff-0.1.0-aarch64-unknown-linux-musl.tar.gz` | 本轮已构建并覆盖资产，未下载实测 | 见 Release `checksums.txt` |
 
 - **下载与核对**：测试机 `curl -L --retry -C -` 直连 GitHub Release → 侧车 `sha256sum -c` → 包内 `checksums.txt` 复核（本轮侧车 OK）。GitHub 下载偶发连接重置，续传循环 6 次内成功。
 - **Release 触发方式**：开发机用 git credential manager 取 token 后 `POST .../actions/workflows/release.yml/dispatches`（`version=0.1.0`、`publish=true`、`release_tag=v0.1.0`、`skip_plugins=false`）。
 
-### 6.1 镜像侧产物（开发机 `serve` 托管，2026-11-25）
+### 6.1 镜像侧产物（仓库 `deploy/mirror/`，v2，2026-12-04）
 
-这套产物是**发布侧**，不属于 Release 资产；由开发机 `publish` 生成，测试机从它取数。
+这套产物是**发布侧**，不属于 Release 资产；由开发机 `skiff-server mirror` 生成并 push 到
+`php-nil/skiff` 的 `main`，测试机从 raw 地址取数。
 
 | 项 | 值 |
 | --- | --- |
-| 产物目录 | 开发机 `target/skiff-server/dist`（18 个文件：`channels/stable/*` 4 个 + `runtime-index/*` 3 个 + `blobs/sha256/*` 3 个 + `schema/*` 8 个） |
-| 发布命令 | `SKIFF_SIGNING_KEY=<seed> SKIFF_SERVER_PUBLIC_KEY=<pub> skiff-server publish --catalog deploy/skiff-server/catalog --schema deploy/skiff-server/schema --out target/skiff-server/dist` |
-| 渠道清单 | `channel=stable`、`seq=1`、`generated_at=2026-11-25T10:07:00Z`（与 `catalog/stable/channel.json` 一致） |
-| 签名 | `manifest.key_id=707cede37fad5c348298ac466c726e248dc7e416dd697e20fbf75de04c441ac2`（= sha256(公钥 `7a9cb5d3…da2b`)）；Ed25519 detached，`manifest.json.sig` 244 B |
-| 索引 | `index.json` 8,303 B、`sha256=2921ccf4b45e3e6db210922c5135a244d077277ca39f2fdc03e1076e0f10df61`；条目 plugins 1 / apps 1 / runtimes 23 / upgrades 1 |
-| 版本清单（不签名） | `runtime-index/php.json` 1,030 B `5871e1cd…`；`node.json` 777 B `60af05e0…`；`rust.json` 214 B `19a13fd7…`（每份都是产物同一份字节，`check --builtin-index` 对 php 报「内置副本一致：1 份」） |
-| 发布二进制 | 开发机 `target/debug/skiff-server.exe` 12,793,856 B `sha256=f8f9d2acc20da88d3d5afe89b7f2d6613cbb1cc196c8f425568b2f273167983b`（Windows 构建，仅本机演练用；正式分发用 Release 里的 musl 静态二进制） |
+| 根地址 | `https://raw.githubusercontent.com/php-nil/skiff/main/deploy/mirror/skiff.json` |
+| 产物目录 | 仓库 `deploy/mirror/`：`skiff.json` + `.sig` + `plugins.json` / `docker-apps.json` / `runtime-images.json` / `kernel-upgrades.json` + `blobs/sha256/*` |
+| 发布命令 | `SKIFF_SIGNING_KEY=<seed> SKIFF_SERVER_PUBLIC_KEY=<pub> skiff-server mirror --catalog deploy/skiff-server/catalog --schema deploy/skiff-server/schema --out <dist> --channel stable --id skiff-official` |
+| 渠道 | `channel=stable`、`seq=2`、`generated_at=2026-12-04T00:00:00Z`（与 `catalog/stable/channel.json` 一致） |
+| 签名 | 公钥 `638ea221b2c29b8b470d36a64d977987d54eb882b26e6ce62b799e060fcd5cb4`；`key_id=aff5b80a6f298a48c16195fa9ae9747617378855ef598c54342a6f023bac6243`（= sha256(公钥)）；Ed25519 detached `skiff.json.sig` |
+| 组件 | 插件 9（8 个官方 + 1 个示例占位）/ 应用 1 / 运行环境 23 / 升级 1；`check --require-signature` 报 11 个 blob |
+| 密钥 | 测试期临时 Ed25519；私钥只在开发机仓库外 `%USERPROFILE%\.skiff-secrets\catalog-signing.pem`，仓库与文档不保存 |
+| 客户端配置 | 测试机 `/etc/skiff/config.toml` 的 `[catalog]`：`enabled=true`、`channel="stable"`、`mirrors=["<根地址>"]`、`public_key="<公钥>"`；就地升级不改该段 |
