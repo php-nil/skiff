@@ -15,6 +15,8 @@ pub const MAX_BODY_BYTES: u64 = 8 * 1024 * 1024;
 pub const MAX_BLOB_BYTES: u64 = 128 * 1024 * 1024;
 /// 单次建连超时。ureq 默认 30 秒，镜像被静默丢包时会拖满整个页面预算，必须单独收紧。
 pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
+/// 包正文下载的单次超时：MB 级文件在慢链路上需要比 JSON 更宽的预算。
+pub const BLOB_TIMEOUT: Duration = Duration::from_secs(180);
 
 #[derive(Debug, Clone, Default)]
 pub struct Conditional<'a> {
@@ -157,7 +159,21 @@ impl Transport for UreqTransport {
     }
 
     fn get_blob(&self, url: &str) -> Result<HttpReply, String> {
-        self.call(self.agent.get(url), MAX_BLOB_BYTES)
+        // 包正文是 MB 级：沿用 JSON 的 10s 总超时会在慢链路（或 raw.githubusercontent
+        // 限速）上稳定失败。给 blob 单独放宽超时，并对传输层错误重试一次。
+        let mut last = String::new();
+        for attempt in 0..2 {
+            match self.call(self.agent.get(url).timeout(BLOB_TIMEOUT), MAX_BLOB_BYTES) {
+                Ok(reply) => return Ok(reply),
+                Err(e) => {
+                    last = e;
+                    if attempt == 0 {
+                        std::thread::sleep(Duration::from_millis(500));
+                    }
+                }
+            }
+        }
+        Err(last)
     }
 }
 
