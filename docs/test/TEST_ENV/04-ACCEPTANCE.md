@@ -4,9 +4,20 @@
 
 ---
 
-## 8. 最近一次验收结论（截至 2026-12-04 23:40：镜像协议 v2 + 商店展示名/分类）
+## 8. 最近一次验收结论（截至 2026-12-05 01:10：商店页拆分 + v2 客户端加固）
 
-**2026-12-04 就地升级（当前包 head `40c7960` / 16,244,880 B / `c20f0b0e…f44f`）：v2 目录对接 PASS**
+**2026-12-05 就地升级（当前包 head `b791c4f` / 16,279,638 B / `8b91816d…7b35`）：页面拆分与目录收口 PASS**
+
+- **升级（通过）**：测试机直连 GitHub Release → 侧车 `sha256sum -c` OK → `sh install.sh --no-start` exit 0 → `systemctl restart skiff`；`/healthz` 200；前缀 `3h33qphq`、`config.toml` 逐字节保留（`e37b056b…85023`）。
+- **页面拆分（通过）**：`/{p}/plugins/store` 只出插件分区 + 内核升级通道；`/{p}/docker/store` 只出应用模板；两页壳页 `Accept: text/html` 均 200，未登录 303 到登录页。
+- **目录（通过）**：`seq=3`；插件页 `cached`/「目录未更新（304）」、`total=8`（8 官方插件，占位 `com.example.hello` 已移除）；Docker 页 `scope=docker_apps`、`total=1`；`source` 为 raw 根地址、`key_configured=true`、`allow_unsigned=false`。
+- **搜索/分类/分页（通过）**：`q=guard&cat=系统` 命中 1 条；条目带 `version_count/versions`；插件页分类栏 9 项。
+- **运行环境（通过）**：`/ui/v1/runtimes/versions?kind=php` 返回 `source=registry`、`failed=false`、`generated_at=2026-12-04T12:00:00Z`、13 条。
+- **首轮问题（已修复）**：首装后插件页报「组件 plugins 校验失败: 分类 id 非法: 系统」，回退旧缓存；`b791c4f` 放宽分类 id 校验并补单测，重发资产后通过。
+
+---
+
+**2026-12-04 就地升级（上一包 head `40c7960` / 16,244,880 B / `c20f0b0e…f44f`）：v2 目录对接 PASS**
 
 - **升级（通过）**：测试机直连 GitHub Release → 侧车 `sha256sum -c` OK → `sh install.sh` exit 0 → active；`/healthz` 200；前缀 `3h33qphq`、`[catalog]` 段逐字节保留。
 - **目录（通过）**：`[catalog].mirrors` 指向
