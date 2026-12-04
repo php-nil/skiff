@@ -12,9 +12,7 @@ use anyhow::{Context, Result};
 use serde::Serialize;
 
 use crate::build::{sha256_hex, Artifact};
-use crate::model::{
-    AppEntry, IndexFile, PluginEntry, RevokedEntry, RuntimeEntry, SignatureFile,
-};
+use crate::model::{AppEntry, IndexFile, PluginEntry, RevokedEntry, RuntimeEntry, SignatureFile};
 use crate::sign::{manifest_signing_input, Signer};
 
 pub const ROOT_SCHEMA: &str = "skiff.mirror/v1";
