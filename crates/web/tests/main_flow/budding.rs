@@ -1799,7 +1799,10 @@ fn budding_boot_drops_pre_r3_workarounds() {
         !js.contains("options.packs"),
         "bundled Pack 未导出 runtimeId，不得启用内联 packs（会以重复实例拒绝注册）"
     );
-    assert!(js.contains("BuddingSDK.registerPack("), "Pack 必须经 registerPack(url) 注册");
+    assert!(
+        js.contains("BuddingSDK.registerPack("),
+        "Pack 必须经 registerPack(url) 注册"
+    );
     for pack in ["'code'", "'terminal'", "'echarts'", "'office'", "'pdf'"] {
         assert!(js.contains(pack), "Pack 声明缺失：{pack}");
     }
