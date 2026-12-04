@@ -1245,14 +1245,19 @@ async fn store_canonical_path_serves_shell() {
     );
     let token = login(&h.app, "admin", "pw-test-123").await;
     // 确认页与商店同属 `/plugins` 分组；它必须命中壳页，而不是通用插件功能页路由。
-    for uri in ["/p/plugins/store", "/p/plugins/store/confirm"] {
+    // Docker 应用页同样必须命中壳页，而不是被 Docker 子页兜底逻辑吞掉。
+    for uri in [
+        "/p/plugins/store",
+        "/p/plugins/store/confirm",
+        "/p/docker/store",
+    ] {
         let (status, html) = get_html(&h.app, uri, &token).await;
         assert_eq!(status, StatusCode::OK, "{uri}");
         assert!(html.contains(r#"id="skiff-root""#), "{uri}: {html}");
     }
 }
 
-/// 商店只读接口：未认证 401；目录未启用 404；启用后返回冻结字段与四个分区。
+/// 商店只读接口：未认证 401；目录未启用 404；启用后返回冻结字段与单一分区。
 #[tokio::test]
 async fn ui_store_keeps_auth_and_frozen_fields() {
     let h = harness();
@@ -1287,16 +1292,12 @@ async fn ui_store_keeps_auth_and_frozen_fields() {
     assert!(data["key_configured"].is_boolean());
     assert_eq!(data["can_install"], data["key_configured"]);
     assert_eq!(data["total"], 0);
-    assert_eq!(data["sections"].as_array().unwrap().len(), 4);
-    for (i, title) in ["插件", "应用模板", "运行环境", "升级通道"]
-        .iter()
-        .enumerate()
-    {
-        assert_eq!(data["sections"][i]["title"], *title);
-        assert!(data["sections"][i]["items"].is_array());
-    }
-    assert!(data["upgrade"]["current"].is_string());
-    assert!(data["upgrade"]["can_download"].is_boolean());
+    assert_eq!(data["scope"], "plugins");
+    assert_eq!(data["sections"].as_array().unwrap().len(), 1);
+    assert_eq!(data["sections"][0]["title"], "插件");
+    assert!(data["sections"][0]["items"].is_array());
+    // 无镜像 / 无缓存时没有可升级条目，升级面板为空。
+    assert!(data["upgrade"].is_null());
 }
 
 /// 升级包下载：未认证 401、缺 CSRF 403、viewer 403；管理员在无固定公钥时不假成功。

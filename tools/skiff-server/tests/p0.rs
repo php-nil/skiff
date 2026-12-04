@@ -129,7 +129,7 @@ fn generated_index_contains_samples() -> Result<()> {
         .keys()
         .filter(|path| path.starts_with("blobs/sha256/"))
         .count();
-    assert_eq!(blobs, 11);
+    assert_eq!(blobs, 10);
     Ok(())
 }
 
@@ -437,7 +437,7 @@ fn seq_regression_is_rejected() -> Result<()> {
 
     let manifest_path = previous.path().join("channels/stable/manifest.json");
     let mut manifest: Value = serde_json::from_str(&fs::read_to_string(&manifest_path)?)?;
-    manifest["seq"] = json!(2);
+    manifest["seq"] = json!(3);
     fs::write(&manifest_path, serde_json::to_vec_pretty(&manifest)?)?;
 
     let error = check::run(
@@ -555,7 +555,7 @@ fn publish_rejects_seq_rollback_without_writing() -> Result<()> {
     write(&artifact, previous.path())?;
     let manifest_path = previous.path().join("channels/stable/manifest.json");
     let mut manifest: Value = serde_json::from_slice(&fs::read(&manifest_path)?)?;
-    manifest["seq"] = json!(2);
+    manifest["seq"] = json!(3);
     fs::write(&manifest_path, serde_json::to_vec_pretty(&manifest)?)?;
 
     let out = tempfile::tempdir()?;

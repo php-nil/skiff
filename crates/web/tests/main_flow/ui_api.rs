@@ -1129,6 +1129,12 @@ async fn ui_v1_key_response_shapes_are_frozen() {
             "allow_unsigned",
             "key_configured",
             "can_install",
+            "scope",
+            "q",
+            "cat",
+            "categories",
+            "page",
+            "pages",
             "total",
             "sections",
             "upgrade",
@@ -1136,20 +1142,22 @@ async fn ui_v1_key_response_shapes_are_frozen() {
         "GET /ui/v1/store",
     );
     assert_key_set(&v["data"]["state"], &["code", "label"], "store.state");
-    assert_key_set(
-        &v["data"]["upgrade"],
-        &[
-            "current",
-            "arch",
-            "available",
-            "channel",
-            "min_from",
-            "changelog_url",
-            "note",
-            "can_download",
-        ],
-        "store.upgrade",
-    );
+    if !v["data"]["upgrade"].is_null() {
+        assert_key_set(
+            &v["data"]["upgrade"],
+            &[
+                "current",
+                "arch",
+                "available",
+                "channel",
+                "min_from",
+                "changelog_url",
+                "note",
+                "can_download",
+            ],
+            "store.upgrade",
+        );
+    }
     if let Some(section) = v["data"]["sections"].as_array().and_then(|a| a.first()) {
         assert_key_set(
             section,
@@ -1170,6 +1178,8 @@ async fn ui_v1_key_response_shapes_are_frozen() {
                     "installable",
                     "action",
                     "install_note",
+                    "version_count",
+                    "versions",
                 ],
                 "store.item",
             );

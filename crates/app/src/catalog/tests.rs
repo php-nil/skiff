@@ -300,7 +300,7 @@ fn tampered_signature_is_rejected_and_old_snapshot_kept() {
     svc.set_audit_db(Arc::clone(&db));
     let snap = svc.snapshot(true);
     assert_eq!(snap.state, CatalogState::Rejected);
-    assert!(snap.message.contains("校验失败"), "{}", snap.message);
+    assert!(snap.message.contains("验签失败"), "{}", snap.message);
     // 旧快照（seq 1）仍可展示
     assert_eq!(snap.seq, Some(1));
     assert_eq!(snap.entries.plugins[0].name, "com.example.one");
@@ -1020,12 +1020,12 @@ fn selector_skips_yanked_and_revoked_versions() {
         Some("1.1.0"),
         "必须跳过 yanked 与 revoked 的更高版本"
     );
+    assert_eq!(items[0].version, "1.1.0", "当前版本必须是最高可安装版本");
+    assert_eq!(items.len(), 1, "同一插件只出一行");
     assert_eq!(
-        newest_versions(&items)
-            .get("com.example.demo")
-            .map(String::as_str),
-        Some("1.3.0"),
-        "最高版本只用于展示原因，不代表可安装"
+        items[0].versions,
+        vec!["1.3.0", "1.2.0", "1.1.0", "1.0.0"],
+        "行上保留全部版本用于展示"
     );
 
     // 全部 yank → 没有可安装版本，最高版本行带可读原因。

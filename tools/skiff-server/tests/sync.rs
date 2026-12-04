@@ -94,8 +94,8 @@ fn sync_copies_missing_blobs_and_passes_self_check() -> Result<()> {
         mirror.path(),
         &public_key,
     )?;
-    assert_eq!(report.blobs_total, 11);
-    assert_eq!(report.blobs_fetched, 11);
+    assert_eq!(report.blobs_total, 10);
+    assert_eq!(report.blobs_fetched, 10);
     assert_eq!(report.blobs_reused, 0);
     assert!(report.manifest_written);
     for path in [
@@ -106,7 +106,7 @@ fn sync_copies_missing_blobs_and_passes_self_check() -> Result<()> {
     ] {
         assert!(mirror.path().join(path).is_file(), "缺少 {path}");
     }
-    assert!(mirror.path().join("blobs/sha256").read_dir()?.count() >= 11);
+    assert!(mirror.path().join("blobs/sha256").read_dir()?.count() >= 10);
     // 版本清单也是镜像要对外提供的产物：字节与主站一致，不重新序列化。
     // 条数按主站实际发布的类型数算（三类都有条目时就是 3 份），不写死。
     let published = fs::read_dir(primary.path().join("channels/stable/runtime-index"))?.count();
@@ -128,7 +128,7 @@ fn sync_copies_missing_blobs_and_passes_self_check() -> Result<()> {
         &public_key,
     )?;
     assert_eq!(again.blobs_fetched, 0);
-    assert_eq!(again.blobs_reused, 11);
+    assert_eq!(again.blobs_reused, 10);
     assert!(!again.manifest_written);
     assert_eq!(again.runtime_index_written, 0, "字节没变不该重写");
     Ok(())
@@ -155,8 +155,8 @@ fn resync_fetches_only_the_new_blob() -> Result<()> {
         mirror.path(),
         &public_key,
     )?;
-    assert_eq!(report.blobs_total, 12);
-    assert_eq!(report.blobs_reused, 11);
+    assert_eq!(report.blobs_total, 11);
+    assert_eq!(report.blobs_reused, 10);
     assert_eq!(report.blobs_fetched, 1);
     assert!(report.manifest_written);
     let new_blob = mirror.path().join("blobs/sha256").join(sha256_hex(&asset));
