@@ -620,16 +620,15 @@ fn to_revoked(items: &[RevokedItem]) -> Vec<RevokedEntry> {
 fn validate_categories(categories: &[Category]) -> Result<(), String> {
     let mut seen = BTreeSet::new();
     for category in categories {
-        if category.id.is_empty()
-            || category.id.chars().count() > 32
-            || !category
-                .id
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
-        {
+        // `id` 是去重键，不强制 ASCII：官方源的分类直接就是展示名（如「系统」「安全」），
+        // 服务端会原样写进 `categories`，客户端不依赖 id 的字符形态。
+        let id_ok = !category.id.trim().is_empty()
+            && category.id.chars().count() <= 32
+            && !category.id.chars().any(char::is_control);
+        if !id_ok {
             return Err(format!("分类 id 非法: {}", category.id));
         }
-        if category.name.is_empty() || category.name.chars().count() > 32 {
+        if category.name.trim().is_empty() || category.name.chars().count() > 32 {
             return Err(format!("分类名称非法: {}", category.name));
         }
         if !seen.insert(category.id.as_str()) {
@@ -814,6 +813,27 @@ mod tests {
         let mut r = root(1);
         r.components.get_mut(COMP_PLUGINS).unwrap().url = "ftp://x".into();
         assert!(r.validate().is_err());
+    }
+
+    #[test]
+    fn categories_accept_display_names() {
+        // 官方源直接用中文展示名当分类；id 不再要求 ASCII slug。
+        validate_categories(&[Category {
+            id: "系统".into(),
+            name: "系统".into(),
+        }])
+        .unwrap();
+        assert!(validate_categories(&[
+            Category {
+                id: "系统".into(),
+                name: "系统".into(),
+            },
+            Category {
+                id: "系统".into(),
+                name: "重复".into(),
+            }
+        ])
+        .is_err());
     }
 
     #[test]
