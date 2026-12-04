@@ -1,6 +1,6 @@
 {
   "schema": "skiff.mirror.docker-apps/v1",
-  "generated_at": "2026-12-04T00:00:00Z",
+  "generated_at": "2026-12-04T12:00:00Z",
   "categories": [],
   "items": [
     {
@@ -18,7 +18,7 @@
           "compose_sha256": "5329005979f29ee3309ec99d0d7e9f7da9a4e7a85fc079ab40fa91f77d3b6b59",
           "compose_url": "blobs/sha256/5329005979f29ee3309ec99d0d7e9f7da9a4e7a85fc079ab40fa91f77d3b6b59",
           "size": 251,
-          "published_at": "2026-12-04T00:00:00Z",
+          "published_at": "2026-12-04T12:00:00Z",
           "yanked": false
         }
       ]

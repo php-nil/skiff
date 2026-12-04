@@ -485,6 +485,7 @@ verbs = ["list"]
                     body: manifest,
                     etag: None,
                     last_modified: None,
+                    final_url: None,
                 },
             );
             self.fake.push(
@@ -494,6 +495,7 @@ verbs = ["list"]
                     body: sig,
                     etag: None,
                     last_modified: None,
+                    final_url: None,
                 },
             );
             self.fake.push(
@@ -503,6 +505,7 @@ verbs = ["list"]
                     body: index,
                     etag: None,
                     last_modified: None,
+                    final_url: None,
                 },
             );
         }
@@ -515,6 +518,7 @@ verbs = ["list"]
                     body,
                     etag: None,
                     last_modified: None,
+                    final_url: None,
                 },
             );
         }

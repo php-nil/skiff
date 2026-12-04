@@ -395,6 +395,14 @@ pub(super) fn declarations(state: &AppState, user: &CurrentUser) -> Vec<Decl> {
                     href("docker/compose"),
                 ),
                 builtin(
+                    "core/docker/store",
+                    L1_DOCKER,
+                    "应用商店",
+                    "archive",
+                    48,
+                    href("docker/store"),
+                ),
+                builtin(
                     "core/docker/settings",
                     L1_DOCKER,
                     "设置",

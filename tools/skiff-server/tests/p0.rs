@@ -24,7 +24,7 @@ fn schema() -> PathBuf {
 }
 
 fn plugin_sample() -> Value {
-    let text = fs::read_to_string(catalog().join("stable/plugins/com.example.hello.json"))
+    let text = fs::read_to_string(catalog().join("stable/plugins/com.skiff.cron.json"))
         .expect("读取插件样例失败");
     serde_json::from_str(&text).expect("插件样例不是合法 JSON")
 }
@@ -115,7 +115,7 @@ fn generated_index_contains_samples() -> Result<()> {
     let artifact = build(&catalog(), &schema(), &Signer::Unsigned)?;
     let index: Value = serde_json::from_slice(artifact.get("channels/stable/index.json").unwrap())?;
     assert_eq!(index["schema"], json!("skiff.server.index/v1"));
-    assert_eq!(index["plugins"].as_array().unwrap().len(), 9);
+    assert_eq!(index["plugins"].as_array().unwrap().len(), 8);
     assert_eq!(index["apps"].as_array().unwrap().len(), 1);
     assert_eq!(
         index["runtimes"].as_array().unwrap().len(),
@@ -336,7 +336,7 @@ fn temp_catalog() -> Result<tempfile::TempDir> {
     for sub in ["plugins", "apps", "runtimes", "upgrades"] {
         fs::create_dir_all(stable.join(sub))?;
     }
-    fs::create_dir_all(dir.path().join("assets"))?;
+    fs::create_dir_all(dir.path().join("assets/official"))?;
     fs::write(
         stable.join("channel.json"),
         br#"{
@@ -349,12 +349,13 @@ fn temp_catalog() -> Result<tempfile::TempDir> {
     )?;
     let plugin = plugin_sample();
     fs::write(
-        stable.join("plugins/com.example.hello.json"),
+        stable.join("plugins/com.skiff.cron.json"),
         serde_json::to_vec_pretty(&plugin)?,
     )?;
     fs::copy(
-        catalog().join("assets/hello.wbpkg"),
-        dir.path().join("assets/hello.wbpkg"),
+        catalog().join("assets/official/com.skiff.cron-0.1.0.wbpkg"),
+        dir.path()
+            .join("assets/official/com.skiff.cron-0.1.0.wbpkg"),
     )?;
     Ok(dir)
 }
@@ -374,7 +375,7 @@ fn revoked_json_missing_and_empty_are_byte_identical() -> Result<()> {
 #[test]
 fn yank_reason_flows_from_source_into_index() -> Result<()> {
     let dir = temp_catalog()?;
-    let path = dir.path().join("stable/plugins/com.example.hello.json");
+    let path = dir.path().join("stable/plugins/com.skiff.cron.json");
     let mut entry: Value = serde_json::from_slice(&fs::read(&path)?)?;
     entry["yanked"] = json!(true);
     entry["yank_reason"] = json!("policy violation");

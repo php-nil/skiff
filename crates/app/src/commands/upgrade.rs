@@ -432,6 +432,7 @@ mod tests {
                     body: manifest,
                     etag: None,
                     last_modified: None,
+                    final_url: None,
                 },
             );
             self.fake.push(
@@ -441,6 +442,7 @@ mod tests {
                     body: sig,
                     etag: None,
                     last_modified: None,
+                    final_url: None,
                 },
             );
             self.fake.push(
@@ -450,6 +452,7 @@ mod tests {
                     body: index,
                     etag: None,
                     last_modified: None,
+                    final_url: None,
                 },
             );
             if !upgrades.is_empty() {
@@ -460,6 +463,7 @@ mod tests {
                         body: served.to_vec(),
                         etag: None,
                         last_modified: None,
+                        final_url: None,
                     },
                 );
             }

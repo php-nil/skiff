@@ -225,8 +225,8 @@ impl Index {
             validate_sha256_digest(&entry.image_digest, "运行环境镜像 digest")?;
             validate_api(&entry.api_min)?;
             if let Some(eol) = &entry.eol {
-                if eol.len() != 10 {
-                    return Err(format!("运行环境 eol 必须是 YYYY-MM-DD: {eol}"));
+                if chrono::NaiveDate::parse_from_str(eol, "%Y-%m-%d").is_err() {
+                    return Err(format!("运行环境 eol 必须是有效的 YYYY-MM-DD: {eol}"));
                 }
             }
         }

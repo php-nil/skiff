@@ -88,6 +88,10 @@ pub struct StoreItem {
     pub installable: bool,
     pub action: String,
     pub install_note: String,
+    /// 同一条目的版本数（行已按 id 聚合）。
+    pub version_count: usize,
+    /// 全部版本（降序，逗号分隔）。
+    pub versions: String,
 }
 
 #[derive(Debug, Serialize)]

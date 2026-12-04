@@ -128,6 +128,55 @@ pub struct CatalogItem {
     pub action: String,
     /// 不可安装或推荐版本说明（按钮旁展示）。
     pub install_note: String,
+    /// 同一 `name` 在目录里的版本数（行已按 id 聚合，不再一版一行）。
+    pub version_count: usize,
+    /// 同一 `name` 的全部版本（降序），供页面展开查看。
+    pub versions: Vec<String>,
+}
+
+/// 一次目录取数只拉当前页面需要的组件，避免进插件页也下载 Docker 应用清单。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum CatalogScope {
+    Plugins,
+    DockerApps,
+    RuntimeImages,
+    KernelUpgrades,
+    /// 插件页同时展示内核升级通道。
+    PluginsAndUpgrades,
+    All,
+}
+
+impl CatalogScope {
+    /// 该 scope 需要拉取/解析的组件键。
+    pub fn components(self) -> &'static [&'static str] {
+        match self {
+            Self::Plugins => &[mirror::COMP_PLUGINS],
+            Self::DockerApps => &[mirror::COMP_DOCKER_APPS],
+            Self::RuntimeImages => &[mirror::COMP_RUNTIME_IMAGES],
+            Self::KernelUpgrades => &[mirror::COMP_KERNEL_UPGRADES],
+            Self::PluginsAndUpgrades => &[mirror::COMP_PLUGINS, mirror::COMP_KERNEL_UPGRADES],
+            Self::All => COMPONENTS,
+        }
+    }
+
+    fn includes_plugins(self) -> bool {
+        matches!(self, Self::Plugins | Self::PluginsAndUpgrades | Self::All)
+    }
+
+    fn includes_apps(self) -> bool {
+        matches!(self, Self::DockerApps | Self::All)
+    }
+
+    fn includes_runtimes(self) -> bool {
+        matches!(self, Self::RuntimeImages | Self::All)
+    }
+
+    fn includes_upgrades(self) -> bool {
+        matches!(
+            self,
+            Self::KernelUpgrades | Self::PluginsAndUpgrades | Self::All
+        )
+    }
 }
 
 #[derive(Debug, Clone, Default)]
@@ -311,7 +360,7 @@ pub struct CatalogService {
     root: PathBuf,
     transport: SharedTransport,
     public_key: Option<[u8; 32]>,
-    memo: Mutex<Option<Memo>>,
+    memo: Mutex<HashMap<CatalogScope, Memo>>,
     /// 按镜像基地址记录的失败退避，避免慢/死镜像每次自动刷新都白等一个超时。
     health: Mutex<HashMap<String, MirrorHealth>>,
     /// 单次刷新的总预算（所有镜像共享）；测试可注入短预算。
@@ -389,7 +438,7 @@ impl CatalogService {
             root,
             transport,
             public_key,
-            memo: Mutex::new(None),
+            memo: Mutex::new(HashMap::new()),
             health: Mutex::new(HashMap::new()),
             fetch_budget: FETCH_BUDGET,
             audit_db: OnceLock::new(),
@@ -470,7 +519,12 @@ impl CatalogService {
     ///
     /// 本方法会做阻塞网络 I/O，调用方必须放进 `spawn_blocking`。
     pub fn snapshot(&self, force: bool) -> CatalogSnapshot {
-        self.refresh(force).0
+        self.refresh(force, CatalogScope::All).0
+    }
+
+    /// 只拉当前页面需要的组件（插件页不下载 Docker 应用清单）。
+    pub fn snapshot_scoped(&self, force: bool, scope: CatalogScope) -> CatalogSnapshot {
+        self.refresh(force, scope).0
     }
 
     /// 在已验证快照里找插件条目（安装链路用）。
@@ -478,7 +532,7 @@ impl CatalogService {
     /// 未启用、校验失败、没有可用镜像来源时返回 `None`：这些状态下页面不提供
     /// 安装入口，命令层也不能凭一份未验证的目录下载任何东西。
     pub fn plugin_package(&self, id: &str, version: Option<&str>) -> Option<PluginPackage> {
-        let (snapshot, index, base) = self.refresh(false);
+        let (snapshot, index, base) = self.refresh(false, CatalogScope::Plugins);
         if matches!(
             snapshot.state,
             CatalogState::Disabled | CatalogState::Rejected
@@ -508,7 +562,7 @@ impl CatalogService {
     ///
     /// 商店页选择器与安装 POST 共用这一处判定（页面显示哪个版本就装哪个）。
     pub fn installable_package(&self, id: &str) -> Option<PluginPackage> {
-        let (snapshot, index, base) = self.refresh(false);
+        let (snapshot, index, base) = self.refresh(false, CatalogScope::Plugins);
         if matches!(
             snapshot.state,
             CatalogState::Disabled | CatalogState::Rejected
@@ -539,7 +593,10 @@ impl CatalogService {
             return None;
         }
         if let Ok(memo) = self.memo.lock() {
-            if let Some(index) = memo.as_ref().and_then(|m| m.index.as_ref()) {
+            if let Some(index) = memo
+                .get(&CatalogScope::Plugins)
+                .and_then(|m| m.index.as_ref())
+            {
                 return installable_version_in(index, id);
             }
         }
@@ -555,7 +612,10 @@ impl CatalogService {
             return None;
         }
         if let Ok(memo) = self.memo.lock() {
-            if let Some(index) = memo.as_ref().and_then(|m| m.index.as_ref()) {
+            if let Some(index) = memo
+                .get(&CatalogScope::Plugins)
+                .and_then(|m| m.index.as_ref())
+            {
                 return takedown_note(index, id, version);
             }
         }
@@ -567,7 +627,7 @@ impl CatalogService {
     /// 与 `plugin_package` 同一取舍：目录未启用、被拒绝或没有可用镜像来源时返回
     /// `None`——页面据此安静展示「无可用升级」，命令层也不能凭未验证目录下载。
     pub fn upgrade_package(&self, version: &str, arch: &str) -> Option<UpgradePackage> {
-        let (snapshot, index, base) = self.refresh(false);
+        let (snapshot, index, base) = self.refresh(false, CatalogScope::KernelUpgrades);
         if matches!(
             snapshot.state,
             CatalogState::Disabled | CatalogState::Rejected
@@ -590,7 +650,7 @@ impl CatalogService {
 
     /// 渠道清单里高于 `current` 的最高升级条目；没有则返回 `None`（页面空态）。
     pub fn latest_upgrade(&self, current: &str, arch: &str) -> Option<UpgradePackage> {
-        let (snapshot, index, base) = self.refresh(false);
+        let (snapshot, index, base) = self.refresh(false, CatalogScope::KernelUpgrades);
         if matches!(
             snapshot.state,
             CatalogState::Disabled | CatalogState::Rejected
@@ -658,6 +718,9 @@ impl CatalogService {
 
         // v2 条目可以是绝对地址；旧条目的 `blobs/sha256/<sha>` 仍按镜像基址拼接。
         let url = if url_path.starts_with("http://") || url_path.starts_with("https://") {
+            // 绝对包地址与组件地址同一套主机策略：公网镜像不得把正文指到内网。
+            mirror::validate_component_url(base, url_path)
+                .map_err(|e| DownloadError::Digest(format!("包地址被拒绝: {e}")))?;
             url_path.to_string()
         } else {
             format!("{}/{url_path}", base.trim_end_matches('/'))
@@ -715,7 +778,11 @@ impl CatalogService {
             .map_err(DownloadError::Io)
     }
 
-    fn refresh(&self, force: bool) -> (CatalogSnapshot, Option<Index>, String) {
+    fn refresh(
+        &self,
+        force: bool,
+        scope: CatalogScope,
+    ) -> (CatalogSnapshot, Option<Index>, String) {
         if !self.settings.enabled {
             return (
                 CatalogSnapshot::empty(
@@ -729,7 +796,7 @@ impl CatalogService {
         }
         if !force {
             if let Ok(memo) = self.memo.lock() {
-                if let Some(m) = memo.as_ref() {
+                if let Some(m) = memo.get(&scope) {
                     // 成功按一天复用；失败只冷却 5 分钟，允许较快重试。
                     let ttl = if m.ok { DEFAULT_TTL } else { FAILURE_TTL };
                     if m.at.elapsed() < ttl {
@@ -753,6 +820,7 @@ impl CatalogService {
                     &cached,
                     CatalogState::Cached,
                     "本地缓存未过期（JSON TTL 一天），直接复用；点「刷新」可强制重拉",
+                    scope,
                 )
             };
             let use_legacy_cache = || -> Option<(CatalogSnapshot, Option<Index>, String)> {
@@ -764,6 +832,7 @@ impl CatalogService {
                     &cached,
                     CatalogState::Cached,
                     "本地缓存未过期（JSON TTL 一天），直接复用；点「刷新」可强制重拉",
+                    scope,
                 ))
             };
             if prefer_mirror {
@@ -782,16 +851,19 @@ impl CatalogService {
                 }
             }
         }
-        let (snap, index, base) = self.load(force);
+        let (snap, index, base) = self.load(force, scope);
         let ok = !matches!(snap.state, CatalogState::Offline | CatalogState::Rejected);
         if let Ok(mut memo) = self.memo.lock() {
-            *memo = Some(Memo {
-                at: Instant::now(),
-                snapshot: snap.clone(),
-                index: index.clone(),
-                base: base.clone(),
-                ok,
-            });
+            memo.insert(
+                scope,
+                Memo {
+                    at: Instant::now(),
+                    snapshot: snap.clone(),
+                    index: index.clone(),
+                    base: base.clone(),
+                    ok,
+                },
+            );
         }
         (snap, index, base)
     }
@@ -827,7 +899,12 @@ impl CatalogService {
         }
         let (root_url, cached) = self.cached_mirror_for_current_key()?;
         let component = cached.root.component(mirror::COMP_RUNTIME_IMAGES)?;
-        let url = mirror::resolve_url(&root_url, &component.url).ok()?;
+        let base = if cached.meta.root_url.is_empty() {
+            root_url
+        } else {
+            cached.meta.root_url.clone()
+        };
+        let url = mirror::resolve_url(&base, &component.url).ok()?;
         Some((url, component.sha256.clone()))
     }
 
@@ -846,9 +923,24 @@ impl CatalogService {
             if cached.meta.key_id != current || cached.root.channel != self.settings.channel {
                 continue;
             }
+            // 缓存根也必须按当前策略重新验签：运行环境组件等旁路读取不能绕过根验签。
+            if !self.verify_cached_root(&cached) {
+                warn!(source = %url, "镜像缓存根验签失败，已忽略该缓存");
+                continue;
+            }
             return Some((url.to_string(), cached));
         }
         None
+    }
+
+    /// 缓存根按当前策略重新验签（未签名渠道只在显式允许时通过）。
+    fn verify_cached_root(&self, cached: &cache::CachedMirror) -> bool {
+        let signature = cached
+            .signature
+            .as_ref()
+            .and_then(|bytes| serde_json::from_slice::<SignatureFile>(bytes).ok());
+        self.check_signature_root(&cached.root_bytes, signature.as_ref())
+            .is_ok()
     }
 
     /// 不联网取当前缓存索引：旧渠道缓存优先，其次 v2 根文档缓存。
@@ -862,20 +954,33 @@ impl CatalogService {
 
     fn bodies_from_cache(&self, cached: &cache::CachedMirror) -> Option<Bodies> {
         let mut bodies = Bodies::default();
+        let mut found = false;
         for name in COMPONENTS {
             if cached.root.component(name).is_none() {
                 continue;
             }
-            let bytes = cached.components.get(*name)?;
-            let component = mirror::parse_component(name, bytes).ok()?;
-            bodies.insert(name, component).ok()?;
+            // 按 scope 局部缓存时，其它组件可能还没拉过：跳过即可，不能整份丢缓存。
+            let Some(bytes) = cached.components.get(*name) else {
+                continue;
+            };
+            let Ok(component) = mirror::parse_component(name, bytes) else {
+                continue;
+            };
+            if bodies.insert(name, component).is_ok() {
+                found = true;
+            }
         }
-        Some(bodies)
+        found.then_some(bodies)
     }
 
     fn index_from_mirror_cache(&self, url: &str, cached: &cache::CachedMirror) -> Option<Index> {
         let bodies = self.bodies_from_cache(cached)?;
-        mirror::to_index(&cached.root, &bodies, url).ok()
+        let base = if cached.meta.root_url.is_empty() {
+            url
+        } else {
+            cached.meta.root_url.as_str()
+        };
+        mirror::to_index(&cached.root, &bodies, base).ok()
     }
 
     fn cached_mirror_snapshot(
@@ -884,6 +989,7 @@ impl CatalogService {
         cached: &cache::CachedMirror,
         state: CatalogState,
         message: impl Into<String>,
+        scope: CatalogScope,
     ) -> Option<(CatalogSnapshot, Option<Index>, String)> {
         let index = self.index_from_mirror_cache(url, cached)?;
         let snapshot = self.snapshot_from_index(
@@ -892,6 +998,7 @@ impl CatalogService {
             message.into(),
             url.to_string(),
             cached.meta.fetched_at.clone(),
+            scope,
         );
         Some((snapshot, Some(index), url.to_string()))
     }
@@ -904,6 +1011,7 @@ impl CatalogService {
         state: CatalogState,
         cached_message: &str,
         empty_message: &str,
+        scope: CatalogScope,
     ) -> (CatalogSnapshot, Option<Index>, String) {
         let prefer_mirror = self
             .settings
@@ -912,17 +1020,17 @@ impl CatalogService {
             .is_some_and(|m| is_root_mirror(m.trim_end_matches('/')));
         if prefer_mirror {
             let cached = mirror.and_then(|(url, cached)| {
-                self.cached_mirror_snapshot(url, cached, state, cached_message)
+                self.cached_mirror_snapshot(url, cached, state, cached_message, scope)
             });
             if let Some(result) = cached {
                 return result;
             }
         }
         if let Some(cached) = legacy {
-            return self.cached_snapshot(cached, state, cached_message);
+            return self.cached_snapshot(cached, state, cached_message, scope);
         }
         let cached = mirror.and_then(|(url, cached)| {
-            self.cached_mirror_snapshot(url, cached, state, cached_message)
+            self.cached_mirror_snapshot(url, cached, state, cached_message, scope)
         });
         if let Some(result) = cached {
             return result;
@@ -934,7 +1042,7 @@ impl CatalogService {
         )
     }
 
-    fn load(&self, force: bool) -> (CatalogSnapshot, Option<Index>, String) {
+    fn load(&self, force: bool, scope: CatalogScope) -> (CatalogSnapshot, Option<Index>, String) {
         let channel = &self.settings.channel;
         let legacy_cached = self.cached_for_current_key(channel);
         let mirror_cached = self.cached_mirror_for_current_key();
@@ -957,6 +1065,7 @@ impl CatalogService {
                 CatalogState::Cached,
                 "未配置镜像地址，正在使用本地缓存",
                 "尚未配置镜像地址，也没有本地缓存；请在「设置 → 商店目录」填写镜像地址后刷新",
+                scope,
             );
         }
 
@@ -981,6 +1090,7 @@ impl CatalogService {
                     CatalogState::Offline,
                     "镜像源暂不可达（退避中），正在使用本地缓存；点「刷新」可立即重试",
                     "镜像源暂不可达（退避中），点「刷新」可立即重试",
+                    scope,
                 );
             }
             // 没有缓存时至少给第一个镜像一次机会，避免首次访问就永久空态。
@@ -1009,25 +1119,34 @@ impl CatalogService {
                     .as_ref()
                     .filter(|(url, _)| url.as_str() == base)
                     .map(|(_, cached)| cached);
-                self.sync_one_mirror(base, cached, deadline)
+                self.sync_one_mirror(base, cached, deadline, scope)
             } else {
-                self.sync_one(base, legacy_cached.as_ref(), deadline)
+                self.sync_one(base, legacy_cached.as_ref(), deadline, scope)
             };
             match result {
                 Ok(triple) => {
                     self.mark_mirror_ok(base);
                     return triple;
                 }
-                Err(Failure::Rejected(r)) => {
-                    warn!(channel = %channel, source = base, reason = %r.kind.code(), detail = %r.detail, "商店目录被拒绝");
+                Err(Failure::Rejected(r)) if r.kind == RejectKind::Signature => {
+                    warn!(channel = %channel, source = base, reason = %r.kind.code(), detail = %r.detail, "商店目录验签失败");
                     self.audit_refresh_failure(&format!("reason={} {}", r.kind.code(), r.detail));
                     return self.fallback_or_empty(
                         legacy_cached.as_ref(),
                         mirror_cached.as_ref(),
                         CatalogState::Rejected,
-                        &format!("校验失败：{}；已拒绝该清单并保留上次成功快照", r.detail),
-                        &format!("校验失败：{}", r.detail),
+                        &format!("验签失败：{}；已拒绝该清单并保留上次成功快照", r.detail),
+                        &format!("验签失败：{}", r.detail),
+                        scope,
                     );
+                }
+                Err(Failure::Rejected(r)) => {
+                    // 摘要/seq 不一致按「该镜像不可信」跳过，继续尝试下一个镜像；
+                    // 全部镜像都失败时回退到上次成功快照。
+                    warn!(channel = %channel, source = base, reason = %r.kind.code(), detail = %r.detail, "镜像清单校验失败，已跳过");
+                    self.audit_refresh_failure(&format!("reason={} {}", r.kind.code(), r.detail));
+                    self.mark_mirror_failed(base);
+                    errors.push(format!("{base}: reason={} {}", r.kind.code(), r.detail));
                 }
                 Err(Failure::Unavailable(u)) => {
                     self.mark_mirror_failed(base);
@@ -1044,6 +1163,7 @@ impl CatalogService {
             CatalogState::Offline,
             &format!("镜像源不可达，正在使用本地缓存；点「刷新」可立即重试（{detail}）"),
             &format!("尚未连上任何镜像源，也没有本地缓存；请在「设置 → 商店目录」填写镜像地址后刷新（{detail}）"),
+            scope,
         )
     }
 
@@ -1053,6 +1173,7 @@ impl CatalogService {
         root_url: &str,
         cached: Option<&cache::CachedMirror>,
         deadline: Instant,
+        scope: CatalogScope,
     ) -> Result<(CatalogSnapshot, Option<Index>, String), Failure> {
         let channel = &self.settings.channel;
         let cond = Conditional {
@@ -1063,6 +1184,11 @@ impl CatalogService {
             .transport
             .get_within(root_url, &cond, remaining_budget(deadline)?)
             .map_err(|e| Unavailable(format!("根文档拉取失败: {e}")))?;
+        // 组件与 `.sig` 都必须按跟随重定向后的最终地址解析。
+        let effective_root = reply
+            .final_url
+            .clone()
+            .unwrap_or_else(|| root_url.to_string());
         let (root_bytes, etag_root, last_modified_root, not_modified) = match reply.status {
             200 => (reply.body, reply.etag, reply.last_modified, false),
             304 => {
@@ -1106,7 +1232,7 @@ impl CatalogService {
                 .and_then(|bytes| serde_json::from_slice::<SignatureFile>(bytes).ok());
             (raw, parsed)
         } else {
-            let fetched = self.fetch_signature(root_url, deadline)?;
+            let fetched = self.fetch_signature(&effective_root, deadline)?;
             let raw = fetched.as_ref().map(|(bytes, _)| bytes.clone());
             let parsed = fetched.map(|(_, sig)| sig);
             (raw, parsed)
@@ -1125,15 +1251,16 @@ impl CatalogService {
 
         let mut bodies = Bodies::default();
         let mut component_bytes = BTreeMap::new();
-        for name in COMPONENTS {
+        for name in scope.components() {
+            let name = *name;
             let Some(component) = root.component(name) else {
                 continue;
             };
-            mirror::validate_component_url(root_url, &component.url)
-                .map_err(|e| Rejected::digest(format!("组件 {name} 地址被拒绝: {e}")))?;
-            let absolute = mirror::resolve_url(root_url, &component.url)
-                .map_err(|e| Rejected::digest(format!("组件 {name} 地址解析失败: {e}")))?;
-            let bytes = match cached.and_then(|c| c.components.get(*name)) {
+            mirror::validate_component_url(&effective_root, &component.url)
+                .map_err(|e| Unavailable(format!("组件 {name} 地址被拒绝: {e}")))?;
+            let absolute = mirror::resolve_url(&effective_root, &component.url)
+                .map_err(|e| Unavailable(format!("组件 {name} 地址解析失败: {e}")))?;
+            let bytes = match cached.and_then(|c| c.components.get(name)) {
                 Some(bytes)
                     if bytes.len() as u64 == component.size
                         && hex::encode(Sha256::digest(bytes)) == component.sha256 =>
@@ -1141,9 +1268,14 @@ impl CatalogService {
                     bytes.clone()
                 }
                 _ => {
+                    // 组件也必须吃总预算，不能被一个慢镜头把页面拖满。
                     let reply = self
                         .transport
-                        .get_blob(&absolute)
+                        .get_within(
+                            &absolute,
+                            &Conditional::default(),
+                            remaining_budget(deadline)?,
+                        )
                         .map_err(|e| Unavailable(format!("组件 {name} 拉取失败: {e}")))?;
                     if reply.status != 200 {
                         return Err(
@@ -1151,7 +1283,7 @@ impl CatalogService {
                         );
                     }
                     if reply.body.len() as u64 != component.size {
-                        return Err(Rejected::digest(format!(
+                        return Err(Unavailable(format!(
                             "组件 {name} 大小不符：声明 {} 字节，实得 {} 字节",
                             component.size,
                             reply.body.len()
@@ -1160,7 +1292,7 @@ impl CatalogService {
                     }
                     let actual = hex::encode(Sha256::digest(&reply.body));
                     if actual != component.sha256 {
-                        return Err(Rejected::digest(format!(
+                        return Err(Unavailable(format!(
                             "组件 {name} 摘要不符：声明 {}，实得 {actual}",
                             component.sha256
                         ))
@@ -1170,19 +1302,19 @@ impl CatalogService {
                 }
             };
             let component = mirror::parse_component(name, &bytes)
-                .map_err(|e| Rejected::digest(format!("组件 {name} 校验失败: {e}")))?;
+                .map_err(|e| Unavailable(format!("组件 {name} 校验失败: {e}")))?;
             bodies
                 .insert(name, component)
-                .map_err(|e| Rejected::digest(e.to_string()))?;
-            component_bytes.insert((*name).to_string(), bytes);
+                .map_err(|e| Unavailable(e.to_string()))?;
+            component_bytes.insert(name.to_string(), bytes);
         }
 
-        let index = mirror::to_index(&root, &bodies, root_url)
-            .map_err(|e| Rejected::digest(format!("镜像条目转换失败: {e}")))?;
+        let index = mirror::to_index(&root, &bodies, &effective_root)
+            .map_err(|e| Unavailable(format!("镜像条目转换失败: {e}")))?;
 
         let fetched_at = now_rfc3339();
         let meta = cache::MirrorMeta {
-            root_url: root_url.to_string(),
+            root_url: effective_root.clone(),
             channel: channel.clone(),
             seq: root.seq,
             fetched_at: fetched_at.clone(),
@@ -1215,7 +1347,14 @@ impl CatalogService {
             )
         };
         Ok((
-            self.snapshot_from_index(&index, state, message, root_url.to_string(), fetched_at),
+            self.snapshot_from_index(
+                &index,
+                state,
+                message,
+                root_url.to_string(),
+                fetched_at,
+                scope,
+            ),
             Some(index),
             root_url.to_string(),
         ))
@@ -1251,6 +1390,7 @@ impl CatalogService {
         base: &str,
         cached: Option<&cache::CachedCatalog>,
         deadline: Instant,
+        scope: CatalogScope,
     ) -> Result<(CatalogSnapshot, Option<Index>, String), Failure> {
         let channel = &self.settings.channel;
         let manifest_url = format!("{base}/channels/{channel}/manifest.json");
@@ -1292,10 +1432,15 @@ impl CatalogService {
             .into());
         }
 
-        // 304 表示内容未变：缓存里的清单写入前已经验过签，直接复用原始签名，
-        // 不再发一次签名请求（也避免把「304 但签名丢了」误判成未签名渠道）。
+        // 304 表示内容未变：复用原始签名，但仍按「当前」策略再校验一次
+        // （例如用户刚关掉 allow_unsigned，不能靠旧缓存绕过）。
         let signature = if not_modified {
-            cached.and_then(|c| c.signature.clone())
+            let raw = cached.and_then(|c| c.signature.clone());
+            let parsed = raw
+                .as_ref()
+                .and_then(|bytes| serde_json::from_slice::<SignatureFile>(bytes).ok());
+            self.check_signature(&manifest_bytes, &manifest, parsed.as_ref())?;
+            raw
         } else {
             let fetched = self.fetch_signature(&manifest_url, deadline)?;
             self.check_signature(
@@ -1410,14 +1555,7 @@ impl CatalogService {
             )
         };
         Ok((
-            self.snapshot_from(
-                &manifest,
-                &index,
-                state,
-                message,
-                base.to_string(),
-                fetched_at,
-            ),
+            self.snapshot_from_index(&index, state, message, base.to_string(), fetched_at, scope),
             Some(index),
             base.to_string(),
         ))
@@ -1430,7 +1568,7 @@ impl CatalogService {
         manifest_url: &str,
         deadline: Instant,
     ) -> Result<Option<(Vec<u8>, SignatureFile)>, Failure> {
-        let url = format!("{manifest_url}.sig");
+        let url = mirror::signature_url(manifest_url);
         let reply = self
             .transport
             .get_within(&url, &Conditional::default(), remaining_budget(deadline)?)
@@ -1474,29 +1612,18 @@ impl CatalogService {
         cached: &cache::CachedCatalog,
         state: CatalogState,
         message: impl Into<String>,
+        scope: CatalogScope,
     ) -> (CatalogSnapshot, Option<Index>, String) {
-        let mut snap = self.snapshot_from(
-            &cached.manifest,
+        let mut snap = self.snapshot_from_index(
             &cached.index,
             state,
             message.into(),
             cached.meta.source.clone(),
             cached.meta.fetched_at.clone(),
+            scope,
         );
         snap.seq = Some(cached.manifest.seq);
         (snap, Some(cached.index.clone()), cached.meta.source.clone())
-    }
-
-    fn snapshot_from(
-        &self,
-        _manifest: &Manifest,
-        index: &Index,
-        state: CatalogState,
-        message: String,
-        source: String,
-        fetched_at: String,
-    ) -> CatalogSnapshot {
-        self.snapshot_from_index(index, state, message, source, fetched_at)
     }
 
     fn snapshot_from_index(
@@ -1506,6 +1633,7 @@ impl CatalogService {
         message: String,
         source: String,
         fetched_at: String,
+        scope: CatalogScope,
     ) -> CatalogSnapshot {
         CatalogSnapshot {
             state,
@@ -1514,7 +1642,7 @@ impl CatalogService {
             fetched_at,
             source,
             message,
-            entries: entries_of(index),
+            entries: entries_of(index, scope),
             allow_unsigned: self.settings.allow_unsigned,
             key_configured: self.public_key.is_some(),
         }
@@ -1582,103 +1710,197 @@ fn version_cmp(a: &str, b: &str) -> std::cmp::Ordering {
 }
 
 /// 四类条目 → 页面行。只做展示映射，不再引入新的语义。
-fn entries_of(index: &Index) -> CatalogEntries {
-    let updated = index.generated_at.clone();
+///
+/// **按 id 聚合**：目录里一个插件/应用/运行环境可以有多个版本，页面只出一行，
+/// 行上带 `version_count` 与全部 `versions`；`version` 是「当前可安装/推荐」的版本。
+/// 否则每版本一行会让商店出现大量重复行、条目计数虚高。
+fn entries_of(index: &Index, scope: CatalogScope) -> CatalogEntries {
     CatalogEntries {
-        plugins: index
-            .plugins
-            .iter()
-            .map(|p| {
-                let revoked = index.revoked(&p.id, &p.version);
-                let compatibility = if p.requires.is_empty() {
-                    format!("API {}", p.api)
-                } else {
-                    format!("API {} · {}", p.api, p.requires.join(", "))
-                };
-                CatalogItem {
-                    name: p.id.clone(),
-                    display_name: p.name.clone().unwrap_or_else(|| p.id.clone()),
-                    categories: p.categories.clone(),
-                    version: p.version.clone(),
-                    source: index.channel.clone(),
-                    updated_at: p.published_at.clone(),
-                    compatibility,
-                    note: p.summary.clone(),
-                    warn: match (revoked, p.yanked) {
-                        (Some(r), _) => format!("已撤回：{}", r.reason),
-                        (None, true) => match p.yank_reason.as_deref() {
-                            Some(reason) if !reason.trim().is_empty() => {
-                                format!("已撤回：{reason}")
-                            }
-                            _ => "已撤回".into(),
-                        },
-                        (None, false) => String::new(),
-                    },
-                    installable: true,
-                    action: "安装".into(),
-                    install_note: String::new(),
-                }
-            })
-            .collect(),
-        apps: index
-            .apps
-            .iter()
-            .map(|a| CatalogItem {
-                name: a.id.clone(),
-                display_name: a.name.clone().unwrap_or_else(|| a.id.clone()),
-                categories: a.categories.clone(),
-                version: a.version.clone(),
+        plugins: if scope.includes_plugins() {
+            grouped_plugins(index)
+        } else {
+            Vec::new()
+        },
+        apps: if scope.includes_apps() {
+            grouped_apps(index)
+        } else {
+            Vec::new()
+        },
+        runtimes: if scope.includes_runtimes() {
+            grouped_runtimes(index)
+        } else {
+            Vec::new()
+        },
+        upgrades: if scope.includes_upgrades() {
+            grouped_upgrades(index)
+        } else {
+            Vec::new()
+        },
+    }
+}
+
+fn plugin_warn(index: &Index, p: &crate::catalog::model::PluginEntry) -> String {
+    match (index.revoked(&p.id, &p.version), p.yanked) {
+        (Some(r), _) => format!("已撤回：{}", r.reason),
+        (None, true) => match p.yank_reason.as_deref() {
+            Some(reason) if !reason.trim().is_empty() => format!("已撤回：{reason}"),
+            _ => "已撤回".into(),
+        },
+        (None, false) => String::new(),
+    }
+}
+
+fn grouped_plugins(index: &Index) -> Vec<CatalogItem> {
+    use crate::catalog::model::PluginEntry;
+    let mut groups: BTreeMap<&str, Vec<&PluginEntry>> = BTreeMap::new();
+    for p in &index.plugins {
+        groups.entry(p.id.as_str()).or_default().push(p);
+    }
+    groups
+        .into_iter()
+        .map(|(id, mut rows)| {
+            rows.sort_by(|a, b| version_cmp(&b.version, &a.version));
+            let chosen = rows.iter().find(|p| plugin_warn(index, p).is_empty());
+            let top = chosen.copied().unwrap_or(rows[0]);
+            let compatibility = if top.requires.is_empty() {
+                format!("API {}", top.api)
+            } else {
+                format!("API {} · {}", top.api, top.requires.join(", "))
+            };
+            let warn = if chosen.is_some() {
+                String::new()
+            } else {
+                plugin_warn(index, top)
+            };
+            CatalogItem {
+                name: id.to_string(),
+                display_name: top.name.clone().unwrap_or_else(|| id.to_string()),
+                categories: top.categories.clone(),
+                version: top.version.clone(),
                 source: index.channel.clone(),
-                updated_at: updated.clone(),
-                compatibility: format!("内核 ≥ {}", a.min_kernel),
-                note: a.summary.clone(),
-                warn: app_note(index, a),
-                installable: true,
+                updated_at: top.published_at.clone(),
+                compatibility,
+                note: top.summary.clone(),
+                install_note: if warn.is_empty() {
+                    String::new()
+                } else {
+                    "目录中没有可安装的版本".into()
+                },
+                warn,
+                installable: chosen.is_some(),
                 action: "安装".into(),
-                install_note: String::new(),
-            })
-            .collect(),
-        runtimes: index
-            .runtimes
-            .iter()
-            .map(|r| CatalogItem {
-                name: r.kind.clone(),
-                display_name: r.kind.clone(),
+                version_count: rows.len(),
+                versions: rows.iter().map(|p| p.version.clone()).collect(),
+            }
+        })
+        .collect()
+}
+
+fn grouped_apps(index: &Index) -> Vec<CatalogItem> {
+    use crate::catalog::model::AppEntry;
+    let mut groups: BTreeMap<&str, Vec<&AppEntry>> = BTreeMap::new();
+    for a in &index.apps {
+        groups.entry(a.id.as_str()).or_default().push(a);
+    }
+    groups
+        .into_iter()
+        .map(|(id, mut rows)| {
+            rows.sort_by(|a, b| version_cmp(&b.version, &a.version));
+            let chosen = rows.iter().find(|a| app_note(index, a).is_empty());
+            let top = chosen.copied().unwrap_or(rows[0]);
+            CatalogItem {
+                name: id.to_string(),
+                display_name: top.name.clone().unwrap_or_else(|| id.to_string()),
+                categories: top.categories.clone(),
+                version: top.version.clone(),
+                source: index.channel.clone(),
+                updated_at: index.generated_at.clone(),
+                compatibility: format!("内核 ≥ {}", top.min_kernel),
+                note: top.summary.clone(),
+                warn: if chosen.is_some() {
+                    String::new()
+                } else {
+                    app_note(index, top)
+                },
+                installable: chosen.is_some(),
+                action: "安装".into(),
+                install_note: if chosen.is_some() {
+                    String::new()
+                } else {
+                    "目录中没有可安装的版本".into()
+                },
+                version_count: rows.len(),
+                versions: rows.iter().map(|a| a.version.clone()).collect(),
+            }
+        })
+        .collect()
+}
+
+fn grouped_runtimes(index: &Index) -> Vec<CatalogItem> {
+    let mut groups: BTreeMap<&str, Vec<&crate::catalog::model::RuntimeEntry>> = BTreeMap::new();
+    for r in &index.runtimes {
+        groups.entry(r.kind.as_str()).or_default().push(r);
+    }
+    groups
+        .into_iter()
+        .map(|(kind, mut rows)| {
+            rows.sort_by(|a, b| version_cmp(&b.version, &a.version));
+            let chosen = rows
+                .iter()
+                .find(|r| r.default && runtime_note(index, r).is_empty())
+                .or_else(|| rows.iter().find(|r| runtime_note(index, r).is_empty()));
+            let top = chosen.copied().unwrap_or(rows[0]);
+            CatalogItem {
+                name: kind.to_string(),
+                display_name: kind.to_string(),
                 categories: Vec::new(),
-                version: r.version.clone(),
-                source: r.image.clone(),
-                updated_at: updated.clone(),
+                version: top.version.clone(),
+                source: top.image.clone(),
+                updated_at: index.generated_at.clone(),
                 compatibility: format!(
                     "内核 ≥ {}{}",
-                    r.api_min,
-                    if r.default { " · 默认" } else { "" }
+                    top.api_min,
+                    if top.default { " · 默认" } else { "" }
                 ),
-                note: r.image_digest.clone(),
-                warn: runtime_note(index, r),
-                installable: true,
+                note: top.image_digest.clone(),
+                warn: if chosen.is_some() {
+                    String::new()
+                } else {
+                    runtime_note(index, top)
+                },
+                installable: chosen.is_some(),
                 action: "安装".into(),
                 install_note: String::new(),
-            })
-            .collect(),
-        upgrades: index
-            .upgrades
-            .iter()
-            .map(|u| CatalogItem {
-                name: "内核升级".into(),
-                display_name: "内核升级".into(),
-                categories: Vec::new(),
-                version: u.version.clone(),
-                source: format!("{} · {}", u.channel, u.arch),
-                updated_at: updated.clone(),
-                compatibility: format!("≥ {} · {}", u.min_from, u.arch),
-                note: u.changelog_url.clone(),
-                warn: String::new(),
-                installable: true,
-                action: "安装".into(),
-                install_note: String::new(),
-            })
-            .collect(),
+                version_count: rows.len(),
+                versions: rows.iter().map(|r| r.version.clone()).collect(),
+            }
+        })
+        .collect()
+}
+
+fn grouped_upgrades(index: &Index) -> Vec<CatalogItem> {
+    if index.upgrades.is_empty() {
+        return Vec::new();
     }
+    let mut rows: Vec<&crate::catalog::model::UpgradeEntry> = index.upgrades.iter().collect();
+    rows.sort_by(|a, b| version_cmp(&b.version, &a.version));
+    let top = rows[0];
+    vec![CatalogItem {
+        name: "内核升级".into(),
+        display_name: "内核升级".into(),
+        categories: Vec::new(),
+        version: top.version.clone(),
+        source: format!("{} · {}", top.channel, top.arch),
+        updated_at: index.generated_at.clone(),
+        compatibility: format!("≥ {} · {}", top.min_from, top.arch),
+        note: top.changelog_url.clone(),
+        warn: String::new(),
+        installable: true,
+        action: "安装".into(),
+        install_note: String::new(),
+        version_count: rows.len(),
+        versions: rows.iter().map(|u| u.version.clone()).collect(),
+    }]
 }
 
 /// 同一 id 的可安装版本：`warn` 为空（未 yank、未命中 `revoked[]`）的最大版本。
@@ -1715,7 +1937,7 @@ pub fn newest_versions(items: &[CatalogItem]) -> HashMap<String, String> {
 
 /// 索引级入口：与 [`installable_versions`] 同一口径（先映射成页面行再选最大）。
 fn installable_version_in(index: &Index, id: &str) -> Option<String> {
-    installable_versions(&entries_of(index).plugins).remove(id)
+    installable_versions(&entries_of(index, CatalogScope::Plugins).plugins).remove(id)
 }
 
 /// 距本轮抓取截止时间还剩多少；耗尽即按「拉取超时」失败，不再发起新请求。

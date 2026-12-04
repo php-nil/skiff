@@ -202,7 +202,9 @@ pub fn load_mirror(root: &Path, key: &str) -> Option<CachedMirror> {
     })
 }
 
-/// 写入 v2 缓存。组件先落盘、`meta.json` 最后写：中途失败时旧 meta 仍指向完整集合。
+/// 写入 v2 缓存。整份快照先写进同级的临时目录，最后用目录 rename 发布：
+/// 中途崩溃或写失败时上一份好快照原样保留，不会出现「root 新、组件旧」这种半截状态。
+/// 已缓存的其它组件会被复制进新目录，避免按 scope 局部刷新时丢掉上次拉到的组件。
 pub fn save_mirror(
     fs: &AdminFs,
     root: &Path,
@@ -212,22 +214,44 @@ pub fn save_mirror(
     components: &BTreeMap<String, Vec<u8>>,
     meta: &MirrorMeta,
 ) -> Result<(), String> {
-    let dir = mirror_dir(root, key);
-    fs.ensure_dir_kernel(&dir)?;
-    fs.ensure_dir_kernel(&component_dir(root, key))?;
-    for (name, bytes) in components {
-        fs.write_kernel(&component_file(root, key, name), bytes)?;
+    let final_dir = mirror_dir(root, key);
+    let staging = final_dir.with_extension(format!("tmp-{}", std::process::id()));
+    fs.ensure_dir_kernel(&root.join("mirrors"))?;
+    if staging.exists() {
+        fs.remove_tree_kernel(&staging)?;
     }
-    fs.write_kernel(&dir.join("root.json"), root_bytes)?;
+    fs.ensure_dir_kernel(&staging.join("components"))?;
+    // 保留上一份快照里本次没有重新拉取的组件。
+    for name in COMPONENTS {
+        let from = component_file(root, key, name);
+        if !from.is_file() || components.contains_key(*name) {
+            continue;
+        }
+        fs.copy_kernel(
+            &from,
+            &staging.join("components").join(format!("{name}.json")),
+        )?;
+    }
+    for (name, bytes) in components {
+        fs.write_kernel(
+            &staging.join("components").join(format!("{name}.json")),
+            bytes,
+        )?;
+    }
+    fs.write_kernel(&staging.join("root.json"), root_bytes)?;
     match signature {
-        Some(bytes) => fs.write_kernel(&dir.join("root.json.sig"), bytes)?,
+        Some(bytes) => fs.write_kernel(&staging.join("root.json.sig"), bytes)?,
         None => {
-            let sig = dir.join("root.json.sig");
+            let sig = staging.join("root.json.sig");
             if sig.exists() {
                 fs.remove_kernel(&sig)?;
             }
         }
     }
     let json = serde_json::to_vec_pretty(meta).map_err(|e| format!("序列化镜像元信息失败：{e}"))?;
-    fs.write_kernel(&dir.join("meta.json"), &json)
+    fs.write_kernel(&staging.join("meta.json"), &json)?;
+    if final_dir.exists() {
+        fs.remove_tree_kernel(&final_dir)?;
+    }
+    fs.rename_kernel(&staging, &final_dir)
 }

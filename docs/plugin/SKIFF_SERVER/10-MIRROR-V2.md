@@ -4,8 +4,9 @@
 > 本文是 v2 镜像协议的唯一契约：根文档与四个组件的字段、校验、签名与缓存语义。
 > 旧的 `channels/<channel>/{manifest,index}.json` 形态保留为过渡期兼容入口，见 §7。
 > **落地状态**：根文档/组件消费、运行环境读取、`skiff-server mirror` 发布与官方插件源数据
-> 已实现；仓库内 `deploy/mirror/` 是可直连的静态镜像目录，商店页的本地搜索/分页/分类接入
-> 为下一批，旧流程退役在 MIRROR 用例改写后执行。
+> 已实现；仓库内 `deploy/mirror/` 是可直连的静态镜像目录。插件商店与 Docker 应用页已拆分为
+> `/{p}/plugins/store` 与 `/{p}/docker/store`，两端各自做服务端过滤、分类与分页；
+> `deploy/mirror` 由 CI 漂移用例（`tools/skiff-server/tests/mirror_drift.rs`）比对。
 
 ## 1. 定位
 
@@ -199,19 +200,29 @@
   `seq` 更小直接拒绝；换公钥后旧缓存整体失效。
 - **组件缓存**：组件按内容寻址落在 `<data_dir>/catalog/mirrors/<根地址摘要>/components/`，
   根地址与 `seq` 不变、摘要匹配时不再联网。
-- **失败语义**：根文档验签失败、`seq` 回退、组件摘要不符一律拒绝该镜像，保留上次成功快照；
-  网络/HTTP 失败按「镜像不可用」处理并回退缓存。
+- **失败语义**：
+  - 根文档**验签失败**（含未签名渠道未显式允许）→ fail-closed：拒绝该镜像并保留上次成功快照；
+  - 根 `seq` 回退、组件摘要/大小不符、组件结构非法 → 视为「该镜像本次不可信」，
+    跳过并审计，继续尝试下一个镜像；全部失败时回退上次成功快照；
+  - 网络/HTTP 失败按「镜像不可用」处理并回退缓存。
+- **原子缓存**：v2 快照先写入同级临时目录，再以目录 `rename` 发布；崩溃或写失败不会破坏
+  上一份好快照。按 scope 局部刷新时，已缓存的其它组件会复制进新目录。
+- **预算**：根文档、`.sig`、组件与包正文共享单次刷新总预算；组件不再走无 deadline 的 blob 路径。
 
 ## 6. 客户端行为（商店页）
 
 - 面板后端拉取并缓存根文档与组件；浏览器只访问面板 JSON API，不直连镜像。
-- `docker_apps` 的分类栏来自组件文档的 `categories`；「全部」为客户端固定项。
-- 搜索在本地完成：对 `id / name / summary / tags / keywords` 做小写包含匹配。
-- 分页默认 20 条/页；排序默认 `featured` → `published_at` 倒序，可切换名称。
-- 根文档常驻缓存（TTL 一天，手动刷新绕过）；`docker_apps` 只在进入商店时拉取，
-  `runtime_images` 只在版本选择时拉取。
-- **当前状态**：后端已保留组级 `name / summary / categories / tags / keywords` 元数据；
-  budding 商店页的本地过滤、分页与分类栏为下一批接入项，接入前仍按现有列表展示。
+- **页面拆分**：插件商店只展示插件（并带内核升级通道），Docker 应用模板在
+  `/{p}/docker/store`；运行环境版本由网站运行环境页读取，不再占用商店页。
+- **按 scope 取数**：插件页只拉 `plugins`（+ `kernel_upgrades`），Docker 页只拉
+  `docker_apps`，运行环境页只拉 `runtime_images`；根文档按 ETag/304 复用。
+- **行聚合**：同一 `id` 的多个版本聚合成一行，行上给 `version`（当前可安装/推荐）、
+  `version_count` 与全部 `versions`；不再一版一行、计数虚高。
+- 分类栏来自条目 `categories`（服务端组件 `categories` 优先，缺失时从条目去重收集）；
+  「全部」为客户端固定项。
+- 搜索在服务端完成：对 `id / name / summary / categories` 做小写包含匹配；`cat` 精确匹配分类。
+- 分页默认 20 条/页；`q / cat / page` 都通过页面 URL 保留。
+- 根文档常驻缓存（TTL 一天，手动刷新绕过）；失败冷却 5 分钟。
 
 ## 7. 与旧形态的关系
 
@@ -223,9 +234,12 @@
 ## 8. 安全边界
 
 - 根地址由管理员配置，视为可信；组件的包正文仍必须通过 `sha256 + size` 校验。
-- **跨源限制**：根文档在公网时，组件地址解析出的主机不得是回环、私网或链路本地地址；
-  根本身在内网/回环时允许其组件指向内网地址（自建镜像场景）。
+- **跨源限制**：根文档在公网时，组件地址**以及组件里的绝对包地址**解析出的主机不得是
+  回环、私网或链路本地地址；根本身在内网/回环时允许其组件指向内网地址（自建镜像场景）。
+- **重定向**：相对组件地址、`.sig` 与包地址都按跟随重定向后的**最终地址**解析；
+  `.sig` 插在 query / fragment 之前（`a.json?x=1` → `a.json.sig?x=1`）。
 - 只允许 `http://` / `https://`；其它协议直接拒绝。
+- 运行环境等旁路读取缓存根时，必须按当前策略重新验签，不能只比 `key_id`。
 - 包下载后仍按条目摘要复核，失败不留半包；这条与旧链路一致，不复用未验签内容。
 
 ## 9. 代码落点
@@ -263,5 +277,18 @@ tools/bin/cargo.cmd run -p skiff-server -- mirror \
 `blobs/sha256/`，可通过 `https://raw.githubusercontent.com/<org>/<repo>/<ref>/deploy/mirror/skiff.json`
 直接作为 `[catalog].mirrors` 的一项。
 组件的 `categories` / `tags` / `keywords` / `icon` / `homepage` 由源条目透传；
-未提供时为空，不影响协议与客户端解析。商店页用 `name` 作展示名、`categories` 作分类列，
-安装仍以 `id` 为准。
+服务端会把条目里的 `categories` 去重后写进组件的 `categories` 数组，未提供时为空，不影响协议与客户端解析。
+商店页用 `name` 作展示名、`categories` 作分类列，安装仍以 `id` 为准。
+
+**漂移门禁**：`tools/skiff-server/tests/mirror_drift.rs` 用固定测试种子重新生成 v2 产物，
+逐字节比对 `deploy/mirror` 的 `skiff.json`、四个组件与 `blobs/sha256/*`（签名文件除外）；
+源数据改动但忘记重生成产物时 CI 直接失败。
+
+**规模化迁移路径**：当前直接托管在 GitHub 仓库 main 分支的 `deploy/mirror/`，适合官方小体量目录；
+体积或带宽增长后按以下顺序迁移，根文档字段与客户端不变：
+
+1. 产物挂 GitHub Release 资产（版本化、可回滚，raw 只留根文档）；
+2. 根文档与组件搬到独立静态镜像 / 对象存储 + CDN，`components[*].url` 改绝对地址；
+3. 包正文按 `sha256` 拆到独立 blob 域名，客户端只按摘要取用。
+
+CI 对 `deploy/mirror` 设体积上限校验，超过阈值时提示迁移到 Release/独立镜像，而不是继续膨胀仓库。

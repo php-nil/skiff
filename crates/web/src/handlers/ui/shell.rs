@@ -117,6 +117,7 @@ const BUILTIN_PAGES: &[(&str, &str, PageKind)] = &[
         PageKind::Asset("docker-volumes.json"),
     ),
     ("core/docker/compose", "/docker/compose", PageKind::Page),
+    ("core/docker/store", "/docker/store", PageKind::Page),
     (
         "core/plugins/installed",
         "/plugins/installed",
@@ -894,6 +895,22 @@ fn page_source(prefix: &str, raw_path: &str, s: &Search) -> PageSource {
             PageSource::url(format!("{prefix}/static/budding/pages/docker-volumes.json"))
         }
         ["docker", "compose"] => PageSource::url(api("/compose?with_schema=true")),
+        ["docker", "store"] => PageSource::url(format!(
+            "{}{}",
+            api("/store"),
+            query(&[
+                "scope=docker_apps".to_string(),
+                "with_schema=true".to_string(),
+                kv("q", s.get("q")),
+                kv("cat", s.get("cat")),
+                kv("page", s.get("page")),
+                if s.get("refresh") == "1" {
+                    "refresh=1".to_string()
+                } else {
+                    String::new()
+                },
+            ])
+        )),
         ["docker", "settings"] => PageSource::url(api("/settings/docker?with_schema=true")),
 
         // 任务审计：三个页面的壳页路径统一在 /tasks 下，数据接口仍按资源走
@@ -957,12 +974,16 @@ fn page_source(prefix: &str, raw_path: &str, s: &Search) -> PageSource {
             "{}{}",
             api("/store"),
             query(&[
+                "scope=plugins".to_string(),
+                "with_schema=true".to_string(),
+                kv("q", s.get("q")),
+                kv("cat", s.get("cat")),
+                kv("page", s.get("page")),
                 if s.get("refresh") == "1" {
                     "refresh=1".to_string()
                 } else {
                     String::new()
                 },
-                "with_schema=true".to_string(),
             ])
         )),
         ["plugins", "store", "confirm"] => PageSource::special("store-confirm"),

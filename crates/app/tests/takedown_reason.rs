@@ -99,6 +99,7 @@ impl Transport for FakeTransport {
             body,
             etag: None,
             last_modified: None,
+            final_url: None,
         })
     }
 }

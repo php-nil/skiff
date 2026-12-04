@@ -257,6 +257,12 @@ impl MirrorRoot {
         if self.components.is_empty() {
             return Err("根文档 components 不能为空".into());
         }
+        if !COMPONENTS
+            .iter()
+            .any(|name| self.components.contains_key(*name))
+        {
+            return Err("根文档 components 至少包含一个已知组件".into());
+        }
         for (name, component) in &self.components {
             if !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
                 return Err(format!("组件键名非法: {name}"));
@@ -417,9 +423,7 @@ impl RuntimeImagesDoc {
                 validate_sha256_digest(&version.image_digest, "运行环境镜像 digest")?;
                 validate_api(&version.api_min)?;
                 if let Some(eol) = &version.eol {
-                    if eol.len() != 10 {
-                        return Err(format!("运行环境 eol 必须是 YYYY-MM-DD: {eol}"));
-                    }
+                    validate_date(eol, "运行环境 eol")?;
                 }
                 if let Some(reason) = &version.yank_reason {
                     validate_summary(reason, "运行环境 yank_reason")?;
@@ -483,6 +487,12 @@ pub fn to_index(root: &MirrorRoot, bodies: &Bodies, root_url: &str) -> Result<In
         root.component(name)
             .and_then(|c| resolve_url(root_url, &c.url).ok())
     };
+    // 组件里的包地址可能是绝对地址：与组件地址套同一套主机策略，
+    // 公网根不得把包正文指到回环/私网。
+    let guard = |resolved: String| -> Result<String, String> {
+        validate_component_url(root_url, &resolved)?;
+        Ok(resolved)
+    };
 
     let mut plugins = Vec::new();
     let mut revoked = Vec::new();
@@ -505,7 +515,7 @@ pub fn to_index(root: &MirrorRoot, bodies: &Bodies, root_url: &str) -> Result<In
                     yanked: version.yanked,
                     yank_reason: version.yank_reason.clone(),
                     pkg_sha256: Some(version.pkg_sha256.clone()),
-                    pkg_url: Some(resolve_url(&base, &version.pkg_url)?),
+                    pkg_url: Some(guard(resolve_url(&base, &version.pkg_url)?)?),
                     size: Some(version.size),
                 });
             }
@@ -530,7 +540,7 @@ pub fn to_index(root: &MirrorRoot, bodies: &Bodies, root_url: &str) -> Result<In
                     summary: item.summary.clone(),
                     min_kernel: version.min_kernel.clone(),
                     compose_sha256: Some(version.compose_sha256.clone()),
-                    compose_url: Some(resolve_url(&base, &version.compose_url)?),
+                    compose_url: Some(guard(resolve_url(&base, &version.compose_url)?)?),
                     size: Some(version.size),
                     yanked: version.yanked,
                     yank_reason: version.yank_reason.clone(),
@@ -573,7 +583,7 @@ pub fn to_index(root: &MirrorRoot, bodies: &Bodies, root_url: &str) -> Result<In
                 min_from: item.min_from.clone(),
                 changelog_url: item.changelog_url.clone(),
                 pkg_sha256: Some(item.pkg_sha256.clone()),
-                pkg_url: Some(resolve_url(&base, &item.pkg_url)?),
+                pkg_url: Some(guard(resolve_url(&base, &item.pkg_url)?)?),
                 size: Some(item.size),
             });
         }
@@ -658,6 +668,20 @@ fn validate_artifact(label: &str, sha: &str, url: &str, size: u64) -> Result<(),
         return Err(format!("{label} 的 size 必须大于 0"));
     }
     Ok(())
+}
+
+/// 日期格式校验：必须是真实存在的 `YYYY-MM-DD`（不只是长度 10）。
+fn validate_date(value: &str, label: &str) -> Result<(), String> {
+    if chrono::NaiveDate::parse_from_str(value, "%Y-%m-%d").is_err() {
+        return Err(format!("{label} 必须是有效的 YYYY-MM-DD: {value}"));
+    }
+    Ok(())
+}
+
+/// detached 签名地址：`.sig` 必须插在 query / fragment 之前，不能直接拼在末尾。
+pub fn signature_url(url: &str) -> String {
+    let split = url.find(['?', '#']).unwrap_or(url.len());
+    format!("{}.sig{}", &url[..split], &url[split..])
 }
 
 /// 相对地址按「组件文档自身地址」的目录解析；绝对 http(s) 原样返回。

@@ -141,11 +141,12 @@ roles = ["admin", "operator", "viewer"]
 | `core/docker/networks` | `/{p}/docker/networks` | |
 | `core/docker/volumes` | `/{p}/docker/volumes` | |
 | `core/docker/compose` | `/{p}/docker/compose` | |
+| `core/docker/store` | `/{p}/docker/store` | Docker 应用模板（只读清单）；目录启用时才出现 |
 | `core/docker/settings` | `/{p}/docker/settings` | 页面与菜单键同属 Docker 分组 |
 | `core/plugins/installed` | `/{p}/plugins/installed` | |
 | `core/plugins/discover` | `/{p}/plugins/discover` | |
 | `core/plugins/updates` | `/{p}/plugins/updates` | |
-| `core/plugins/store` | `/{p}/plugins/store` | 目录启用时才出现；确认页 `/{p}/plugins/store/confirm` |
+| `core/plugins/store` | `/{p}/plugins/store` | 目录启用时才出现；只展示插件与内核升级通道；确认页 `/{p}/plugins/store/confirm` |
 | `core/tasks/scheduled` | `/{p}/tasks/scheduled` | 任务审计一级 |
 | `core/tasks/jobs` | `/{p}/tasks/jobs` | 任务审计一级 |
 | `core/tasks/audit` | `/{p}/tasks/audit` | 任务审计一级；仅 operator / admin |

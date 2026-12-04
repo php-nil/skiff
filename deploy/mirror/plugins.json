@@ -1,30 +1,45 @@
 {
   "schema": "skiff.mirror.plugins/v1",
-  "generated_at": "2026-12-04T00:00:00Z",
-  "categories": [],
-  "items": [
+  "generated_at": "2026-12-04T12:00:00Z",
+  "categories": [
     {
-      "id": "com.example.hello",
-      "name": "com.example.hello",
-      "summary": "示例插件：只用于 P0 产物校验，占位包不是有效 .wbpkg，客户端必须拒绝安装",
-      "categories": [],
-      "tags": [],
-      "keywords": [],
-      "versions": [
-        {
-          "version": "0.1.0",
-          "api": "1.0",
-          "requires": [
-            "docker"
-          ],
-          "published_at": "2026-11-09T12:00:00Z",
-          "yanked": false,
-          "pkg_sha256": "f5bd8ae74be6d78794b836cae090e8a1d0ec161b0fa4929964a1fa31ccd79b02",
-          "pkg_url": "blobs/sha256/f5bd8ae74be6d78794b836cae090e8a1d0ec161b0fa4929964a1fa31ccd79b02",
-          "size": 192
-        }
-      ]
+      "id": "系统",
+      "name": "系统"
     },
+    {
+      "id": "运维",
+      "name": "运维"
+    },
+    {
+      "id": "网络",
+      "name": "网络"
+    },
+    {
+      "id": "安全",
+      "name": "安全"
+    },
+    {
+      "id": "文件",
+      "name": "文件"
+    },
+    {
+      "id": "服务",
+      "name": "服务"
+    },
+    {
+      "id": "站点",
+      "name": "站点"
+    },
+    {
+      "id": "软件",
+      "name": "软件"
+    },
+    {
+      "id": "开发",
+      "name": "开发"
+    }
+  ],
+  "items": [
     {
       "id": "com.skiff.cron",
       "name": "计划任务",

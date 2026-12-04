@@ -362,6 +362,8 @@ fn catalog_item(item: skiff_app::catalog::CatalogItem) -> StoreItem {
         installable: item.installable,
         action: item.action,
         install_note: item.install_note,
+        version_count: item.version_count,
+        versions: item.versions.join(", "),
     }
 }
 

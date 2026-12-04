@@ -119,6 +119,7 @@ fn reply(status: u16, body: Vec<u8>, etag: Option<&str>) -> HttpReply {
         body,
         etag: etag.map(str::to_string),
         last_modified: None,
+        final_url: None,
     }
 }
 
@@ -317,8 +318,9 @@ fn seq_rollback_is_rejected() {
     let svc = fx.service();
     svc.set_audit_db(Arc::clone(&db));
     let snap = svc.snapshot(true);
-    assert_eq!(snap.state, CatalogState::Rejected);
-    assert!(snap.message.contains("防回滚"), "{}", snap.message);
+    // seq 回退按「该镜像不可信」跳过；有旧快照时回退缓存，而不是整页失败。
+    assert_eq!(snap.state, CatalogState::Offline);
+    assert!(snap.message.contains("本地缓存"), "{}", snap.message);
     assert_eq!(snap.seq, Some(5));
     assert_eq!(snap.entries.plugins[0].name, "com.example.five");
     assert_refresh_audit(&db, "seq");
@@ -347,7 +349,8 @@ fn index_digest_mismatch_is_rejected() {
     let svc = fx.service();
     svc.set_audit_db(Arc::clone(&db));
     let snap = svc.snapshot(true);
-    assert_eq!(snap.state, CatalogState::Rejected);
+    // 摘要不符按镜像跳过；没有旧快照时展示空态并带上原因。
+    assert_eq!(snap.state, CatalogState::Offline);
     assert!(snap.message.contains("摘要"), "{}", snap.message);
     assert_refresh_audit(&db, "digest");
 }
@@ -585,7 +588,7 @@ fn auto_refresh_skips_mirror_in_backoff() {
     let svc = fx.service_with(fx.fake.clone(), settings);
 
     // 手动刷新：第一个镜像不可用 → 记退避，落到第二个。
-    let (snap, _, _) = svc.load(true);
+    let (snap, _, _) = svc.load(true, CatalogScope::All);
     assert_eq!(snap.state, CatalogState::Fresh, "{}", snap.message);
     assert_eq!(snap.source, second);
     let after_first = fx.fake.calls().len();
@@ -603,7 +606,7 @@ fn auto_refresh_skips_mirror_in_backoff() {
         &format!("{second}/channels/stable/index.json"),
         reply(200, index, Some("e-i")),
     );
-    let (snap, _, _) = svc.load(false);
+    let (snap, _, _) = svc.load(false, CatalogScope::All);
     assert_eq!(snap.state, CatalogState::Fresh, "{}", snap.message);
     assert_eq!(snap.source, second);
     let calls = fx.fake.calls();
@@ -624,20 +627,23 @@ fn auto_refresh_skips_mirror_in_backoff() {
 fn all_mirrors_cooling_uses_cache_until_force_retry() {
     let fx = Fixture::new();
     fx.serve_signed(2, "com.example.one", "e1", "e2");
-    assert_eq!(fx.service().load(true).0.state, CatalogState::Fresh);
+    assert_eq!(
+        fx.service().load(true, CatalogScope::All).0.state,
+        CatalogState::Fresh
+    );
 
     // 换成一个假传输层没有响应的镜像：手动刷新失败 → 进入退避，展示缓存。
     let dead_base = "https://dead.example/skiff";
     let mut settings = fx.settings();
     settings.mirrors = vec![dead_base.into()];
     let svc = fx.service_with(fx.fake.clone(), settings);
-    let (snap, _, _) = svc.load(true);
+    let (snap, _, _) = svc.load(true, CatalogScope::All);
     assert_eq!(snap.state, CatalogState::Offline, "{}", snap.message);
     assert_eq!(snap.entries.plugins.len(), 1);
     let attempted = fx.fake.calls().len();
 
     // 自动刷新：唯一镜像仍在退避期 → 直接吃缓存，不再发请求。
-    let (snap, _, _) = svc.load(false);
+    let (snap, _, _) = svc.load(false, CatalogScope::All);
     assert_eq!(snap.state, CatalogState::Offline);
     assert!(snap.message.contains("退避"), "{}", snap.message);
     assert_eq!(fx.fake.calls().len(), attempted, "退避期内不应再请求镜像");
@@ -658,7 +664,7 @@ fn all_mirrors_cooling_uses_cache_until_force_retry() {
         &format!("{dead_base}/channels/stable/index.json"),
         reply(200, index, Some("i3")),
     );
-    let (snap, _, _) = svc.load(true);
+    let (snap, _, _) = svc.load(true, CatalogScope::All);
     assert_eq!(snap.state, CatalogState::Fresh, "{}", snap.message);
     assert_eq!(snap.seq, Some(3));
     assert_eq!(snap.source, dead_base);
@@ -701,7 +707,7 @@ fn failure_is_retried_after_failure_ttl_not_a_day() {
 
     // 把失败时间往前拨过 5 分钟：应重新尝试，而不是等满一天。
     if let Ok(mut memo) = svc.memo.lock() {
-        let m = memo.as_mut().expect("失败也应写入 memo");
+        let m = memo.get_mut(&CatalogScope::All).expect("失败也应写入 memo");
         m.at = Instant::now() - FAILURE_TTL - Duration::from_secs(1);
     }
     assert_eq!(svc.snapshot(false).state, CatalogState::Offline);
@@ -846,7 +852,9 @@ fn legacy_index_without_takedown_marks_parses_unchanged() {
     assert!(index.revoked("com.example.demo", "1.0.0").is_none());
     assert!(index.plugins[0].yank_reason.is_none());
     assert!(takedown_note(&index, "com.example.demo", "1.0.0").is_none());
-    assert!(entries_of(&index).plugins[0].warn.is_empty());
+    assert!(entries_of(&index, CatalogScope::All).plugins[0]
+        .warn
+        .is_empty());
 }
 
 #[test]
@@ -869,7 +877,9 @@ fn new_index_with_takedown_fields_parses_and_reports_reason() {
     assert!(takedown_note(&index, "com.example.demo", "1.0.0")
         .unwrap()
         .contains("private key leaked"));
-    assert!(entries_of(&index).plugins[0].warn.contains("已撤回"));
+    assert!(entries_of(&index, CatalogScope::All).plugins[0]
+        .warn
+        .contains("已撤回"));
 }
 
 #[test]
@@ -916,7 +926,7 @@ fn app_and_runtime_takedown_use_their_own_namespaces() {
     index.validate(None).expect("R2e 索引仍符合 v1 校验");
     assert!(index.revoked.is_empty(), "revoked[] 只表示插件");
 
-    let entries = entries_of(&index);
+    let entries = entries_of(&index, CatalogScope::All);
     assert!(
         entries.apps[0].warn.contains("compose 篡改"),
         "{:?}",
@@ -942,7 +952,9 @@ fn app_and_runtime_takedown_use_their_own_namespaces() {
         "yank_reason": "模板损坏"
     }]);
     let index: Index = serde_json::from_value(only_yanked).unwrap();
-    assert!(entries_of(&index).apps[0].warn.contains("模板损坏"));
+    assert!(entries_of(&index, CatalogScope::All).apps[0]
+        .warn
+        .contains("模板损坏"));
 }
 
 #[test]
@@ -958,7 +970,7 @@ fn yanked_reason_is_reported_by_the_client_view() {
     );
     let note = takedown_note(&index, "com.example.demo", "1.0.0").unwrap();
     assert!(note.contains("policy violation"), "{note}");
-    assert!(entries_of(&index).plugins[0]
+    assert!(entries_of(&index, CatalogScope::All).plugins[0]
         .warn
         .contains("policy violation"));
 }
@@ -1000,7 +1012,7 @@ fn selector_skips_yanked_and_revoked_versions() {
     }]);
     let index: Index = serde_json::from_value(value).unwrap();
     index.validate(None).unwrap();
-    let items = entries_of(&index).plugins;
+    let items = entries_of(&index, CatalogScope::All).plugins;
     assert_eq!(
         installable_versions(&items)
             .get("com.example.demo")
@@ -1023,7 +1035,7 @@ fn selector_skips_yanked_and_revoked_versions() {
         variant(&base, "1.1.0", true, Some("policy violation")),
     ]);
     let index: Index = serde_json::from_value(value).unwrap();
-    let items = entries_of(&index).plugins;
+    let items = entries_of(&index, CatalogScope::All).plugins;
     assert!(!installable_versions(&items).contains_key("com.example.demo"));
     let newest = newest_versions(&items)["com.example.demo"].clone();
     let row = items
@@ -1037,7 +1049,7 @@ fn selector_skips_yanked_and_revoked_versions() {
 
     // 未撤包的单版本：行为不变。
     let index: Index = serde_json::from_str(LEGACY_INDEX).unwrap();
-    let items = entries_of(&index).plugins;
+    let items = entries_of(&index, CatalogScope::All).plugins;
     assert_eq!(
         installable_versions(&items)
             .get("com.example.demo")
@@ -1256,7 +1268,7 @@ fn v2_component_digest_mismatch_is_rejected() {
     fx.fake.push(V2_ROOT, reply(200, root, None));
     fx.fake
         .push(&format!("{V2_ROOT}.sig"), reply(200, sig, None));
-    // 组件内容与根文档摘要不一致（长度相同）：必须是拒绝，而不是使用坏数据。
+    // 组件内容与根文档摘要不一致（长度相同）：跳过该镜像，不使用坏数据。
     let mut tampered = plugins.clone();
     let last = tampered.len() - 1;
     tampered[last] ^= 0x01;
@@ -1266,7 +1278,7 @@ fn v2_component_digest_mismatch_is_rejected() {
     );
     let svc = fx.service_with(fx.fake.clone(), v2_settings(&fx));
     let snap = svc.snapshot(true);
-    assert_eq!(snap.state, CatalogState::Rejected);
+    assert_eq!(snap.state, CatalogState::Offline);
     assert!(snap.message.contains("摘要不符"), "{}", snap.message);
     assert!(snap.entries.plugins.is_empty());
 }
@@ -1289,8 +1301,8 @@ fn v2_seq_rollback_is_rejected() {
         .push(&format!("{V2_ROOT}.sig"), reply(200, sig, None));
 
     let snap = svc.snapshot(true);
-    assert_eq!(snap.state, CatalogState::Rejected);
-    assert!(snap.message.contains("防回滚"), "{}", snap.message);
+    assert_eq!(snap.state, CatalogState::Offline);
+    assert!(snap.message.contains("本地缓存"), "{}", snap.message);
     assert_eq!(snap.seq, Some(5));
 }
 

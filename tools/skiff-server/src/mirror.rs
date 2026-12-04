@@ -270,7 +270,7 @@ fn plugins_doc(index: &IndexFile) -> Result<PluginsDoc> {
     Ok(PluginsDoc {
         schema: PLUGINS_SCHEMA,
         generated_at: index.generated_at.clone(),
-        categories: Vec::new(),
+        categories: collect_categories(index.plugins.iter().map(|p| p.categories.as_slice())),
         items: items.into_values().collect(),
         revoked: index.revoked.clone(),
     })
@@ -314,7 +314,7 @@ fn apps_doc(index: &IndexFile) -> Result<DockerAppsDoc> {
     Ok(DockerAppsDoc {
         schema: DOCKER_APPS_SCHEMA,
         generated_at: index.generated_at.clone(),
-        categories: Vec::new(),
+        categories: collect_categories(index.apps.iter().map(|a| a.categories.as_slice())),
         items: items.into_values().collect(),
         revoked: index.revoked_apps.clone(),
     })
@@ -391,6 +391,24 @@ fn required(value: &Option<String>, label: &str) -> Result<String> {
     value
         .clone()
         .ok_or_else(|| anyhow::anyhow!("{label} 缺失；请使用 publish/gen 生成完整索引"))
+}
+
+/// 从条目里收集去重后的分类（保持首次出现顺序），让客户端有完整分类栏。
+fn collect_categories<'a>(rows: impl Iterator<Item = &'a [String]>) -> Vec<Category> {
+    let mut seen = std::collections::BTreeSet::new();
+    let mut out = Vec::new();
+    for row in rows {
+        for name in row {
+            if name.trim().is_empty() || !seen.insert(name.clone()) {
+                continue;
+            }
+            out.push(Category {
+                id: name.clone(),
+                name: name.clone(),
+            });
+        }
+    }
+    out
 }
 
 fn pretty<T: Serialize>(value: &T) -> Result<Vec<u8>> {

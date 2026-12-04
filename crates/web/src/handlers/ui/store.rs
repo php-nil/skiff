@@ -6,64 +6,99 @@ use axum::Router;
 #[allow(unused_imports)]
 use super::*;
 
-/// `GET /ui/v1/store?refresh=1`：商店目录只读快照（列表 / 状态 / 升级提示）。
+/// `GET /ui/v1/store?scope=plugins|docker_apps&q=&cat=&page=&refresh=1`：
+/// 商店目录只读快照。插件页与 Docker 页共用这一个端点，用 `scope` 决定分区。
 pub async fn store(
     State(state): State<Arc<AppState>>,
     UiAuthUser(_user): UiAuthUser,
     Query(q): Query<std::collections::HashMap<String, String>>,
 ) -> Result<Response, ApiError> {
     let force = q.get("refresh").map(|v| v == "1").unwrap_or(false);
-    let view = handlers::store::load_view(&state, force)
+    let scope = if q.get("scope").map(String::as_str) == Some("docker_apps") {
+        skiff_app::catalog::CatalogScope::DockerApps
+    } else {
+        skiff_app::catalog::CatalogScope::PluginsAndUpgrades
+    };
+    let view = handlers::store::load_view(&state, force, scope)
         .await
         .map_err(ApiError)?;
     let snap = view.snapshot;
-    let total = snap.entries.total();
-    let sections = vec![
-        StoreSectionItem {
-            title: "插件".into(),
-            hint: "已验证目录条目可直接安装：下载 → 摘要/大小 → 验签 → 权限确认。".into(),
-            installable: view.can_install,
-            items: view.plugins.into_iter().map(catalog_item).collect(),
-        },
-        StoreSectionItem {
-            title: "应用模板".into(),
-            hint: "Docker 应用模板（Compose）；本页只展示清单。".into(),
-            installable: false,
-            items: snap.entries.apps.into_iter().map(catalog_item).collect(),
-        },
-        StoreSectionItem {
-            title: "运行环境".into(),
-            hint: "网站运行环境版本（PHP/Node/Rust 镜像）；本页只展示清单。".into(),
-            installable: false,
-            items: snap
-                .entries
-                .runtimes
-                .into_iter()
-                .map(catalog_item)
-                .collect(),
-        },
-        StoreSectionItem {
-            title: "升级通道".into(),
-            hint: "内核升级包通道；升级操作不在本页发起。".into(),
-            installable: false,
-            items: snap
-                .entries
-                .upgrades
-                .into_iter()
-                .map(catalog_item)
-                .collect(),
-        },
-    ];
-    let upgrade = StoreUpgradeItem {
-        current: view.upgrade.current,
-        arch: view.upgrade.arch,
-        available: view.upgrade.available,
-        channel: view.upgrade.channel,
-        min_from: view.upgrade.min_from,
-        changelog_url: view.upgrade.changelog_url,
-        note: view.upgrade.note,
-        can_download: view.upgrade.can_download,
+    let keyword = q.get("q").map(|v| v.trim().to_string()).unwrap_or_default();
+    let active_cat = q
+        .get("cat")
+        .map(|v| v.trim().to_string())
+        .unwrap_or_default();
+    let is_docker = matches!(scope, skiff_app::catalog::CatalogScope::DockerApps);
+    let (title, hint, all_items) = if is_docker {
+        (
+            "应用模板",
+            "Docker 应用模板（Compose）；本页只展示清单，安装由 Docker 页接管。",
+            snap.entries.apps.clone(),
+        )
+    } else {
+        (
+            "插件",
+            "已验证目录条目可直接安装：下载 → 摘要/大小 → 验签 → 权限确认。",
+            view.plugins.clone(),
+        )
     };
+    // 分类选项来自当前分区的条目（服务端组件 categories 可能为空）。
+    let mut categories: Vec<String> = Vec::new();
+    for item in &all_items {
+        for cat in &item.categories {
+            if !categories.contains(cat) {
+                categories.push(cat.clone());
+            }
+        }
+    }
+    let filtered: Vec<skiff_app::catalog::CatalogItem> = all_items
+        .into_iter()
+        .filter(|item| active_cat.is_empty() || item.categories.iter().any(|c| c == &active_cat))
+        .filter(|item| {
+            keyword.is_empty()
+                || item.name.to_lowercase().contains(&keyword.to_lowercase())
+                || item
+                    .display_name
+                    .to_lowercase()
+                    .contains(&keyword.to_lowercase())
+                || item.note.to_lowercase().contains(&keyword.to_lowercase())
+                || item
+                    .categories
+                    .iter()
+                    .any(|c| c.to_lowercase().contains(&keyword.to_lowercase()))
+        })
+        .collect();
+    const PER_PAGE: usize = 20;
+    let total = filtered.len();
+    let pages = total.div_ceil(PER_PAGE).max(1);
+    let page = q
+        .get("page")
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(1)
+        .clamp(1, pages);
+    let start = (page - 1) * PER_PAGE;
+    let page_items: Vec<StoreItem> = filtered
+        .into_iter()
+        .skip(start)
+        .take(PER_PAGE)
+        .map(catalog_item)
+        .collect();
+    let sections = vec![StoreSectionItem {
+        title: title.into(),
+        hint: hint.into(),
+        installable: !is_docker && view.can_install,
+        items: page_items,
+    }];
+    let upgrade = view.upgrade.clone().map(|u| StoreUpgradeItem {
+        current: u.current,
+        arch: u.arch,
+        available: u.available,
+        channel: u.channel,
+        min_from: u.min_from,
+        changelog_url: u.changelog_url,
+        note: u.note,
+        can_download: u.can_download,
+    });
     let with_schema = q.get("with_schema").map(String::as_str) == Some("true");
     let mut body = json!({
         "data": {
@@ -79,13 +114,23 @@ pub async fn store(
             "allow_unsigned": snap.allow_unsigned,
             "key_configured": snap.key_configured,
             "can_install": view.can_install,
+            "scope": if is_docker { "docker_apps" } else { "plugins" },
+            "q": keyword,
+            "cat": active_cat,
+            "categories": categories,
+            "page": page,
+            "pages": pages,
             "total": total,
             "sections": sections,
             "upgrade": upgrade,
         }
     });
     if with_schema {
-        body["schema"] = super::store_page::store_schema(&body["data"]);
+        body["schema"] = super::store_page::store_schema(
+            &body["data"],
+            &state.cfg.entry_prefix,
+            if is_docker { "docker_apps" } else { "plugins" },
+        );
     }
     let mut resp = Json(body).into_response();
     resp.headers_mut()

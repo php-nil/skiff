@@ -7,7 +7,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use skiff_app::catalog::CatalogState;
+use skiff_app::catalog::{CatalogScope, CatalogState};
 use skiff_model::Permission;
 
 use crate::error::AppError;
@@ -25,26 +25,38 @@ const AUDIT_UPGRADE: &str = "upgrade.download";
 pub(crate) struct StoreView {
     pub snapshot: skiff_app::catalog::CatalogSnapshot,
     pub plugins: Vec<skiff_app::catalog::CatalogItem>,
-    pub upgrade: UpgradeHint,
+    /// 只有插件商店需要内核升级面板；Docker 应用页为 `None`。
+    pub upgrade: Option<UpgradeHint>,
     pub can_install: bool,
 }
 
 /// 拉取目录快照并装配视图（含插件行的可安装状态与升级提示）。
-pub(crate) async fn load_view(state: &Arc<AppState>, force: bool) -> Result<StoreView, AppError> {
+pub(crate) async fn load_view(
+    state: &Arc<AppState>,
+    force: bool,
+    scope: CatalogScope,
+) -> Result<StoreView, AppError> {
     if !state.cfg.catalog.enabled {
         return Err(AppError::NotFound("商店目录未启用".into()));
     }
     let worker = Arc::clone(state);
+    let include_upgrade = matches!(
+        scope,
+        CatalogScope::PluginsAndUpgrades | CatalogScope::KernelUpgrades | CatalogScope::All
+    );
     let (snap, latest) = handlers::blocking_fs(move || {
         let catalog = worker.catalog();
-        let snap = catalog.snapshot(force);
-        let latest = catalog.latest_upgrade(
-            skiff_app::commands::upgrade::KERNEL_VERSION,
-            skiff_app::commands::upgrade::host_arch(),
-        );
+        let snap = catalog.snapshot_scoped(force, scope);
+        let latest = include_upgrade.then(|| {
+            catalog.latest_upgrade(
+                skiff_app::commands::upgrade::KERNEL_VERSION,
+                skiff_app::commands::upgrade::host_arch(),
+            )
+        });
         (snap, latest)
     })
     .await?;
+    let latest = latest.flatten();
 
     // 只有公钥已配置且目录没有被拒时才给安装入口：未配置公钥的目录无法完成包验签。
     let can_install = snap.key_configured
@@ -54,7 +66,7 @@ pub(crate) async fn load_view(state: &Arc<AppState>, force: bool) -> Result<Stor
         .map(|p| p.entry.version.clone())
         .unwrap_or_default();
     let can_download = !available.is_empty() && can_install;
-    let upgrade = UpgradeHint {
+    let upgrade = include_upgrade.then(|| UpgradeHint {
         current: skiff_app::commands::upgrade::KERNEL_VERSION.to_string(),
         arch: skiff_app::commands::upgrade::host_arch().to_string(),
         available,
@@ -80,7 +92,7 @@ pub(crate) async fn load_view(state: &Arc<AppState>, force: bool) -> Result<Stor
             String::new()
         },
         can_download,
-    };
+    });
     // 版本选择器：一个 id 只有一个可安装版本（未 yank、未吊销的最大版本）；
     // 与安装 POST 共用 `installable_versions`，页面显示哪个就装哪个。
     let mut plugins = snap.entries.plugins.clone();

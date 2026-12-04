@@ -28,6 +28,8 @@ pub struct HttpReply {
     pub body: Vec<u8>,
     pub etag: Option<String>,
     pub last_modified: Option<String>,
+    /// 跟随重定向后的最终地址。相对包/组件地址必须按它解析，而不是按配置地址。
+    pub final_url: Option<String>,
 }
 
 pub trait Transport: Send + Sync {
@@ -161,6 +163,7 @@ impl Transport for UreqTransport {
 
 fn read_reply(resp: ureq::Response, limit: u64) -> HttpReply {
     let status = resp.status();
+    let final_url = Some(resp.get_url().to_string());
     let header = |name: &str| resp.header(name).map(str::to_string);
     let (etag, last_modified) = (header("etag"), header("last-modified"));
     let mut body = Vec::new();
@@ -171,6 +174,7 @@ fn read_reply(resp: ureq::Response, limit: u64) -> HttpReply {
         body,
         etag,
         last_modified,
+        final_url,
     }
 }
 

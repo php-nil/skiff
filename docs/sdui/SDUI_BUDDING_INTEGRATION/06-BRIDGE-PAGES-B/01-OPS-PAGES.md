@@ -148,18 +148,18 @@
 
 ### 5.15 商店（第八批）
 
-- `GET /{p}/plugins/store` 交付 budding 壳页；旧 SSR 商店页已删除（2026-11-18）；目录状态、四类条目与升级包入口由 `/{p}/plugins/store` 壳页读 `/ui/v1/store` 渲染。
-- `GET /ui/v1/store?refresh=1` 与旧页面共用 `store::load_view`：同一目录快照、同一可安装版本判定与升级提示。
+- `GET /{p}/plugins/store` 与 `GET /{p}/docker/store` 交付 budding 壳页；旧 SSR 商店页已删除（2026-11-18）。插件页只展示插件 + 内核升级通道，Docker 页只展示应用模板；两端各自读 `/ui/v1/store` 渲染。
+- `GET /ui/v1/store?scope=plugins|docker_apps&q=&cat=&page=&refresh=1` 与旧页面共用 `store::load_view`：同一目录快照、同一可安装版本判定与升级提示；插件页按 `plugins`（+`kernel_upgrades`）取数，Docker 页只取 `docker_apps`。
 - 安装分两步，均复用旧链路与审计：
   1. `POST /ui/v1/store/plugins/{id}/install` → 调用 `store::prepare`（下载、摘要/大小、验签、版本与降级校验），返回权限确认数据；审计动作与旧表单一致（`store.install`）。
   2. `POST /ui/v1/plugins/confirm` → 调用 `plugins::verify_for_confirm` + `commit_install`（同一信任判定、授权落库、暂存包清理），是安装的唯一收尾入口。
 - 进度：下载验签是单次同步请求，前端只给「正在下载并验签」占位提示，不引入 SSE/轮询。
-- 骨架：`GET /ui/v1/store?with_schema=true` 由 `handlers/ui/store_page.rs` 产出（四类分区的表格 + 升级通道），壳脚本只 fetch；`storeSchema` / `storeItemTable` 已删。安装动作留在脚本（`skiffStoreInstall` → `skiffStoreConfirm` 两步串行，第二步依赖第一步回传的一次性 token）。
+- 骨架：`GET /ui/v1/store?with_schema=true` 由 `handlers/ui/store_page.rs` 产出（单分区表格 + 搜索/分类/分页 + 插件页升级通道），壳脚本只 fetch；`storeSchema` / `storeItemTable` 已删。安装动作留在脚本（`skiffStoreInstall` → `skiffStoreConfirm` 两步串行，第二步依赖第一步回传的一次性 token）。
 - 升级包下载（第二十五批）：`POST /ui/v1/store/upgrades/{version}/download`（Admin + `x-csrf-token`）走 `store::apply_upgrade_download`——同一目录启用/公钥判定、同一暂存与 sha256 校验、同一 `upgrade.download` 审计；成功返回 `{version,arch,channel,source,sha256,size,path,reused}`。商店页在 `upgrade.can_download` 时给出原生下载按钮，不再跳旧页。
 
 **字段表（冻结，只增不改）**
 
-`GET /ui/v1/store` → `{ "data": { state, message, channel, seq, fetched_at, source, allow_unsigned, key_configured, can_install, total, sections[], upgrade } }`
+`GET /ui/v1/store` → `{ "data": { state, message, channel, seq, fetched_at, source, allow_unsigned, key_configured, can_install, scope, q, cat, categories[], page, pages, total, sections[], upgrade } }`
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
@@ -168,9 +168,13 @@
 | `channel` / `seq` / `fetched_at` / `source` | string | 目录元信息；空值由前端显示 `—` |
 | `allow_unsigned` / `key_configured` | bool | 开发态放行 / 固定公钥已配置 |
 | `can_install` | bool | 插件分区是否给安装入口 |
-| `total` | number | 四类条目合计 |
-| `sections[]` | array | `{title, hint, installable, items[]}`，固定四项顺序：插件 / 应用模板 / 运行环境 / 升级通道 |
-| `sections[].items[]` | array | `{name, version, source, updated_at, compatibility, note, warn, installable, action, install_note}` |
+| `scope` | string | `plugins` / `docker_apps`，决定页面分区与筛选表单 base |
+| `q` / `cat` | string | 当前关键字与分类筛选（原样回填表单） |
+| `categories[]` | array | 当前分区的分类选项（服务端从条目去重收集） |
+| `page` / `pages` | number | 当前页与总页数（每页 20 条） |
+| `total` | number | 当前过滤条件下的条目数 |
+| `sections[]` | array | `{title, hint, installable, items[]}`；插件页为「插件」，Docker 页为「应用模板」 |
+| `sections[].items[]` | array | `{name, display_name, version, version_count, versions, categories, source, updated_at, compatibility, note, warn, installable, action, install_note}` |
 | `upgrade` | object | `{current, arch, available, channel, min_from, changelog_url, note, can_download}` |
 
 `POST /ui/v1/store/plugins/{id}/install` body `{version?}` → `{ "data": { token, id, name, version, api, key_id, signed, permissions[], resources[], interop_provides[], interop_consumes[], requires[], egress[], channel, source } }`
