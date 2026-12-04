@@ -108,8 +108,8 @@
 | `run` | 立即执行一次 | `POST /ui/v1/tasks/{id}/run` |
 | `cancel` | 取消进行中的作业/配额 | `POST /ui/v1/jobs/{id}/cancel`、`/{p}/files/quotas/cancel` |
 | `retry` | 重试失败作业 | `POST /ui/v1/jobs/{id}/retry` |
-| `install` | 安装扩展、组件或包 | `POST /ui/v1/store/plugins/{id}/install`（返回确认数据）、`/ui/v1/web/install`、`/ui/v1/runtimes/{id}/extensions` |
-| `confirm` | 落实上一步的暂存结果 | `POST /ui/v1/plugins/confirm`（凭 24 位令牌提交） |
+| `install` | 安装扩展、组件或包 | `POST /ui/v1/store/plugins/{id}/install`（提交 `plugin.prepare` 作业）、`/ui/v1/web/install`、`/ui/v1/runtimes/{id}/extensions` |
+| `confirm` | 落实上一步的暂存结果 | `POST /ui/v1/plugins/confirm`（凭 24 位令牌提交 `plugin.install` 作业） |
 | `restore` / `purge` / `clear` | 回收站恢复/彻底删除/清空 | `POST /{p}/files/trash/restore\|purge\|clear` |
 | `pull` | 拉取镜像 | `POST /ui/v1/images/pull` |
 | `validate` / `up` / `down` | Compose 校验/启动/停止 | `POST /ui/v1/compose/validate\|up\|down` |

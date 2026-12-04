@@ -138,10 +138,10 @@ pub async fn store(
     Ok(resp)
 }
 
-/// `POST /ui/v1/store/plugins/{id}/install`：下载并验签，返回权限确认数据。
+/// `POST /ui/v1/store/plugins/{id}/install`：提交下载 + 验签作业，返回 `job_id`。
 ///
-/// 与旧表单入口共用 `store::prepare`、同一审计动作与同一权限（`PluginManage`）；
-/// 真正的安装要再调 `POST /ui/v1/plugins/confirm`（与旧确认页同一条收尾路径）。
+/// 权限/开关等前置拒绝仍同步返回（不产生作业）；真正的下载、校验与验签放进
+/// `plugin.prepare` 作业，页面轮询 `/ui/v1/plugins/install/{job_id}` 获取确认数据。
 pub async fn store_install(
     State(state): State<Arc<AppState>>,
     UiAuthUser(user): UiAuthUser,
@@ -173,65 +173,15 @@ pub async fn store_install(
         data_dir: state.cfg.data_dir.clone(),
         admin_fs: state.admin_fs_arc(),
     };
-    let worker = Arc::clone(&state);
-    let prepared = match handlers::blocking_fs(move || {
-        skiff_app::commands::store::prepare(worker.catalog(), worker.db(), &req)
-    })
-    .await?
-    {
-        Ok(prepared) => prepared,
-        Err(e) => {
-            handlers::store::audit(
-                &state,
-                &user,
-                &ip,
-                &id,
-                "fail",
-                &format!("reason={} {e}", e.reason()),
-            );
-            return Err(ApiError(AppError::BadRequest(e.message())));
-        }
-    };
-    let meta = &prepared.trust.meta;
-    handlers::store::audit(
-        &state,
-        &user,
-        &ip,
-        &meta.manifest.id,
-        "ok",
-        &format!(
-            "reason=prepared version={} channel={} source={}",
-            meta.manifest.version, prepared.channel, prepared.source
-        ),
-    );
-    let mut resources = meta.manifest.resource_hints.clone();
-    resources.extend(meta.manifest.interop_resource_hints());
-    resources.sort();
-    resources.dedup();
-    let (required_resources, optional_resources): (Vec<String>, Vec<String>) = resources
-        .iter()
-        .cloned()
-        .partition(|h| meta.manifest.is_required_resource(h));
-    let (interop_provides, interop_consumes) = handlers::plugins::interop_rows(&meta.manifest);
+    let actor = handlers::audit_actor(&state, &user, &parts);
+    let job =
+        skiff_app::commands::store::start_prepare_job(&state, req, actor, user.user.role.as_str())
+            .map_err(|e| ApiError(e.into()))?;
     let mut resp = Json(json!({
         "data": {
-            "token": prepared.token,
-            "id": meta.manifest.id,
-            "name": meta.manifest.name,
-            "version": meta.manifest.version,
-            "api": meta.manifest.api,
-            "key_id": meta.key_id,
-            "signed": meta.signature_verified,
-            "permissions": meta.manifest.permission_strings(),
-            "resources": resources,
-            "required_resources": required_resources,
-            "optional_resources": optional_resources,
-            "interop_provides": interop_provides,
-            "interop_consumes": interop_consumes,
-            "requires": meta.manifest.requires_str(),
-            "egress": meta.manifest.network_egress,
-            "channel": prepared.channel,
-            "source": prepared.source,
+            "job_id": job.id,
+            "id": id,
+            "status": job.status.as_str(),
         }
     }))
     .into_response();

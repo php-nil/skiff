@@ -130,14 +130,18 @@ P2 只补「插件」这一类：已验证目录条目可在商店页直接进�
 ### 12.1 安装链路
 
 ```text
-商店页「安装」→ 权限判定（PluginManage）→ 目录条目兼容性预检
+商店页「安装」→ 权限判定（PluginManage）→ 提交 `plugin.prepare` 作业
   → 按条目摘要下载 blob（`blobs/sha256/<sha>`）→ 校验大小 + sha256
   → 写 `<data_dir>/plugins/.incoming/<token>.wbpkg`（0600，`.part` 原子 rename）
-  → `resolve_trust` 验签 → 权限确认页 → POST /plugins/confirm → install_package
+  → `resolve_trust` 验签 → 作业结果带权限确认数据
+  → 页面轮询 `GET /ui/v1/plugins/install/{job_id}` 取确认数据 → 确认页
+  → POST /plugins/confirm 提交 `plugin.install` 作业 → install_package
 ```
 
-- 下载与校验在 `skiff_app::commands::store::prepare`（阻塞线程池），页面与审计在
-  `crates/web/src/handlers/store.rs`；确认页直接复用既有模板与 `/plugins/confirm`。
+- 两段都是任务中心作业（`plugin.prepare` / `plugin.install`，`target_type=plugin`），
+  下载与验签在 `skiff_app::commands::store::prepare`（`spawn_blocking`），
+  安装执行体在 `skiff_app::commands::plugin::start_install_job`；页面只提交与轮询，
+  进度、失败原因与审计统一落在作业记录里。
 - 任一步失败都删除暂存文件及 `.part`，不存在「已下载未装」或「半装」残留。
 - 放弃权限确认页会遗留暂存包：`.incoming` 有 24 小时 TTL，进程启动与每次 `prepare` 前各扫一次，
   删除超期的 `.wbpkg` / `.part`（目录内其它文件不动，删除失败只留痕）；未过期的暂存不受影响。

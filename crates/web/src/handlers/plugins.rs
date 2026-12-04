@@ -231,54 +231,6 @@ pub(crate) fn verify_for_confirm(
     Ok(trust)
 }
 
-/// 安装包并统一留痕：成功/失败都写 `plugin.install` 审计，并清理 `.incoming` 暂存。
-///
-/// 首次安装（确认页提交）与重装/升级（跳过确认页）共用这一条收尾路径，
-/// 避免两个入口的审计字段、临时文件清理和错误话术各写一遍。
-pub(crate) async fn commit_install(
-    state: &AppState,
-    user: &skiff_app::CurrentUser,
-    ip: &str,
-    path: &FsPath,
-    opts: &skiff_plugin::InstallOptions,
-    fail_id: &str,
-) -> Result<(), AppError> {
-    let tasks = state.tasks().cloned();
-    let result = skiff_app::commands::plugin::install_with_tasks(
-        state.db(),
-        &state.cfg.data_dir,
-        path,
-        opts,
-        tasks.as_ref(),
-        state.admin_fs(),
-    )
-    .await;
-    match &result {
-        Ok(info) => {
-            state.audit_or_log(
-                &user.user.username,
-                ip,
-                "plugin.install",
-                &info.id,
-                "ok",
-                &skiff_app::commands::plugin::install_detail(info),
-            );
-        }
-        Err(e) => {
-            state.audit_or_log(
-                &user.user.username,
-                ip,
-                "plugin.install",
-                fail_id,
-                "fail",
-                &e.to_string(),
-            );
-        }
-    }
-    result
-        .map(|_| ())
-        .map_err(|e| AppError::BadRequest(e.to_string()))
-}
 /// 启停插件的共用实现：停用先停进程，再落库并审计；返回新状态。
 pub(crate) async fn apply_toggle(
     state: &Arc<AppState>,

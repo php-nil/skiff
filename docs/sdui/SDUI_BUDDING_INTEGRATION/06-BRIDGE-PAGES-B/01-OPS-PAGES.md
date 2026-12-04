@@ -150,10 +150,10 @@
 
 - `GET /{p}/plugins/store` 与 `GET /{p}/docker/store` 交付 budding 壳页；旧 SSR 商店页已删除（2026-11-18）。插件页只展示插件 + 内核升级通道，Docker 页只展示应用模板；两端各自读 `/ui/v1/store` 渲染。
 - `GET /ui/v1/store?scope=plugins|docker_apps&q=&cat=&page=&refresh=1` 与旧页面共用 `store::load_view`：同一目录快照、同一可安装版本判定与升级提示；插件页按 `plugins`（+`kernel_upgrades`）取数，Docker 页只取 `docker_apps`。
-- 安装分两步，均复用旧链路与审计：
-  1. `POST /ui/v1/store/plugins/{id}/install` → 调用 `store::prepare`（下载、摘要/大小、验签、版本与降级校验），返回权限确认数据；审计动作与旧表单一致（`store.install`）。
-  2. `POST /ui/v1/plugins/confirm` → 调用 `plugins::verify_for_confirm` + `commit_install`（同一信任判定、授权落库、暂存包清理），是安装的唯一收尾入口。
-- 进度：下载验签是单次同步请求，前端只给「正在下载并验签」占位提示，不引入 SSE/轮询。
+- 安装分两段任务（任务中心作业，`target_type=plugin`）：
+  1. `POST /ui/v1/store/plugins/{id}/install` → 提交 `plugin.prepare` 作业并立即返回 `{job_id}`；作业内调用 `store::prepare`（下载、摘要/大小、验签、版本与降级校验），成功结果带权限确认数据；审计动作与旧链路一致（`store.install`）。
+  2. `POST /ui/v1/plugins/confirm` → 同步校验令牌/信任/兼容性后提交 `plugin.install` 作业并返回 `{job_id}`；作业内执行安装、授权落库与暂存包清理（`plugin.install` 审计）。
+- 进度：页面提交后轮询 `GET /ui/v1/plugins/install/{job_id}`（准备/安装两段共用），按 `status` 展示进行中/失败原因；成功时准备段读 `result.confirmation` 渲染确认页，安装段读 `result.id` 并跳转 `redirect_to`。
 - 骨架：`GET /ui/v1/store?with_schema=true` 由 `handlers/ui/store_page.rs` 产出（单分区表格 + 搜索/分类/分页 + 插件页升级通道），壳脚本只 fetch；`storeSchema` / `storeItemTable` 已删。安装动作留在脚本（`skiffStoreInstall` → `skiffStoreConfirm` 两步串行，第二步依赖第一步回传的一次性 token）。
 - 升级包下载（第二十五批）：`POST /ui/v1/store/upgrades/{version}/download`（Admin + `x-csrf-token`）走 `store::apply_upgrade_download`——同一目录启用/公钥判定、同一暂存与 sha256 校验、同一 `upgrade.download` 审计；成功返回 `{version,arch,channel,source,sha256,size,path,reused}`。商店页在 `upgrade.can_download` 时给出原生下载按钮，不再跳旧页。
 
@@ -177,9 +177,13 @@
 | `sections[].items[]` | array | `{name, display_name, version, version_count, versions, categories, source, updated_at, compatibility, note, warn, installable, action, install_note}` |
 | `upgrade` | object | `{current, arch, available, channel, min_from, changelog_url, note, can_download}` |
 
-`POST /ui/v1/store/plugins/{id}/install` body `{version?}` → `{ "data": { token, id, name, version, api, key_id, signed, permissions[], resources[], interop_provides[], interop_consumes[], requires[], egress[], channel, source } }`
+`POST /ui/v1/store/plugins/{id}/install` body `{version?}` → `{ "data": { job_id, id, status } }`
 
-`POST /ui/v1/plugins/confirm` body `{token, grant[], resource[], extra_resource}` → `{ "data": { id, redirect_to } }`
+`GET /ui/v1/plugins/install/{job_id}` → `{ "data": { job_id, kind, status, phase, phase_label, progress, error, result, redirect_to } }`；`kind` 为 `plugin.prepare` 或 `plugin.install`，`status` 为 `queued` / `running` / `succeeded` / `failed` / `cancelled`。
+
+准备段 `result.confirmation` = `{ token, id, name, version, api, key_id, signed, permissions[], resources[], required_resources[], optional_resources[], interop_provides[], interop_consumes[], requires[], egress[], channel, source }`
+
+`POST /ui/v1/plugins/confirm` body `{token, grant[], resource[], extra_resource}` → `{ "data": { job_id, id, status } }`；作业成功后轮询结果含 `result.id` 与 `redirect_to`。
 
 错误码：目录未启用 404 `lookup.not_found`；未配公钥 / 包校验或版本失败 400 `shape.invalid`；无 `PluginManage` 403 `auth.forbidden`；CSRF 失败 403 `auth.csrf_invalid`。
 

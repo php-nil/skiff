@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
+use serde_json::{json, Value};
 use skiff_pkgfmt::manifest::api_compatible;
 use skiff_plugin::TrustDecision;
 use skiff_store::Db;
@@ -18,8 +19,10 @@ use tracing::info;
 
 use crate::admin_fs::AdminFs;
 use crate::catalog::{CatalogService, DownloadError, PluginPackage};
-use crate::commands::incoming;
+use crate::commands::{incoming, Actor};
+use crate::jobs::{Job, JobError, JobSubmit, KIND_PLUGIN_PREPARE, TARGET_PLUGIN};
 use crate::tasks::KERNEL_API;
+use crate::AppState;
 
 /// 暂存包最长保留时长：放弃权限确认页后由启动/准备安装前的清扫回收。
 pub const INCOMING_TTL: Duration = Duration::from_secs(24 * 60 * 60);
@@ -227,6 +230,136 @@ pub fn prepare(
         channel: package.channel,
         source: package.base,
     })
+}
+
+/// 商店安装的审计动作：下载/验签成功与各类拒绝都落这一条（与旧链路同口径）。
+const AUDIT_STORE_INSTALL: &str = "store.install";
+
+/// 暂存完成后的权限确认数据：确认页与 `/ui/v1` 的轮询结果共用这一份形状。
+///
+/// 只放确认页需要的事实，不放暂存路径等内部细节；令牌是确认安装的唯一凭据。
+pub fn confirmation_json(prepared: &PreparedInstall) -> Value {
+    let meta = &prepared.trust.meta;
+    let mut resources = meta.manifest.resource_hints.clone();
+    resources.extend(meta.manifest.interop_resource_hints());
+    resources.sort();
+    resources.dedup();
+    let (required_resources, optional_resources): (Vec<String>, Vec<String>) = resources
+        .iter()
+        .cloned()
+        .partition(|h| meta.manifest.is_required_resource(h));
+    let interop_provides: Vec<String> = meta
+        .manifest
+        .interop
+        .provides
+        .iter()
+        .map(|p| match p.label.as_deref().map(str::trim) {
+            Some(l) if !l.is_empty() => format!("{} · {}", p.method, l),
+            _ => p.method.clone(),
+        })
+        .collect();
+    let interop_consumes = meta.manifest.interop.consumes.clone();
+    json!({
+        "token": prepared.token,
+        "id": meta.manifest.id,
+        "name": meta.manifest.name,
+        "version": meta.manifest.version,
+        "api": meta.manifest.api,
+        "key_id": meta.key_id,
+        "signed": meta.signature_verified,
+        "permissions": meta.manifest.permission_strings(),
+        "resources": resources,
+        "required_resources": required_resources,
+        "optional_resources": optional_resources,
+        "interop_provides": interop_provides,
+        "interop_consumes": interop_consumes,
+        "requires": meta.manifest.requires_str(),
+        "egress": meta.manifest.network_egress,
+        "channel": prepared.channel,
+        "source": prepared.source,
+    })
+}
+
+/// 提交商店安装第一阶段作业：下载 + 校验 + 验签，成功后结果带确认数据。
+///
+/// 做阻塞 I/O，执行体放进 `spawn_blocking`；提交接口立即拿到 `job_id`，
+/// 页面按 `plugin.prepare` 作业轮询进度与结果。同一插件已有活跃作业时由
+/// `JobService` 的原子唯一索引拒绝（`JobError::Busy`）。
+pub fn start_prepare_job(
+    state: &Arc<AppState>,
+    req: StoreInstallRequest,
+    actor: Actor,
+    role: &str,
+) -> Result<Job, JobError> {
+    let plugin_id = req.plugin_id.clone();
+    let version = req.version.clone().unwrap_or_default();
+    let job = state.jobs().submit(JobSubmit {
+        kind: KIND_PLUGIN_PREPARE.into(),
+        target_type: TARGET_PLUGIN.into(),
+        target_id: plugin_id.clone(),
+        title: format!("安装插件 {plugin_id}"),
+        params: json!({ "plugin_id": plugin_id, "version": version }),
+        created_by: actor.username.clone(),
+        created_by_role: role.to_string(),
+        requester_ip: actor.ip.clone(),
+        // 下载是单次阻塞调用，没有可插入的取消边界；如实标记为不可中断。
+        cancellable: false,
+    })?;
+    let state = Arc::clone(state);
+    let job_id = job.id.clone();
+    tokio::spawn(async move {
+        state
+            .jobs()
+            .set_phase(&job_id, "prepare", "下载并验签插件包", 40, false);
+        let worker = Arc::clone(&state);
+        let prepared =
+            tokio::task::spawn_blocking(move || prepare(worker.catalog(), worker.db(), &req)).await;
+        match prepared {
+            Ok(Ok(prepared)) => {
+                let meta = &prepared.trust.meta;
+                state.audit_or_log(
+                    &actor.username,
+                    &actor.ip,
+                    AUDIT_STORE_INSTALL,
+                    &meta.manifest.id,
+                    "ok",
+                    &format!(
+                        "reason=prepared version={} channel={} source={}",
+                        meta.manifest.version, prepared.channel, prepared.source
+                    ),
+                );
+                state.jobs().finish_ok(
+                    &job_id,
+                    "下载并验签完成，等待权限确认",
+                    json!({ "confirmation": confirmation_json(&prepared) }),
+                );
+            }
+            Ok(Err(e)) => {
+                state.audit_or_log(
+                    &actor.username,
+                    &actor.ip,
+                    AUDIT_STORE_INSTALL,
+                    &plugin_id,
+                    "fail",
+                    &format!("reason={} {e}", e.reason()),
+                );
+                state.jobs().finish_err(&job_id, e.reason(), &e.message());
+            }
+            Err(join) => {
+                let detail = format!("下载任务异常终止：{join}");
+                state.audit_or_log(
+                    &actor.username,
+                    &actor.ip,
+                    AUDIT_STORE_INSTALL,
+                    &plugin_id,
+                    "fail",
+                    &format!("reason=internal {detail}"),
+                );
+                state.jobs().finish_err(&job_id, "internal", &detail);
+            }
+        }
+    });
+    Ok(job)
 }
 
 /// 安装前兼容性：内核 API、能力面、版本（降级拒绝）。

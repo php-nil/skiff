@@ -7,13 +7,17 @@
 //! CLI 是独立进程，没有 `AppState`/Supervisor/任务服务，因此这些函数只依赖
 //! `&Db` + 数据根，任务服务作为可选协作者传入。
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use serde_json::json;
 use skiff_plugin::{InstallOptions, InstalledInfo};
 use skiff_store::Db;
 
+use crate::commands::Actor;
+use crate::jobs::{Job, JobError, JobSubmit, KIND_PLUGIN_INSTALL, TARGET_PLUGIN};
 use crate::tasks::TaskService;
+use crate::AppState;
 
 #[derive(Debug)]
 pub enum PluginCommandError {
@@ -89,6 +93,78 @@ pub async fn install_with_tasks(
         tasks.sync_manifest_tasks().await;
     }
     Ok(info)
+}
+
+/// 提交安装第二阶段作业：权限确认后真正写包、授权并同步任务。
+///
+/// 提交接口立即返回 `job_id`，页面轮询同一作业记录；成功/失败都写
+/// `plugin.install` 审计（与旧同步链路同口径）。安装体不可中断，标记为不可取消。
+pub fn start_install_job(
+    state: &Arc<AppState>,
+    plugin_id: &str,
+    path: PathBuf,
+    opts: InstallOptions,
+    actor: Actor,
+    role: &str,
+) -> Result<Job, JobError> {
+    let job = state.jobs().submit(JobSubmit {
+        kind: KIND_PLUGIN_INSTALL.into(),
+        target_type: TARGET_PLUGIN.into(),
+        target_id: plugin_id.to_string(),
+        title: format!("安装插件 {plugin_id}"),
+        params: json!({ "plugin_id": plugin_id }),
+        created_by: actor.username.clone(),
+        created_by_role: role.to_string(),
+        requester_ip: actor.ip.clone(),
+        cancellable: false,
+    })?;
+    let state = Arc::clone(state);
+    let job_id = job.id.clone();
+    let fail_id = plugin_id.to_string();
+    tokio::spawn(async move {
+        state
+            .jobs()
+            .set_phase(&job_id, "install", "写入插件包并授权", 60, false);
+        let tasks = state.tasks().cloned();
+        let result = install_with_tasks(
+            state.db(),
+            &state.cfg.data_dir,
+            &path,
+            &opts,
+            tasks.as_ref(),
+            state.admin_fs(),
+        )
+        .await;
+        match result {
+            Ok(info) => {
+                state.audit_or_log(
+                    &actor.username,
+                    &actor.ip,
+                    "plugin.install",
+                    &info.id,
+                    "ok",
+                    &install_detail(&info),
+                );
+                state.jobs().finish_ok(
+                    &job_id,
+                    "插件安装完成",
+                    json!({ "id": info.id, "version": info.version, "name": info.name }),
+                );
+            }
+            Err(e) => {
+                state.audit_or_log(
+                    &actor.username,
+                    &actor.ip,
+                    "plugin.install",
+                    &fail_id,
+                    "fail",
+                    &e.to_string(),
+                );
+                state.jobs().finish_err(&job_id, "install", &e.to_string());
+            }
+        }
+    });
+    Ok(job)
 }
 
 /// 卸载收尾（不含停进程）：删包/数据 → 回收任务 → 清菜单偏好。

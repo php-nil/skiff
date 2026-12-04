@@ -221,6 +221,19 @@ impl From<skiff_store::StoreError> for AppError {
     }
 }
 
+/// 作业领域错误 → HTTP 语义：同目标活跃作业是 409，作业不存在是 404。
+impl From<skiff_app::jobs::JobError> for AppError {
+    fn from(e: skiff_app::jobs::JobError) -> Self {
+        use skiff_app::jobs::JobError as Job;
+        match e {
+            Job::Busy(m) => AppError::Conflict(m),
+            Job::NotFound(m) => AppError::NotFound(m),
+            Job::BadRequest(m) => AppError::BadRequest(m),
+            Job::Store(m) => AppError::Internal(m),
+        }
+    }
+}
+
 /// 菜单领域错误：数据层失败沿用 StoreError 的映射，序列化失败按 500。
 impl From<skiff_app::menu::MenuError> for AppError {
     fn from(e: skiff_app::menu::MenuError) -> Self {

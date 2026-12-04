@@ -2032,14 +2032,62 @@
       });
   }
 
+  /// 轮询插件安装作业（准备/安装两段共用）。
+  /// 返回的 Promise 在 succeeded 时给出 `data.result`，失败/取消时 reject 可读原因。
+  function pollPluginJob(jobId) {
+    var url = apiBase + '/plugins/install/' + encodeURIComponent(jobId);
+    var attempts = 0;
+    return new Promise(function (resolve, reject) {
+      function tick() {
+        attempts += 1;
+        fetch(url, {
+          method: 'GET',
+          credentials: 'same-origin',
+          headers: { Accept: 'application/json' }
+        })
+          .then(function (resp) {
+            return readJson(resp).then(function (body) {
+              return { status: resp.status, body: body };
+            });
+          })
+          .then(function (res) {
+            if (res.status === 401) {
+              showSessionExpired();
+              reject(new Error('登录状态已失效，正在跳转到登录页。'));
+              return;
+            }
+            if (res.status !== 200 || !res.body || !res.body.data) {
+              reject(new Error(errorMessage(res)));
+              return;
+            }
+            var data = res.body.data;
+            if (data.status === 'succeeded') {
+              resolve(data);
+              return;
+            }
+            if (data.status === 'failed' || data.status === 'cancelled') {
+              reject(new Error(data.error || (data.status === 'cancelled' ? '任务已取消' : '任务失败')));
+              return;
+            }
+            if (attempts > 900) {
+              reject(new Error('安装任务超时，请到任务中心查看进度。'));
+              return;
+            }
+            setTimeout(tick, 800);
+          })
+          .catch(reject);
+      }
+      tick();
+    });
+  }
+
   function storeInstall(args, ctx, runtime) {
     if (!args || args.installable === false) {
       toast((args && args.install_note) || '该条目当前不可安装', 'warning');
       return Promise.resolve();
     }
     var name = args.name;
-    // 下载 + 验签是同步阻塞的单次请求，暂无进度事件；用明确提示占位。
-    toast('正在下载并验签 ' + name + ' ' + (args.version || '') + '，请稍候…', 'info');
+    toast('已提交安装任务：下载并验签 ' + name + ' ' + (args.version || '') + '，请稍候…', 'info');
     return fetch(apiBase + '/store/plugins/' + encodeURIComponent(name) + '/install', {
       method: 'POST',
       credentials: 'same-origin',
@@ -2056,18 +2104,25 @@
         });
       })
       .then(function (res) {
-        if (res.status !== 200 || !res.body || !res.body.data) {
+        if (res.status !== 200 || !res.body || !res.body.data || !res.body.data.job_id) {
           toast(errorMessage(res), 'error');
           return;
         }
-        pendingInstall = res.body.data;
-        pendingConfirm = res.body.data;
-        if (runtime && typeof runtime.navigateTo === 'function') {
-          runtime.navigateTo({ path: prefix + '/plugins/store/confirm' });
-          return;
-        }
-        // 兜底：没有路由能力时退回商店页（避免二次嵌入另一个 Vue 实例）。
-        window.location.href = prefix + '/plugins/store';
+        return pollPluginJob(res.body.data.job_id).then(function (data) {
+          var confirmation = data.result && data.result.confirmation;
+          if (!confirmation) {
+            toast('安装准备完成但缺少确认数据，请返回商店重试。', 'error');
+            return;
+          }
+          pendingInstall = confirmation;
+          pendingConfirm = confirmation;
+          if (runtime && typeof runtime.navigateTo === 'function') {
+            runtime.navigateTo({ path: prefix + '/plugins/store/confirm' });
+            return;
+          }
+          // 兜底：没有路由能力时退回商店页（避免二次嵌入另一个 Vue 实例）。
+          window.location.href = prefix + '/plugins/store';
+        });
       })
       .catch(function (error) {
         toast('安装准备失败：' + (error && error.message ? error.message : String(error)), 'error');
@@ -2138,6 +2193,7 @@
       return Promise.resolve();
     }
     var data = pendingInstall;
+    toast('已提交安装任务，正在写入插件包…', 'info');
     return fetch(apiBase + '/plugins/confirm', {
       method: 'POST',
       credentials: 'same-origin',
@@ -2159,14 +2215,16 @@
         });
       })
       .then(function (res) {
-        if (res.status !== 200) {
+        if (res.status !== 200 || !res.body || !res.body.data || !res.body.data.job_id) {
           toast(errorMessage(res), 'error');
           return;
         }
-        pendingInstall = null;
-        pendingConfirm = null;
-        toast('插件已安装', 'success');
-        location.assign((res.body && res.body.data && res.body.data.redirect_to) || prefix + '/plugins/installed');
+        return pollPluginJob(res.body.data.job_id).then(function (done) {
+          pendingInstall = null;
+          pendingConfirm = null;
+          toast('插件已安装', 'success');
+          location.assign(done.redirect_to || prefix + '/plugins/installed');
+        });
       })
       .catch(function (error) {
         toast('安装失败：' + (error && error.message ? error.message : String(error)), 'error');

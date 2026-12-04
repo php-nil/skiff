@@ -2,6 +2,20 @@
 
 use crate::common::*;
 
+/// 等待作业进入终态。安装入口只负责提交，执行体由处理器 `tokio::spawn`；
+/// 测试与页面一样轮询同一个事实源（`jobs` 表）拿最终结果。
+async fn wait_job(state: &skiff_app::AppState, job_id: &str) -> skiff_app::jobs::Job {
+    for _ in 0..1000 {
+        if let Some(job) = state.jobs().get(job_id) {
+            if job.status.terminal() {
+                return job;
+            }
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    panic!("作业 {job_id} 未在超时内结束");
+}
+
 /// 商店安装入口：viewer 无权安装，必须 403 且落 `store.install` deny 审计。
 #[tokio::test]
 async fn store_install_requires_plugin_manage_permission() {
@@ -94,7 +108,8 @@ async fn store_install_requires_configured_key() {
     );
 }
 
-/// 目录不可用（无镜像/无缓存）时拒绝安装：失败原因落审计、按输入错误拒绝、不留暂存文件。
+/// 目录不可用（无镜像/无缓存）时拒绝安装：提交即返回 `job_id`，作业失败并落审计，
+/// 不留暂存文件；轮询接口能看到失败原因。
 #[tokio::test]
 async fn store_install_rejects_without_verified_catalog() {
     let key = skiff_pkgfmt::SigningKey::generate();
@@ -129,13 +144,26 @@ async fn store_install_rejects_without_verified_catalog() {
         )
         .await
         .unwrap();
-    assert_eq!(
-        resp.status(),
-        StatusCode::BAD_REQUEST,
-        "目录不可用必须按输入错误拒绝"
-    );
+    assert_eq!(resp.status(), StatusCode::OK, "提交安装作业应成功");
     let text = body_text(resp).await;
-    assert!(!text.is_empty(), "失败必须给出可读原因");
+    let v: serde_json::Value = serde_json::from_str(&text).unwrap();
+    let job_id = v["data"]["job_id"]
+        .as_str()
+        .expect("安装入口必须返回 job_id")
+        .to_string();
+    let job = wait_job(&h.state, &job_id).await;
+    assert_eq!(
+        job.status,
+        skiff_app::jobs::JobStatus::Failed,
+        "目录不可用必须让作业失败: {job:?}"
+    );
+    assert!(
+        job.error_detail
+            .as_deref()
+            .unwrap_or("")
+            .contains("not_found"),
+        "失败原因必须可读: {job:?}"
+    );
     let audit = h.state.db().recent_audit(10).unwrap();
     assert!(
         audit.iter().any(|e| e.action == "store.install"
@@ -148,6 +176,33 @@ async fn store_install_rejects_without_verified_catalog() {
         .map(|it| it.count())
         .unwrap_or(0);
     assert_eq!(leftover, 0, "失败不得留下暂存文件");
+
+    // 轮询接口与作业同源，失败原因原样可见；viewer 无 PluginManage 时 403。
+    let (status, _, body) = get_ui(
+        &h.app,
+        &format!("/ui/v1/plugins/install/{job_id}"),
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let poll: serde_json::Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(poll["data"]["status"], "failed", "{body}");
+    assert_eq!(poll["data"]["kind"], "plugin.prepare", "{body}");
+    assert!(poll["data"]["error"]
+        .as_str()
+        .unwrap_or("")
+        .contains("not_found"));
+
+    let viewer = login(&h.app, "viewer", "pw-test-123").await;
+    let (status, _, body) = get_ui(
+        &h.app,
+        &format!("/ui/v1/plugins/install/{job_id}"),
+        Some(&viewer),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
 }
 
 /// 内核升级下载入口：viewer 无权触发，必须 403 且落 `upgrade.download` deny 审计。
@@ -328,6 +383,61 @@ async fn plugin_confirm_rejects_incompatible_kernel_api() {
     assert!(
         text.contains("要求内核 API 1.4") && text.contains("当前内核为 1.3"),
         "不兼容包必须说明两端 API 版本: {text}"
+    );
+}
+
+/// 确认安装：返回 `job_id`，作业成功后插件落库；轮询接口给出成功结果与跳转地址。
+#[tokio::test]
+async fn plugin_confirm_runs_install_as_job_and_reports_success() {
+    let h = harness();
+    let admin = login(&h.app, "admin", "pw-test-123").await;
+    let csrf = h.state.csrf_token(&admin);
+    let (pkg, pubkey, kid) = build_package_api(&h.data_dir, "1.0");
+    h.state.db().trust_key(&kid, &pubkey, "测试作者").unwrap();
+    let token = stage_pkg(&h.data_dir, &pkg);
+
+    let (status, text) = post_ui_json(
+        &h.app,
+        "/ui/v1/plugins/confirm",
+        &admin,
+        Some(&csrf),
+        &serde_json::json!({ "token": token, "grant": [], "resource": [] }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    let v: serde_json::Value = serde_json::from_str(&text).unwrap();
+    let job_id = v["data"]["job_id"]
+        .as_str()
+        .expect("确认安装必须返回 job_id")
+        .to_string();
+
+    let job = wait_job(&h.state, &job_id).await;
+    assert_eq!(job.status, skiff_app::jobs::JobStatus::Succeeded, "{job:?}");
+    assert_eq!(
+        h.state
+            .db()
+            .plugin("com.example.demo")
+            .unwrap()
+            .unwrap()
+            .version,
+        "0.1.0"
+    );
+
+    let (status, _, body) = get_ui(
+        &h.app,
+        &format!("/ui/v1/plugins/install/{job_id}"),
+        Some(&admin),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let poll: serde_json::Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(poll["data"]["status"], "succeeded", "{body}");
+    assert_eq!(poll["data"]["kind"], "plugin.install", "{body}");
+    assert_eq!(poll["data"]["result"]["id"], "com.example.demo", "{body}");
+    assert_eq!(
+        poll["data"]["redirect_to"], "/p/plugins/installed",
+        "{body}"
     );
 }
 

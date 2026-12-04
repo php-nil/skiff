@@ -193,6 +193,10 @@ view = "list"          # L2 默认视图（无 L3 时的唯一视图）
 | `plugin.uninstall` | 卸载 | `ok`，detail `delete_data=<bool>` |
 | `plugin.rpc` | 每次 UI 代发 RPC | `ok` / `fail`，detail `method=<name>` |
 
+- 商店安装分两段任务：`plugin.prepare`（下载 + 验签，审计 `store.install`）与
+  `plugin.install`（权限确认后安装，审计 `plugin.install`）。两段均可在任务中心查看
+  进度与失败原因；安装入口只做同步前置拒绝，不再阻塞等待下载/安装完成。
+
 ## 4. 安全边界
 
 ### 4.0 Schema 渲染（新壳）

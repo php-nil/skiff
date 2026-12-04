@@ -38,6 +38,16 @@ pub const TARGET_WEB_ENV: &str = "web_env";
 pub const WEB_ENV_ID: &str = "web";
 /// Web 服务安装作业的类型标识（任务中心按此显示「Web 服务安装」）。
 pub const KIND_WEB_INSTALL: &str = "web.install";
+/// 插件安装作业的目标类型：`target_id` 为插件 id，同一插件天然串行。
+///
+/// 安装分两段：第一段 `plugin.prepare` 下载 + 验签 + 暂存并产出确认数据；
+/// 用户确认后第二段 `plugin.install` 才真正写包与授权。两段都是任务中心的
+/// 作业，页面通过轮询同一份作业记录展示进度与失败原因。
+pub const TARGET_PLUGIN: &str = "plugin";
+/// 商店安装第一阶段：下载 + 摘要/大小校验 + 验签，成功时结果带权限确认数据。
+pub const KIND_PLUGIN_PREPARE: &str = "plugin.prepare";
+/// 商店/上传安装第二阶段：权限确认后的实际安装与授权。
+pub const KIND_PLUGIN_INSTALL: &str = "plugin.install";
 /// 宿主机命令执行作业（`exec` 能力面提交，执行体在 `crates/core/src/kernel/exec.rs`）。
 ///
 /// 与环境安装共用 `jobs` / `job_logs`：进度、过程日志、取消、SSE 都是同一套，
@@ -157,6 +167,17 @@ impl Job {
 
     pub fn can_retry(&self) -> bool {
         self.status.terminal()
+    }
+
+    /// 是否有对应的重试执行器。
+    ///
+    /// 插件安装两段都是一次提交即消费（准备段依赖当前目录与网络，安装段依赖
+    /// 已暂存的一次性令牌），没有可安全重放的执行器，因此任务中心不提供重试。
+    pub fn retry_supported(&self) -> bool {
+        !matches!(
+            self.kind.as_str(),
+            KIND_PLUGIN_PREPARE | KIND_PLUGIN_INSTALL
+        )
     }
 
     /// 参数里的扩展 token（安装/卸载任务用于 UI 高亮）。
