@@ -1,0 +1,29 @@
+{
+  "schema": "skiff.mirror/v1",
+  "id": "skiff-official",
+  "channel": "stable",
+  "generated_at": "2026-12-04T00:00:00Z",
+  "seq": 1,
+  "components": {
+    "docker_apps": {
+      "url": "docker-apps.json",
+      "sha256": "16047710360cde0e17e118e00a910d6288776ef67290b35dcde0702cd39c518a",
+      "size": 807
+    },
+    "kernel_upgrades": {
+      "url": "kernel-upgrades.json",
+      "sha256": "fcd26db4948d194dfc915b8235fa2a617e65fbf205406afb09f3f959667ee92b",
+      "size": 498
+    },
+    "plugins": {
+      "url": "plugins.json",
+      "sha256": "7144b5502a98dfda1536b87aeaeec81e99618016cec0694f6ce87e704b491b50",
+      "size": 6264
+    },
+    "runtime_images": {
+      "url": "runtime-images.json",
+      "sha256": "35b7820ad323d3103411c1e9f9e32e34c2fe422c2df50fac1aa6d85518180f63",
+      "size": 6791
+    }
+  }
+}

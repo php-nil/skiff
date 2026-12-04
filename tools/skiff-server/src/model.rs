@@ -20,6 +20,7 @@ pub const KNOWN_CAPABILITIES: &[&str] = &[
     "identity",
     "fs",
     "net",
+    "exec",
     "interop",
     "scheduler",
     "ftp",

@@ -1,0 +1,28 @@
+{
+  "schema": "skiff.mirror.docker-apps/v1",
+  "generated_at": "2026-12-04T00:00:00Z",
+  "categories": [],
+  "items": [
+    {
+      "id": "com.example.hello-app",
+      "name": "com.example.hello-app",
+      "summary": "示例 Docker 应用模板：只用于 P0 产物校验",
+      "categories": [],
+      "tags": [],
+      "keywords": [],
+      "featured": false,
+      "versions": [
+        {
+          "version": "0.1.0",
+          "min_kernel": "0.1.0",
+          "compose_sha256": "5329005979f29ee3309ec99d0d7e9f7da9a4e7a85fc079ab40fa91f77d3b6b59",
+          "compose_url": "blobs/sha256/5329005979f29ee3309ec99d0d7e9f7da9a4e7a85fc079ab40fa91f77d3b6b59",
+          "size": 251,
+          "published_at": "2026-12-04T00:00:00Z",
+          "yanked": false
+        }
+      ]
+    }
+  ],
+  "revoked": []
+}

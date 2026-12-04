@@ -14,7 +14,7 @@
     "key_id": { "type": "string", "minLength": 64, "maxLength": 64 },
     "requires": {
       "type": "array",
-      "items": { "enum": ["docker", "identity", "fs", "net", "interop", "scheduler", "ftp", "firewall"] }
+      "items": { "enum": ["docker", "identity", "fs", "net", "exec", "interop", "scheduler", "ftp", "firewall"] }
     },
     "summary": { "type": "string", "minLength": 1, "maxLength": 200 },
     "published_at": { "type": "string", "minLength": 20, "maxLength": 20 },

@@ -7,6 +7,7 @@ pub mod build;
 pub mod check;
 pub mod events;
 pub mod http;
+pub mod mirror;
 pub mod model;
 pub mod notify;
 pub mod release;

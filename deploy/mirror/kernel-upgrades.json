@@ -1,0 +1,16 @@
+{
+  "schema": "skiff.mirror.kernel-upgrades/v1",
+  "generated_at": "2026-12-04T00:00:00Z",
+  "items": [
+    {
+      "version": "0.1.1",
+      "arch": "x86_64",
+      "channel": "stable",
+      "min_from": "0.1.0",
+      "changelog_url": "https://example.com/skiff/changelog/0.1.1",
+      "pkg_sha256": "7f9c6559d46e794b4cefa75368f790c08765bec05fe2a4a3be7fae69ce724b74",
+      "pkg_url": "blobs/sha256/7f9c6559d46e794b4cefa75368f790c08765bec05fe2a4a3be7fae69ce724b74",
+      "size": 122
+    }
+  ]
+}

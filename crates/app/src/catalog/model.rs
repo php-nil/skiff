@@ -333,14 +333,14 @@ pub fn validate_hex64(value: &str, label: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn validate_sha256_digest(value: &str, label: &str) -> Result<(), String> {
+pub(crate) fn validate_sha256_digest(value: &str, label: &str) -> Result<(), String> {
     let hex = value
         .strip_prefix("sha256:")
         .ok_or_else(|| format!("{label} 必须以 sha256: 开头: {value}"))?;
     validate_hex64(hex, label)
 }
 
-fn validate_semver(value: &str, label: &str) -> Result<(), String> {
+pub(crate) fn validate_semver(value: &str, label: &str) -> Result<(), String> {
     let core = value.split(['-', '+']).next().unwrap_or_default();
     let parts: Vec<&str> = core.split('.').collect();
     if parts.len() != 3
@@ -353,14 +353,14 @@ fn validate_semver(value: &str, label: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn validate_plain_version(value: &str, label: &str) -> Result<(), String> {
+pub(crate) fn validate_plain_version(value: &str, label: &str) -> Result<(), String> {
     if value.is_empty() || value.len() > 32 || value.contains(char::is_whitespace) {
         return Err(format!("{label} 必须是 1..=32 个非空白字符: {value}"));
     }
     Ok(())
 }
 
-fn validate_api(value: &str) -> Result<(), String> {
+pub(crate) fn validate_api(value: &str) -> Result<(), String> {
     let parts: Vec<&str> = value.split('.').collect();
     if parts.len() != 2
         || parts
@@ -372,7 +372,7 @@ fn validate_api(value: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn validate_summary(value: &str, label: &str) -> Result<(), String> {
+pub(crate) fn validate_summary(value: &str, label: &str) -> Result<(), String> {
     let len = value.chars().count();
     if len == 0 || len > 200 {
         return Err(format!("{label} 长度必须在 1..=200"));
@@ -380,7 +380,7 @@ fn validate_summary(value: &str, label: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn validate_timestamp(value: &str) -> Result<(), String> {
+pub(crate) fn validate_timestamp(value: &str) -> Result<(), String> {
     let bytes = value.as_bytes();
     if bytes.len() != 20
         || bytes[4] != b'-'

@@ -47,8 +47,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
+use sha2::Digest;
 use skiff_store::{KIND_NODE, KIND_PHP, KIND_RUST};
 
+use crate::catalog::mirror;
 use crate::sites::runtime_catalog;
 use crate::AppState;
 
@@ -195,12 +197,26 @@ fn cache_key(kind: &str) -> String {
 /// **不猜外部仓库**：清单只由本项目镜像服务提供，面板不查 Docker Hub 或任何第三方。
 /// `[catalog].mirrors` 为空即「不联网」（与目录客户端的口径一致），此时只用内置副本/目录。
 pub fn index_url(state: &AppState, kind: &str) -> Option<String> {
+    index_target(state, kind).map(|(url, _)| url)
+}
+
+/// 清单地址与可选摘要：v2 根文档提供组件地址时带摘要，旧形态只有固定路径。
+fn index_target(state: &AppState, kind: &str) -> Option<(String, Option<String>)> {
+    if let Some((url, sha)) = state.catalog.runtime_images_component() {
+        return Some((url, Some(sha)));
+    }
     let settings = state.catalog.settings();
-    fixed_index_url(
-        settings.mirrors.first().map(String::as_str),
-        &settings.channel,
-        kind,
-    )
+    let first = settings.mirrors.first().map(String::as_str)?;
+    // v2 根文档没有发布运行环境组件：不走旧固定路径，按「无远端清单」回退。
+    if is_root_mirror(first) {
+        return None;
+    }
+    fixed_index_url(Some(first), &settings.channel, kind).map(|url| (url, None))
+}
+
+fn is_root_mirror(url: &str) -> bool {
+    let path = url.split(['?', '#']).next().unwrap_or(url);
+    path.ends_with(".json")
 }
 
 /// 纯函数：路径固定为 `<基址>/channels/<channel>/runtime-index/<kind>.json`。
@@ -218,13 +234,7 @@ pub fn fixed_index_url(base: Option<&str>, channel: &str, kind: &str) -> Option<
 
 /// 是否配了远端镜像服务（页面据此决定要不要后台预热；没配就不该反复打网络）。
 pub fn remote_enabled(state: &AppState) -> bool {
-    let settings = state.catalog.settings();
-    fixed_index_url(
-        settings.mirrors.first().map(String::as_str),
-        &settings.channel,
-        KIND_PHP,
-    )
-    .is_some()
+    index_target(state, KIND_PHP).is_some()
 }
 
 /// 内置副本：只有 PHP 有（见模块注释），其它类型返回 `None` → 回退目录大版本。
@@ -248,6 +258,9 @@ fn parse_index(kind: &str, expected_channel: &str, body: &str) -> Result<Parsed,
         serde_json::Value::Array(rows) => collect_entries(rows, &mut tags, &mut parsed, &today),
         serde_json::Value::Object(map) => {
             if let Some(schema) = map.get("schema").and_then(|v| v.as_str()) {
+                if schema == mirror::RUNTIME_IMAGES_SCHEMA {
+                    return parse_mirror_runtime(kind, body, &today);
+                }
                 // 未知主版本必须整份拒绝：字段语义可能已经变了，不猜着解析。
                 if schema != INDEX_SCHEMA {
                     return Err(format!("清单 schema 不受支持：{schema}"));
@@ -293,6 +306,47 @@ fn parse_index(kind: &str, expected_channel: &str, body: &str) -> Result<Parsed,
         return Err("清单里的版本都不在目录支持范围内".to_string());
     }
     // EOL 标记只保留真正出现在清单里的版本，避免页面拿旧标记去标注新清单。
+    parsed
+        .eol
+        .retain(|v| parsed.versions.iter().any(|x| x == v));
+    if let Some(default) = &parsed.default {
+        if !parsed.versions.iter().any(|v| v == default) {
+            parsed.default = None;
+        }
+    }
+    Ok(parsed)
+}
+
+/// v2 运行环境组件：按 `kind` 取版本，已 yank 的版本不进入可选列表。
+fn parse_mirror_runtime(kind: &str, body: &str, today: &str) -> Result<Parsed, String> {
+    let component = mirror::parse_component(mirror::COMP_RUNTIME_IMAGES, body.as_bytes())?;
+    let mirror::Component::RuntimeImages(doc) = component else {
+        return Err("组件不是运行环境清单".into());
+    };
+    let kind_doc = doc
+        .kinds
+        .get(kind)
+        .ok_or_else(|| format!("运行环境清单不包含类型 {kind}"))?;
+    let mut parsed = Parsed {
+        generated_at: doc.generated_at.clone(),
+        ..Default::default()
+    };
+    for version in kind_doc.versions.iter().filter(|v| !v.yanked) {
+        parsed.versions.push(version.version.clone());
+        if let Some(eol) = &version.eol {
+            if eol.as_str() < today {
+                parsed.eol.push(version.version.clone());
+            }
+        }
+    }
+    parsed.default = kind_doc.default.clone();
+    if parsed.versions.is_empty() {
+        return Err(format!("运行环境清单里没有 {kind} 的可用版本"));
+    }
+    parsed.versions = sort_and_trim(kind, &mut parsed.versions);
+    if parsed.versions.is_empty() {
+        return Err("运行环境清单里的版本都不在目录支持范围内".into());
+    }
     parsed
         .eol
         .retain(|v| parsed.versions.iter().any(|x| x == v));
@@ -427,7 +481,7 @@ pub async fn load(state: &Arc<AppState>, kind: &str, force: bool) -> VersionInde
     }
 
     // 未知类型或没配镜像基址：不联网，直接用内置副本/目录大版本。
-    let Some(url) = index_url(state, kind) else {
+    let Some((url, expected_sha)) = index_target(state, kind) else {
         let index = VersionIndex::fallback(kind, now, false, String::new());
         write_cache(state, &key, &index);
         return index;
@@ -436,10 +490,11 @@ pub async fn load(state: &Arc<AppState>, kind: &str, force: bool) -> VersionInde
     let channel = state.catalog.settings().channel.clone();
     let kind_owned = kind.to_string();
     let url_owned = url.clone();
-    let outcome =
-        tokio::task::spawn_blocking(move || fetch_index(&kind_owned, &channel, &url_owned))
-            .await
-            .unwrap_or_else(|e| Err(format!("清单拉取任务失败：{e}")));
+    let outcome = tokio::task::spawn_blocking(move || {
+        fetch_index(&kind_owned, &channel, &url_owned, expected_sha.as_deref())
+    })
+    .await
+    .unwrap_or_else(|e| Err(format!("清单拉取任务失败：{e}")));
 
     let index = match outcome {
         Ok(Fetched::List(parsed)) => accept(kind, now, parsed),
@@ -492,7 +547,12 @@ fn accept(kind: &str, now: i64, parsed: Parsed) -> VersionIndex {
     }
 }
 
-fn fetch_index(kind: &str, channel: &str, url: &str) -> Result<Fetched, String> {
+fn fetch_index(
+    kind: &str,
+    channel: &str,
+    url: &str,
+    expected_sha: Option<&str>,
+) -> Result<Fetched, String> {
     // 不共用商店目录的传输层：这里只需要「一次 GET + 有上限的文本体」，
     // 且要显式带 UA（部分镜像服务对匿名裸请求更严格）。
     let agent = ureq::AgentBuilder::new()
@@ -514,11 +574,20 @@ fn fetch_index(kind: &str, channel: &str, url: &str) -> Result<Fetched, String> 
             return Err(format!("请求 {url} 失败：{e}"));
         }
     };
-    let mut body = String::new();
+    let mut body = Vec::new();
     resp.into_reader()
         .take(MAX_BODY_BYTES)
-        .read_to_string(&mut body)
+        .read_to_end(&mut body)
         .map_err(|e| format!("读取清单失败：{e}"))?;
+    if let Some(expected) = expected_sha {
+        let actual = hex::encode(sha2::Sha256::digest(&body));
+        if actual != expected {
+            return Err(format!(
+                "清单摘要与根文档不符：声明 {expected}，实得 {actual}"
+            ));
+        }
+    }
+    let body = String::from_utf8(body).map_err(|e| format!("清单不是 UTF-8：{e}"))?;
     parse_index(kind, channel, &body).map(Fetched::List)
 }
 

@@ -1,0 +1,215 @@
+{
+  "schema": "skiff.mirror.plugins/v1",
+  "generated_at": "2026-12-04T00:00:00Z",
+  "categories": [],
+  "items": [
+    {
+      "id": "com.example.hello",
+      "name": "com.example.hello",
+      "summary": "示例插件：只用于 P0 产物校验，占位包不是有效 .wbpkg，客户端必须拒绝安装",
+      "categories": [],
+      "tags": [],
+      "keywords": [],
+      "versions": [
+        {
+          "version": "0.1.0",
+          "api": "1.0",
+          "requires": [
+            "docker"
+          ],
+          "published_at": "2026-11-09T12:00:00Z",
+          "yanked": false,
+          "pkg_sha256": "f5bd8ae74be6d78794b836cae090e8a1d0ec161b0fa4929964a1fa31ccd79b02",
+          "pkg_url": "blobs/sha256/f5bd8ae74be6d78794b836cae090e8a1d0ec161b0fa4929964a1fa31ccd79b02",
+          "size": 192
+        }
+      ]
+    },
+    {
+      "id": "com.skiff.cron",
+      "name": "com.skiff.cron",
+      "summary": "计划任务（官方插件）",
+      "categories": [],
+      "tags": [],
+      "keywords": [],
+      "versions": [
+        {
+          "version": "0.1.0",
+          "api": "1.3",
+          "requires": [
+            "identity",
+            "interop",
+            "scheduler"
+          ],
+          "published_at": "2026-12-04T00:00:00Z",
+          "yanked": false,
+          "pkg_sha256": "67b65022d3e8602feae494f244882951196ed9ce3bb695ef1a584584b2e576c2",
+          "pkg_url": "blobs/sha256/67b65022d3e8602feae494f244882951196ed9ce3bb695ef1a584584b2e576c2",
+          "size": 404488
+        }
+      ]
+    },
+    {
+      "id": "com.skiff.firewall",
+      "name": "com.skiff.firewall",
+      "summary": "防火墙（官方插件）",
+      "categories": [],
+      "tags": [],
+      "keywords": [],
+      "versions": [
+        {
+          "version": "0.1.0",
+          "api": "1.3",
+          "requires": [
+            "exec",
+            "interop"
+          ],
+          "published_at": "2026-12-04T00:00:00Z",
+          "yanked": false,
+          "pkg_sha256": "d8cb3d55ec04bcd0be682d8e2c313a2abc0ef9c36b57308a6c2a2ac02db0c8ac",
+          "pkg_url": "blobs/sha256/d8cb3d55ec04bcd0be682d8e2c313a2abc0ef9c36b57308a6c2a2ac02db0c8ac",
+          "size": 389230
+        }
+      ]
+    },
+    {
+      "id": "com.skiff.ftp",
+      "name": "com.skiff.ftp",
+      "summary": "FTP 管理（官方插件）",
+      "categories": [],
+      "tags": [],
+      "keywords": [],
+      "versions": [
+        {
+          "version": "0.1.0",
+          "api": "1.3",
+          "requires": [
+            "exec",
+            "ftp",
+            "interop"
+          ],
+          "published_at": "2026-12-04T00:00:00Z",
+          "yanked": false,
+          "pkg_sha256": "1652d186e7f6b3de54c9a76f11e9248e4ef90fbf34c4fb013c0690eb25d6f4be",
+          "pkg_url": "blobs/sha256/1652d186e7f6b3de54c9a76f11e9248e4ef90fbf34c4fb013c0690eb25d6f4be",
+          "size": 398656
+        }
+      ]
+    },
+    {
+      "id": "com.skiff.guard",
+      "name": "com.skiff.guard",
+      "summary": "容器守护（官方插件）",
+      "categories": [],
+      "tags": [],
+      "keywords": [],
+      "versions": [
+        {
+          "version": "0.1.0",
+          "api": "1.3",
+          "requires": [
+            "docker",
+            "identity",
+            "fs"
+          ],
+          "published_at": "2026-12-04T00:00:00Z",
+          "yanked": false,
+          "pkg_sha256": "b85ecd1a71efa6e06936315138759e76414047a9b23afe26dcb071ec1bde795f",
+          "pkg_url": "blobs/sha256/b85ecd1a71efa6e06936315138759e76414047a9b23afe26dcb071ec1bde795f",
+          "size": 372062
+        }
+      ]
+    },
+    {
+      "id": "com.skiff.monitor",
+      "name": "com.skiff.monitor",
+      "summary": "主机监控（官方插件）",
+      "categories": [],
+      "tags": [],
+      "keywords": [],
+      "versions": [
+        {
+          "version": "0.1.0",
+          "api": "1.3",
+          "requires": [
+            "fs"
+          ],
+          "published_at": "2026-12-04T00:00:00Z",
+          "yanked": false,
+          "pkg_sha256": "374fe1456003a879445343694a0bd914797c03a2b224713d23920d3bb2729690",
+          "pkg_url": "blobs/sha256/374fe1456003a879445343694a0bd914797c03a2b224713d23920d3bb2729690",
+          "size": 428180
+        }
+      ]
+    },
+    {
+      "id": "com.skiff.realm",
+      "name": "com.skiff.realm",
+      "summary": "Realm 端口转发（官方插件）",
+      "categories": [],
+      "tags": [],
+      "keywords": [],
+      "versions": [
+        {
+          "version": "0.1.0",
+          "api": "1.3",
+          "requires": [],
+          "published_at": "2026-12-04T00:00:00Z",
+          "yanked": false,
+          "pkg_sha256": "82977da5488199e72cb96c278aac57388854a3e925f0045b72127ccdb9e339cc",
+          "pkg_url": "blobs/sha256/82977da5488199e72cb96c278aac57388854a3e925f0045b72127ccdb9e339cc",
+          "size": 2505194
+        }
+      ]
+    },
+    {
+      "id": "com.skiff.sources",
+      "name": "com.skiff.sources",
+      "summary": "软件源（官方插件）",
+      "categories": [],
+      "tags": [],
+      "keywords": [],
+      "versions": [
+        {
+          "version": "0.1.0",
+          "api": "1.3",
+          "requires": [
+            "fs",
+            "exec"
+          ],
+          "published_at": "2026-12-04T00:00:00Z",
+          "yanked": false,
+          "pkg_sha256": "ea15c14f9b478b470c098b6adfff0ecaa165f3a8bdbfd3fe1231780e0aa69bdb",
+          "pkg_url": "blobs/sha256/ea15c14f9b478b470c098b6adfff0ecaa165f3a8bdbfd3fe1231780e0aa69bdb",
+          "size": 1310315
+        }
+      ]
+    },
+    {
+      "id": "com.skiff.testkit",
+      "name": "com.skiff.testkit",
+      "summary": "插件架构测试台（官方插件）",
+      "categories": [],
+      "tags": [],
+      "keywords": [],
+      "versions": [
+        {
+          "version": "0.1.0",
+          "api": "1.3",
+          "requires": [
+            "fs",
+            "identity",
+            "interop",
+            "scheduler"
+          ],
+          "published_at": "2026-12-04T00:00:00Z",
+          "yanked": false,
+          "pkg_sha256": "c53b006f7926b173d8ee1cf1c3a64e4e5a67d371a35b97be5055d68b28b414a6",
+          "pkg_url": "blobs/sha256/c53b006f7926b173d8ee1cf1c3a64e4e5a67d371a35b97be5055d68b28b414a6",
+          "size": 337688
+        }
+      ]
+    }
+  ],
+  "revoked": []
+}

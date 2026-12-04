@@ -1,0 +1,17 @@
+{
+  "id": "com.skiff.testkit",
+  "version": "0.1.0",
+  "api": "1.3",
+  "channel": "stable",
+  "key_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "requires": [
+    "fs",
+    "identity",
+    "interop",
+    "scheduler"
+  ],
+  "summary": "插件架构测试台（官方插件）",
+  "published_at": "2026-12-04T00:00:00Z",
+  "yanked": false,
+  "asset": "assets/official/com.skiff.testkit-0.1.0.wbpkg"
+}

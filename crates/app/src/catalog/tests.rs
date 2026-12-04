@@ -1045,3 +1045,293 @@ fn selector_skips_yanked_and_revoked_versions() {
         Some("1.0.0")
     );
 }
+
+// ---------------------------------------------------------------------------
+// v2 根文档 + 组件清单
+// ---------------------------------------------------------------------------
+
+const V2_ROOT: &str = "https://mirror.example/skiff.json";
+
+fn v2_sha(bytes: &[u8]) -> String {
+    hex::encode(Sha256::digest(bytes))
+}
+
+fn v2_component(url: &str, bytes: &[u8]) -> serde_json::Value {
+    serde_json::json!({
+        "url": url,
+        "sha256": v2_sha(bytes),
+        "size": bytes.len()
+    })
+}
+
+fn v2_plugin_doc(plugin: &str, pkg_url: &str, pkg: &[u8]) -> Vec<u8> {
+    serde_json::json!({
+        "schema": mirror::PLUGINS_SCHEMA,
+        "generated_at": "2026-12-04T00:00:00Z",
+        "items": [{
+            "id": plugin,
+            "name": plugin,
+            "summary": "示例插件",
+            "versions": [{
+                "version": "1.0.0",
+                "api": "1.0",
+                "requires": ["docker"],
+                "published_at": "2026-12-01T00:00:00Z",
+                "yanked": false,
+                "pkg_sha256": v2_sha(pkg),
+                "pkg_url": pkg_url,
+                "size": pkg.len()
+            }]
+        }],
+        "revoked": []
+    })
+    .to_string()
+    .into_bytes()
+}
+
+fn v2_apps_doc() -> Vec<u8> {
+    serde_json::json!({
+        "schema": mirror::DOCKER_APPS_SCHEMA,
+        "generated_at": "2026-12-04T00:00:00Z",
+        "categories": [{ "id": "web", "name": "Web 应用" }],
+        "items": [{
+            "id": "com.example.blog",
+            "name": "博客",
+            "summary": "示例应用",
+            "categories": ["web"],
+            "versions": [{
+                "version": "2.1.0",
+                "min_kernel": "0.1.0",
+                "compose_sha256": BLOB_SHA,
+                "compose_url": "https://mirror.example/apps/blog.yml",
+                "size": 3,
+                "published_at": "2026-12-02T00:00:00Z"
+            }]
+        }],
+        "revoked": []
+    })
+    .to_string()
+    .into_bytes()
+}
+
+fn v2_runtimes_doc() -> Vec<u8> {
+    serde_json::json!({
+        "schema": mirror::RUNTIME_IMAGES_SCHEMA,
+        "generated_at": "2026-12-04T00:00:00Z",
+        "kinds": {
+            "php": {
+                "default": "8.3",
+                "versions": [{
+                    "version": "8.3",
+                    "image": "skiff/php:8.3",
+                    "image_digest": format!("sha256:{BLOB_SHA}"),
+                    "eol": null,
+                    "api_min": "1.0"
+                }]
+            }
+        }
+    })
+    .to_string()
+    .into_bytes()
+}
+
+fn v2_upgrades_doc() -> Vec<u8> {
+    serde_json::json!({
+        "schema": mirror::KERNEL_UPGRADES_SCHEMA,
+        "generated_at": "2026-12-04T00:00:00Z",
+        "items": [{
+            "version": "0.3.0",
+            "arch": "x86_64",
+            "min_from": "0.1.0",
+            "changelog_url": "https://example.invalid/changelog",
+            "pkg_sha256": BLOB_SHA,
+            "pkg_url": "https://mirror.example/pkg/skiff-0.3.0.tar.gz",
+            "size": 3
+        }]
+    })
+    .to_string()
+    .into_bytes()
+}
+
+fn v2_root_bytes(
+    seq: u64,
+    plugins: &[u8],
+    apps: &[u8],
+    runtimes: &[u8],
+    upgrades: &[u8],
+) -> Vec<u8> {
+    serde_json::json!({
+        "schema": mirror::ROOT_SCHEMA,
+        "id": "test",
+        "channel": "stable",
+        "generated_at": "2026-12-04T00:00:00Z",
+        "seq": seq,
+        "components": {
+            "plugins": v2_component("https://mirror.example/plugins.json", plugins),
+            "docker_apps": v2_component("https://mirror.example/docker-apps.json", apps),
+            "runtime_images": v2_component("https://mirror.example/runtime-images.json", runtimes),
+            "kernel_upgrades": v2_component("https://mirror.example/kernel-upgrades.json", upgrades),
+        }
+    })
+    .to_string()
+    .into_bytes()
+}
+
+fn v2_settings(fx: &Fixture) -> CatalogSettings {
+    let mut settings = fx.settings();
+    settings.mirrors = vec![V2_ROOT.into()];
+    settings
+}
+
+fn serve_v2(fx: &Fixture, seq: u64, plugin: &str, pkg: &[u8]) {
+    let pkg_url = "https://mirror.example/pkg/demo.wbpkg";
+    let plugins = v2_plugin_doc(plugin, pkg_url, pkg);
+    let apps = v2_apps_doc();
+    let runtimes = v2_runtimes_doc();
+    let upgrades = v2_upgrades_doc();
+    let root = v2_root_bytes(seq, &plugins, &apps, &runtimes, &upgrades);
+    let sig = signature_json(&fx.key.key_id(), &sign_hello(&fx.key, &root));
+    let root_etag = format!("etag-r{seq}");
+    fx.fake
+        .push(V2_ROOT, reply(200, root, Some(root_etag.as_str())));
+    fx.fake
+        .push(&format!("{V2_ROOT}.sig"), reply(200, sig, None));
+    fx.fake.push(
+        "https://mirror.example/plugins.json",
+        reply(200, plugins, None),
+    );
+    fx.fake.push(
+        "https://mirror.example/docker-apps.json",
+        reply(200, apps, None),
+    );
+    fx.fake.push(
+        "https://mirror.example/runtime-images.json",
+        reply(200, runtimes, None),
+    );
+    fx.fake.push(
+        "https://mirror.example/kernel-upgrades.json",
+        reply(200, upgrades, None),
+    );
+    fx.fake.push(pkg_url, reply(200, pkg.to_vec(), None));
+}
+
+#[test]
+fn v2_root_and_components_build_snapshot_and_download() {
+    let fx = Fixture::new();
+    let pkg = b"hello".to_vec();
+    serve_v2(&fx, 2, "com.example.demo", &pkg);
+    let svc = fx.service_with(fx.fake.clone(), v2_settings(&fx));
+
+    let snap = svc.snapshot(true);
+    assert_eq!(snap.state, CatalogState::Fresh, "{}", snap.message);
+    assert_eq!(snap.seq, Some(2));
+    assert_eq!(snap.entries.plugins.len(), 1);
+    assert_eq!(snap.entries.apps.len(), 1);
+    assert_eq!(snap.entries.runtimes.len(), 1);
+    assert_eq!(snap.entries.upgrades.len(), 1);
+
+    let package = svc.installable_package("com.example.demo").expect("可安装");
+    assert_eq!(
+        package.entry.pkg_url.as_deref(),
+        Some("https://mirror.example/pkg/demo.wbpkg")
+    );
+    let dest = fx.dir.path().join("catalog/demo.wbpkg");
+    svc.download_blob(&package, &dest).expect("下载并校验");
+    assert_eq!(std::fs::read(&dest).unwrap(), pkg);
+}
+
+#[test]
+fn v2_component_digest_mismatch_is_rejected() {
+    let fx = Fixture::new();
+    let plugins = v2_plugin_doc(
+        "com.example.demo",
+        "https://mirror.example/pkg/demo.wbpkg",
+        b"hello",
+    );
+    let apps = v2_apps_doc();
+    let runtimes = v2_runtimes_doc();
+    let upgrades = v2_upgrades_doc();
+    let root = v2_root_bytes(1, &plugins, &apps, &runtimes, &upgrades);
+    let sig = signature_json(&fx.key.key_id(), &sign_hello(&fx.key, &root));
+    fx.fake.push(V2_ROOT, reply(200, root, None));
+    fx.fake
+        .push(&format!("{V2_ROOT}.sig"), reply(200, sig, None));
+    // 组件内容与根文档摘要不一致（长度相同）：必须是拒绝，而不是使用坏数据。
+    let mut tampered = plugins.clone();
+    let last = tampered.len() - 1;
+    tampered[last] ^= 0x01;
+    fx.fake.push(
+        "https://mirror.example/plugins.json",
+        reply(200, tampered, None),
+    );
+    let svc = fx.service_with(fx.fake.clone(), v2_settings(&fx));
+    let snap = svc.snapshot(true);
+    assert_eq!(snap.state, CatalogState::Rejected);
+    assert!(snap.message.contains("摘要不符"), "{}", snap.message);
+    assert!(snap.entries.plugins.is_empty());
+}
+
+#[test]
+fn v2_seq_rollback_is_rejected() {
+    let fx = Fixture::new();
+    let svc = fx.service_with(fx.fake.clone(), v2_settings(&fx));
+    serve_v2(&fx, 5, "com.example.five", b"hello");
+    assert_eq!(svc.snapshot(true).state, CatalogState::Fresh);
+
+    let plugins = v2_plugin_doc("com.example.four", "https://mirror.example/p.wbpkg", b"x");
+    let apps = v2_apps_doc();
+    let runtimes = v2_runtimes_doc();
+    let upgrades = v2_upgrades_doc();
+    let root = v2_root_bytes(4, &plugins, &apps, &runtimes, &upgrades);
+    let sig = signature_json(&fx.key.key_id(), &sign_hello(&fx.key, &root));
+    fx.fake.push(V2_ROOT, reply(200, root, Some("etag-r4")));
+    fx.fake
+        .push(&format!("{V2_ROOT}.sig"), reply(200, sig, None));
+
+    let snap = svc.snapshot(true);
+    assert_eq!(snap.state, CatalogState::Rejected);
+    assert!(snap.message.contains("防回滚"), "{}", snap.message);
+    assert_eq!(snap.seq, Some(5));
+}
+
+#[test]
+fn v2_unsigned_root_is_rejected_by_default() {
+    let fx = Fixture::new();
+    let plugins = v2_plugin_doc("com.example.demo", "https://mirror.example/p.wbpkg", b"x");
+    let apps = v2_apps_doc();
+    let runtimes = v2_runtimes_doc();
+    let upgrades = v2_upgrades_doc();
+    let root = v2_root_bytes(1, &plugins, &apps, &runtimes, &upgrades);
+    fx.fake.push(V2_ROOT, reply(200, root, None));
+    fx.fake
+        .push(&format!("{V2_ROOT}.sig"), reply(404, Vec::new(), None));
+
+    let svc = fx.service_with(fx.fake.clone(), v2_settings(&fx));
+    let snap = svc.snapshot(true);
+    assert_eq!(snap.state, CatalogState::Rejected);
+    assert!(snap.message.contains("未签名"), "{}", snap.message);
+}
+
+#[test]
+fn v2_disk_cache_is_reused_offline() {
+    let fx = Fixture::new();
+    serve_v2(&fx, 3, "com.example.demo", b"hello");
+    assert_eq!(
+        fx.service_with(fx.fake.clone(), v2_settings(&fx))
+            .snapshot(true)
+            .state,
+        CatalogState::Fresh
+    );
+
+    let offline = Fixture {
+        dir: fx.dir,
+        fake: FakeTransport::new(),
+        key: test_key(7),
+    };
+    let snap = offline
+        .service_with(offline.fake.clone(), v2_settings(&offline))
+        .snapshot(true);
+    assert_eq!(snap.state, CatalogState::Offline);
+    assert_eq!(snap.entries.plugins.len(), 1);
+    assert_eq!(snap.entries.apps.len(), 1);
+}

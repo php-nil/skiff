@@ -12,11 +12,14 @@
 //!   blobs/sha256/<hex>        本地已有 blob（P1 不主动下载）
 //! ```
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 
+use super::mirror::{MirrorRoot, COMPONENTS};
 use super::model::{Index, Manifest};
 use crate::admin_fs::AdminFs;
 
@@ -118,5 +121,113 @@ pub fn save(
     }
     fs.write_kernel(&dir.join("index.json"), index_bytes)?;
     let json = serde_json::to_vec_pretty(meta).map_err(|e| format!("序列化缓存元信息失败：{e}"))?;
+    fs.write_kernel(&dir.join("meta.json"), &json)
+}
+
+/// v2 镜像缓存元信息。
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct MirrorMeta {
+    pub root_url: String,
+    pub channel: String,
+    pub seq: u64,
+    pub fetched_at: String,
+    #[serde(default)]
+    pub key_id: Option<String>,
+    pub etag_root: Option<String>,
+    pub last_modified_root: Option<String>,
+}
+
+/// v2 镜像缓存：根文档原始字节 + 已验证的组件字节。
+#[derive(Debug, Clone)]
+pub struct CachedMirror {
+    pub root_bytes: Vec<u8>,
+    pub root: MirrorRoot,
+    /// `skiff.json.sig` 的原始字节；未签名根为 `None`。
+    pub signature: Option<Vec<u8>>,
+    pub components: BTreeMap<String, Vec<u8>>,
+    pub meta: MirrorMeta,
+}
+
+/// 根地址 → 缓存目录名（地址摘要前 16 位，避免路径里出现 URL 字符）。
+pub fn mirror_key(root_url: &str) -> String {
+    let digest = Sha256::digest(root_url.as_bytes());
+    hex::encode(digest)[..16].to_string()
+}
+
+pub fn mirror_dir(root: &Path, key: &str) -> PathBuf {
+    root.join("mirrors").join(key)
+}
+
+fn component_dir(root: &Path, key: &str) -> PathBuf {
+    mirror_dir(root, key).join("components")
+}
+
+fn component_file(root: &Path, key: &str, name: &str) -> PathBuf {
+    component_dir(root, key).join(format!("{name}.json"))
+}
+
+/// 读取 v2 缓存。根文档结构、摘要与组件字节都要过校验；单个组件损坏只从结果中剔除，
+/// 由拉取流程重新下载，不把坏数据当成功快照。
+pub fn load_mirror(root: &Path, key: &str) -> Option<CachedMirror> {
+    let dir = mirror_dir(root, key);
+    let meta: MirrorMeta = serde_json::from_slice(&fs::read(dir.join("meta.json")).ok()?).ok()?;
+    let root_bytes = fs::read(dir.join("root.json")).ok()?;
+    let parsed: MirrorRoot = serde_json::from_slice(&root_bytes).ok()?;
+    parsed.validate().ok()?;
+    if parsed.channel != meta.channel || parsed.seq != meta.seq {
+        return None;
+    }
+    let mut components = BTreeMap::new();
+    for name in COMPONENTS {
+        let Some(component) = parsed.component(name) else {
+            continue;
+        };
+        let Ok(bytes) = fs::read(component_file(root, key, name)) else {
+            continue;
+        };
+        if bytes.len() as u64 != component.size {
+            continue;
+        }
+        if hex::encode(Sha256::digest(&bytes)) != component.sha256 {
+            continue;
+        }
+        components.insert((*name).to_string(), bytes);
+    }
+    Some(CachedMirror {
+        root_bytes,
+        root: parsed,
+        signature: fs::read(dir.join("root.json.sig")).ok(),
+        components,
+        meta,
+    })
+}
+
+/// 写入 v2 缓存。组件先落盘、`meta.json` 最后写：中途失败时旧 meta 仍指向完整集合。
+pub fn save_mirror(
+    fs: &AdminFs,
+    root: &Path,
+    key: &str,
+    root_bytes: &[u8],
+    signature: Option<&[u8]>,
+    components: &BTreeMap<String, Vec<u8>>,
+    meta: &MirrorMeta,
+) -> Result<(), String> {
+    let dir = mirror_dir(root, key);
+    fs.ensure_dir_kernel(&dir)?;
+    fs.ensure_dir_kernel(&component_dir(root, key))?;
+    for (name, bytes) in components {
+        fs.write_kernel(&component_file(root, key, name), bytes)?;
+    }
+    fs.write_kernel(&dir.join("root.json"), root_bytes)?;
+    match signature {
+        Some(bytes) => fs.write_kernel(&dir.join("root.json.sig"), bytes)?,
+        None => {
+            let sig = dir.join("root.json.sig");
+            if sig.exists() {
+                fs.remove_kernel(&sig)?;
+            }
+        }
+    }
+    let json = serde_json::to_vec_pretty(meta).map_err(|e| format!("序列化镜像元信息失败：{e}"))?;
     fs.write_kernel(&dir.join("meta.json"), &json)
 }

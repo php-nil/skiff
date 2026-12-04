@@ -27,6 +27,7 @@
 | §16 | [07-SERVE.md](SKIFF_SERVER/07-SERVE.md) | 静态服务契约 `skiff-server serve`（TLS / ETag / 访问日志） |
 | §17.1–17.8 | [08-API.md](SKIFF_SERVER/08-API.md) | 发布面 `/api/**`：角色与密钥归属、提交侧、审核侧、产物生成、最小集与不做项 |
 | §17.9–17.15 | [09-API-ROLLOUT.md](SKIFF_SERVER/09-API-ROLLOUT.md) | R0–R2e 逐段落地说明 |
+| v2 镜像 | [10-MIRROR-V2.md](SKIFF_SERVER/10-MIRROR-V2.md) | 根文档 + 四个组件清单、签名/防回滚/缓存与客户端行为 |
 
 ## 维护约定
 

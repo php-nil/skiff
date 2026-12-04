@@ -9,10 +9,11 @@
 
 pub mod cache;
 pub mod fetch;
+pub mod mirror;
 pub mod model;
 pub mod verify;
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -25,7 +26,8 @@ use tracing::{error, info, warn};
 
 use crate::admin_fs::AdminFs;
 use fetch::{Conditional, SharedTransport, UreqTransport};
-use model::{Index, Manifest, PluginEntry, SignatureFile, UpgradeEntry, BLOB_PREFIX};
+use mirror::{Bodies, MirrorRoot, COMPONENTS};
+use model::{Index, Manifest, PluginEntry, SignatureFile, UpgradeEntry};
 
 /// 单次 HTTP 请求的默认硬超时。
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -537,8 +539,7 @@ impl CatalogService {
                 return installable_version_in(index, id);
             }
         }
-        let cached = self.cached_for_current_key(&self.settings.channel)?;
-        installable_version_in(&cached.index, id)
+        installable_version_in(&self.cached_index()?, id)
     }
 
     /// 已安装插件在**不联网**前提下的撤包提示：只读内存快照或本地缓存。
@@ -554,8 +555,7 @@ impl CatalogService {
                 return takedown_note(index, id, version);
             }
         }
-        let cached = self.cached_for_current_key(&self.settings.channel)?;
-        takedown_note(&cached.index, id, version)
+        takedown_note(&self.cached_index()?, id, version)
     }
 
     /// 在已验证快照里找指定版本、当前架构的内核升级条目。
@@ -649,16 +649,15 @@ impl CatalogService {
     ) -> Result<(), DownloadError> {
         let sha = sha.ok_or_else(|| DownloadError::Digest("目录条目缺少内容摘要".into()))?;
         let url_path =
-            url_path.ok_or_else(|| DownloadError::Digest("目录条目缺少内容寻址 URL".into()))?;
+            url_path.ok_or_else(|| DownloadError::Digest("目录条目缺少内容地址".into()))?;
         let size = size.ok_or_else(|| DownloadError::Digest("目录条目缺少字节数".into()))?;
-        let expected = format!("{BLOB_PREFIX}{sha}");
-        if url_path != expected {
-            return Err(DownloadError::Digest(format!(
-                "内容寻址 URL 与摘要不一致: {url_path}"
-            )));
-        }
 
-        let url = format!("{}/{url_path}", base.trim_end_matches('/'));
+        // v2 条目可以是绝对地址；旧条目的 `blobs/sha256/<sha>` 仍按镜像基址拼接。
+        let url = if url_path.starts_with("http://") || url_path.starts_with("https://") {
+            url_path.to_string()
+        } else {
+            format!("{}/{url_path}", base.trim_end_matches('/'))
+        };
         let result = self.store_blob(&url, sha, size, dest);
         if result.is_err() {
             // 失败包必须清掉：暂存目录里的残留会被下次「复用」当已下载。
@@ -735,13 +734,47 @@ impl CatalogService {
                 }
             }
             // 进程重启后内存为空：磁盘快照未过 JSON TTL 时直接复用，不联网。
-            if let Some(cached) = self.cached_for_current_key(&self.settings.channel) {
-                if cache_fresh(&cached.meta.fetched_at) {
-                    return self.cached_snapshot(
-                        &cached,
-                        CatalogState::Cached,
-                        "本地缓存未过期（JSON TTL 一天），直接复用；点「刷新」可强制重拉",
-                    );
+            let prefer_mirror = self
+                .settings
+                .mirrors
+                .first()
+                .is_some_and(|m| is_root_mirror(m.trim_end_matches('/')));
+            let use_mirror_cache = || -> Option<(CatalogSnapshot, Option<Index>, String)> {
+                let (url, cached) = self.cached_mirror_for_current_key()?;
+                if !cache_fresh(&cached.meta.fetched_at) {
+                    return None;
+                }
+                self.cached_mirror_snapshot(
+                    &url,
+                    &cached,
+                    CatalogState::Cached,
+                    "本地缓存未过期（JSON TTL 一天），直接复用；点「刷新」可强制重拉",
+                )
+            };
+            let use_legacy_cache = || -> Option<(CatalogSnapshot, Option<Index>, String)> {
+                let cached = self.cached_for_current_key(&self.settings.channel)?;
+                if !cache_fresh(&cached.meta.fetched_at) {
+                    return None;
+                }
+                Some(self.cached_snapshot(
+                    &cached,
+                    CatalogState::Cached,
+                    "本地缓存未过期（JSON TTL 一天），直接复用；点「刷新」可强制重拉",
+                ))
+            };
+            if prefer_mirror {
+                if let Some(result) = use_mirror_cache() {
+                    return result;
+                }
+                if let Some(result) = use_legacy_cache() {
+                    return result;
+                }
+            } else {
+                if let Some(result) = use_legacy_cache() {
+                    return result;
+                }
+                if let Some(result) = use_mirror_cache() {
+                    return result;
                 }
             }
         }
@@ -783,26 +816,144 @@ impl CatalogService {
         None
     }
 
+    /// v2 运行环境组件地址与摘要（不联网，只读缓存）。旧形态返回 `None`。
+    pub fn runtime_images_component(&self) -> Option<(String, String)> {
+        if !self.settings.enabled {
+            return None;
+        }
+        let (root_url, cached) = self.cached_mirror_for_current_key()?;
+        let component = cached.root.component(mirror::COMP_RUNTIME_IMAGES)?;
+        let url = mirror::resolve_url(&root_url, &component.url).ok()?;
+        Some((url, component.sha256.clone()))
+    }
+
+    /// 读 v2 根文档缓存，但只接受「写入时的公钥指纹 == 当前配置」的那份。
+    fn cached_mirror_for_current_key(&self) -> Option<(String, cache::CachedMirror)> {
+        let current = self.current_key_id();
+        for mirror in &self.settings.mirrors {
+            let url = mirror.trim_end_matches('/');
+            if !is_root_mirror(url) {
+                continue;
+            }
+            let key = cache::mirror_key(url);
+            let Some(cached) = cache::load_mirror(&self.root, &key) else {
+                continue;
+            };
+            if cached.meta.key_id != current || cached.root.channel != self.settings.channel {
+                continue;
+            }
+            return Some((url.to_string(), cached));
+        }
+        None
+    }
+
+    /// 不联网取当前缓存索引：旧渠道缓存优先，其次 v2 根文档缓存。
+    fn cached_index(&self) -> Option<Index> {
+        if let Some(cached) = self.cached_for_current_key(&self.settings.channel) {
+            return Some(cached.index);
+        }
+        let (url, cached) = self.cached_mirror_for_current_key()?;
+        self.index_from_mirror_cache(&url, &cached)
+    }
+
+    fn bodies_from_cache(&self, cached: &cache::CachedMirror) -> Option<Bodies> {
+        let mut bodies = Bodies::default();
+        for name in COMPONENTS {
+            if cached.root.component(name).is_none() {
+                continue;
+            }
+            let bytes = cached.components.get(*name)?;
+            let component = mirror::parse_component(name, bytes).ok()?;
+            bodies.insert(name, component).ok()?;
+        }
+        Some(bodies)
+    }
+
+    fn index_from_mirror_cache(&self, url: &str, cached: &cache::CachedMirror) -> Option<Index> {
+        let bodies = self.bodies_from_cache(cached)?;
+        mirror::to_index(&cached.root, &bodies, url).ok()
+    }
+
+    fn cached_mirror_snapshot(
+        &self,
+        url: &str,
+        cached: &cache::CachedMirror,
+        state: CatalogState,
+        message: impl Into<String>,
+    ) -> Option<(CatalogSnapshot, Option<Index>, String)> {
+        let index = self.index_from_mirror_cache(url, cached)?;
+        let snapshot = self.snapshot_from_index(
+            &index,
+            state,
+            message.into(),
+            url.to_string(),
+            cached.meta.fetched_at.clone(),
+        );
+        Some((snapshot, Some(index), url.to_string()))
+    }
+
+    /// 缓存回退的统一出口：优先与配置的首个镜像同形态的缓存，再退回另一种。
+    fn fallback_or_empty(
+        &self,
+        legacy: Option<&cache::CachedCatalog>,
+        mirror: Option<&(String, cache::CachedMirror)>,
+        state: CatalogState,
+        cached_message: &str,
+        empty_message: &str,
+    ) -> (CatalogSnapshot, Option<Index>, String) {
+        let prefer_mirror = self
+            .settings
+            .mirrors
+            .first()
+            .is_some_and(|m| is_root_mirror(m.trim_end_matches('/')));
+        if prefer_mirror {
+            let cached = mirror.and_then(|(url, cached)| {
+                self.cached_mirror_snapshot(url, cached, state, cached_message)
+            });
+            if let Some(result) = cached {
+                return result;
+            }
+        }
+        if let Some(cached) = legacy {
+            return self.cached_snapshot(cached, state, cached_message);
+        }
+        let cached = mirror.and_then(|(url, cached)| {
+            self.cached_mirror_snapshot(url, cached, state, cached_message)
+        });
+        if let Some(result) = cached {
+            return result;
+        }
+        (
+            CatalogSnapshot::empty(&self.settings, state, empty_message.to_string()),
+            None,
+            String::new(),
+        )
+    }
+
     fn load(&self, force: bool) -> (CatalogSnapshot, Option<Index>, String) {
         let channel = &self.settings.channel;
-        let cached = self.cached_for_current_key(channel);
+        let legacy_cached = self.cached_for_current_key(channel);
+        let mirror_cached = self.cached_mirror_for_current_key();
         if self.settings.mirrors.is_empty() {
-            return match cached {
-                Some(c) => self.cached_snapshot(
-                    &c,
-                    CatalogState::Cached,
-                    "未配置镜像地址，正在使用本地缓存",
-                ),
-                None => (
+            if legacy_cached.is_none() && mirror_cached.is_none() {
+                return (
                     CatalogSnapshot::empty(
                         &self.settings,
                         CatalogState::Rejected,
-                        "尚未配置镜像地址，也没有本地缓存；请在「设置 → 商店目录」填写镜像地址后刷新".into(),
+                        "尚未配置镜像地址，也没有本地缓存；请在「设置 → 商店目录」填写镜像地址后刷新"
+                            .into(),
                     ),
                     None,
                     String::new(),
-                ),
-            };
+                );
+            }
+            return self.fallback_or_empty(
+                legacy_cached.as_ref(),
+                mirror_cached.as_ref(),
+                CatalogState::Cached,
+                "未配置镜像地址，正在使用本地缓存",
+                "尚未配置镜像地址，也没有本地缓存；请在「设置 → 商店目录」填写镜像地址后刷新",
+            );
         }
 
         // 自动刷新：跳过仍在退避期的镜像，避免每次 TTL 到期都白等一个超时。
@@ -817,19 +968,19 @@ impl CatalogService {
                 .collect()
         };
         let targets: Vec<&String> = if !force && ready.is_empty() {
-            match cached.as_ref() {
+            if legacy_cached.is_some() || mirror_cached.is_some() {
                 // 全部退避中且已有快照：直接展示缓存，不再发请求；失败审计已在上次尝试记过，
                 // 这里不再重复写，避免每次页面访问都刷一条。
-                Some(c) => {
-                    return self.cached_snapshot(
-                        c,
-                        CatalogState::Offline,
-                        "镜像源暂不可达（退避中），正在使用本地缓存；点「刷新」可立即重试",
-                    );
-                }
-                // 没有缓存时至少给第一个镜像一次机会，避免首次访问就永久空态。
-                None => self.settings.mirrors.iter().take(1).collect(),
+                return self.fallback_or_empty(
+                    legacy_cached.as_ref(),
+                    mirror_cached.as_ref(),
+                    CatalogState::Offline,
+                    "镜像源暂不可达（退避中），正在使用本地缓存；点「刷新」可立即重试",
+                    "镜像源暂不可达（退避中），点「刷新」可立即重试",
+                );
             }
+            // 没有缓存时至少给第一个镜像一次机会，避免首次访问就永久空态。
+            self.settings.mirrors.iter().take(1).collect()
         } else {
             ready
         };
@@ -849,7 +1000,16 @@ impl CatalogService {
                 ));
                 break;
             }
-            match self.sync_one(base, cached.as_ref(), deadline) {
+            let result = if is_root_mirror(base) {
+                let cached = mirror_cached
+                    .as_ref()
+                    .filter(|(url, _)| url.as_str() == base)
+                    .map(|(_, cached)| cached);
+                self.sync_one_mirror(base, cached, deadline)
+            } else {
+                self.sync_one(base, legacy_cached.as_ref(), deadline)
+            };
+            match result {
                 Ok(triple) => {
                     self.mark_mirror_ok(base);
                     return triple;
@@ -857,22 +1017,13 @@ impl CatalogService {
                 Err(Failure::Rejected(r)) => {
                     warn!(channel = %channel, source = base, reason = %r.kind.code(), detail = %r.detail, "商店目录被拒绝");
                     self.audit_refresh_failure(&format!("reason={} {}", r.kind.code(), r.detail));
-                    return match cached {
-                        Some(c) => self.cached_snapshot(
-                            &c,
-                            CatalogState::Rejected,
-                            format!("校验失败：{}；已拒绝该清单并保留上次成功快照", r.detail),
-                        ),
-                        None => (
-                            CatalogSnapshot::empty(
-                                &self.settings,
-                                CatalogState::Rejected,
-                                format!("校验失败：{}", r.detail),
-                            ),
-                            None,
-                            String::new(),
-                        ),
-                    };
+                    return self.fallback_or_empty(
+                        legacy_cached.as_ref(),
+                        mirror_cached.as_ref(),
+                        CatalogState::Rejected,
+                        &format!("校验失败：{}；已拒绝该清单并保留上次成功快照", r.detail),
+                        &format!("校验失败：{}", r.detail),
+                    );
                 }
                 Err(Failure::Unavailable(u)) => {
                     self.mark_mirror_failed(base);
@@ -883,22 +1034,212 @@ impl CatalogService {
 
         let detail = errors.join("；");
         self.audit_refresh_failure(&format!("reason=offline {detail}"));
-        match cached {
-            Some(c) => self.cached_snapshot(
-                &c,
-                CatalogState::Offline,
-                format!("镜像源不可达，正在使用本地缓存；点「刷新」可立即重试（{detail}）"),
-            ),
-            None => (
-                CatalogSnapshot::empty(
-                    &self.settings,
-                    CatalogState::Offline,
-                    format!("尚未连上任何镜像源，也没有本地缓存；请在「设置 → 商店目录」填写镜像地址后刷新（{detail}）"),
-                ),
-                None,
-                String::new(),
-            ),
+        self.fallback_or_empty(
+            legacy_cached.as_ref(),
+            mirror_cached.as_ref(),
+            CatalogState::Offline,
+            &format!("镜像源不可达，正在使用本地缓存；点「刷新」可立即重试（{detail}）"),
+            &format!("尚未连上任何镜像源，也没有本地缓存；请在「设置 → 商店目录」填写镜像地址后刷新（{detail}）"),
+        )
+    }
+
+    /// v2 根文档同步：根验签 → seq 防回滚 → 逐组件按摘要拉取 → 转换为内部索引。
+    fn sync_one_mirror(
+        &self,
+        root_url: &str,
+        cached: Option<&cache::CachedMirror>,
+        deadline: Instant,
+    ) -> Result<(CatalogSnapshot, Option<Index>, String), Failure> {
+        let channel = &self.settings.channel;
+        let cond = Conditional {
+            etag: cached.and_then(|c| c.meta.etag_root.as_deref()),
+            last_modified: cached.and_then(|c| c.meta.last_modified_root.as_deref()),
+        };
+        let reply = self
+            .transport
+            .get_within(root_url, &cond, remaining_budget(deadline)?)
+            .map_err(|e| Unavailable(format!("根文档拉取失败: {e}")))?;
+        let (root_bytes, etag_root, last_modified_root, not_modified) = match reply.status {
+            200 => (reply.body, reply.etag, reply.last_modified, false),
+            304 => {
+                let cached = cached
+                    .ok_or_else(|| Unavailable("根文档返回 304，但本地没有可复用快照".into()))?;
+                (
+                    cached.root_bytes.clone(),
+                    cached.meta.etag_root.clone(),
+                    cached.meta.last_modified_root.clone(),
+                    true,
+                )
+            }
+            code => return Err(Unavailable(format!("根文档 HTTP {code}")).into()),
+        };
+
+        let root: MirrorRoot = serde_json::from_slice(&root_bytes)
+            .map_err(|e| Unavailable(format!("根文档解析失败: {e}")))?;
+        root.validate()
+            .map_err(|e| Rejected::digest(format!("根文档校验失败: {e}")))?;
+        if root.channel != *channel {
+            return Err(Rejected::digest(format!(
+                "根文档渠道 {} 与配置渠道 {channel} 不一致",
+                root.channel
+            ))
+            .into());
         }
+        for unknown in root.unknown_components() {
+            warn!(
+                source = root_url,
+                component = unknown,
+                "镜像根文档包含未知组件，已忽略"
+            );
+        }
+
+        // 304 表示根文档未变：缓存里的根写入前已经验过签，但仍按「当前」策略再校验一次
+        // （例如用户刚把 allow_unsigned 关掉，不能靠旧缓存绕过）。
+        let (signature, signature_file) = if not_modified {
+            let raw = cached.and_then(|c| c.signature.clone());
+            let parsed = raw
+                .as_ref()
+                .and_then(|bytes| serde_json::from_slice::<SignatureFile>(bytes).ok());
+            (raw, parsed)
+        } else {
+            let fetched = self.fetch_signature(root_url, deadline)?;
+            let raw = fetched.as_ref().map(|(bytes, _)| bytes.clone());
+            let parsed = fetched.map(|(_, sig)| sig);
+            (raw, parsed)
+        };
+        self.check_signature_root(&root_bytes, signature_file.as_ref())?;
+
+        if let Some(c) = cached {
+            if root.seq < c.meta.seq {
+                return Err(Rejected::seq(format!(
+                    "根文档 seq {} 小于已见值 {}（防回滚）",
+                    root.seq, c.meta.seq
+                ))
+                .into());
+            }
+        }
+
+        let mut bodies = Bodies::default();
+        let mut component_bytes = BTreeMap::new();
+        for name in COMPONENTS {
+            let Some(component) = root.component(name) else {
+                continue;
+            };
+            mirror::validate_component_url(root_url, &component.url)
+                .map_err(|e| Rejected::digest(format!("组件 {name} 地址被拒绝: {e}")))?;
+            let absolute = mirror::resolve_url(root_url, &component.url)
+                .map_err(|e| Rejected::digest(format!("组件 {name} 地址解析失败: {e}")))?;
+            let bytes = match cached.and_then(|c| c.components.get(*name)) {
+                Some(bytes)
+                    if bytes.len() as u64 == component.size
+                        && hex::encode(Sha256::digest(bytes)) == component.sha256 =>
+                {
+                    bytes.clone()
+                }
+                _ => {
+                    let reply = self
+                        .transport
+                        .get_blob(&absolute)
+                        .map_err(|e| Unavailable(format!("组件 {name} 拉取失败: {e}")))?;
+                    if reply.status != 200 {
+                        return Err(
+                            Unavailable(format!("组件 {name} HTTP {}", reply.status)).into()
+                        );
+                    }
+                    if reply.body.len() as u64 != component.size {
+                        return Err(Rejected::digest(format!(
+                            "组件 {name} 大小不符：声明 {} 字节，实得 {} 字节",
+                            component.size,
+                            reply.body.len()
+                        ))
+                        .into());
+                    }
+                    let actual = hex::encode(Sha256::digest(&reply.body));
+                    if actual != component.sha256 {
+                        return Err(Rejected::digest(format!(
+                            "组件 {name} 摘要不符：声明 {}，实得 {actual}",
+                            component.sha256
+                        ))
+                        .into());
+                    }
+                    reply.body
+                }
+            };
+            let component = mirror::parse_component(name, &bytes)
+                .map_err(|e| Rejected::digest(format!("组件 {name} 校验失败: {e}")))?;
+            bodies
+                .insert(name, component)
+                .map_err(|e| Rejected::digest(e.to_string()))?;
+            component_bytes.insert((*name).to_string(), bytes);
+        }
+
+        let index = mirror::to_index(&root, &bodies, root_url)
+            .map_err(|e| Rejected::digest(format!("镜像条目转换失败: {e}")))?;
+
+        let fetched_at = now_rfc3339();
+        let meta = cache::MirrorMeta {
+            root_url: root_url.to_string(),
+            channel: channel.clone(),
+            seq: root.seq,
+            fetched_at: fetched_at.clone(),
+            key_id: self.current_key_id(),
+            etag_root,
+            last_modified_root,
+        };
+        if let Err(e) = cache::save_mirror(
+            &self.admin_fs,
+            &self.root,
+            &cache::mirror_key(root_url),
+            &root_bytes,
+            signature.as_deref(),
+            &component_bytes,
+            &meta,
+        ) {
+            warn!(error = %e, "镜像缓存写入失败");
+        }
+
+        let (state, message) = if not_modified {
+            (
+                CatalogState::Cached,
+                format!("目录未更新（304），展示 {root_url} 的本地缓存"),
+            )
+        } else {
+            info!(channel = %channel, seq = root.seq, source = root_url, "镜像目录已更新");
+            (
+                CatalogState::Fresh,
+                format!("已从 {root_url} 更新到 seq {}", root.seq),
+            )
+        };
+        Ok((
+            self.snapshot_from_index(&index, state, message, root_url.to_string(), fetched_at),
+            Some(index),
+            root_url.to_string(),
+        ))
+    }
+
+    fn check_signature_root(
+        &self,
+        root_bytes: &[u8],
+        signature: Option<&SignatureFile>,
+    ) -> Result<(), Failure> {
+        let unsigned = signature.map(|s| s.is_placeholder()).unwrap_or(true);
+        if unsigned {
+            return if self.settings.allow_unsigned {
+                Ok(())
+            } else {
+                Err(Rejected::signature(
+                    "根文档未签名或签名为占位，默认拒绝（仅开发模式可显式允许）",
+                )
+                .into())
+            };
+        }
+        let Some(key) = self.public_key.as_ref() else {
+            return Err(
+                Rejected::signature("根文档已签名，但客户端未配置固定 Ed25519 公钥").into(),
+            );
+        };
+        verify::verify_root_signature(key, root_bytes, signature.unwrap())
+            .map_err(|e| Rejected::signature(format!("根文档验签失败: {e}")).into())
     }
 
     fn sync_one(
@@ -1144,7 +1485,18 @@ impl CatalogService {
 
     fn snapshot_from(
         &self,
-        manifest: &Manifest,
+        _manifest: &Manifest,
+        index: &Index,
+        state: CatalogState,
+        message: String,
+        source: String,
+        fetched_at: String,
+    ) -> CatalogSnapshot {
+        self.snapshot_from_index(index, state, message, source, fetched_at)
+    }
+
+    fn snapshot_from_index(
+        &self,
         index: &Index,
         state: CatalogState,
         message: String,
@@ -1153,8 +1505,8 @@ impl CatalogService {
     ) -> CatalogSnapshot {
         CatalogSnapshot {
             state,
-            channel: manifest.channel.clone(),
-            seq: Some(manifest.seq),
+            channel: index.channel.clone(),
+            seq: Some(index.seq),
             fetched_at,
             source,
             message,
@@ -1376,6 +1728,12 @@ fn cache_fresh(fetched_at: &str) -> bool {
 
 fn now_rfc3339() -> String {
     chrono::Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true)
+}
+
+/// 镜像地址形态：以 `.json` 结尾的按 v2 根文档处理，其余按旧渠道基址处理。
+fn is_root_mirror(url: &str) -> bool {
+    let path = url.split(['?', '#']).next().unwrap_or(url);
+    path.ends_with(".json")
 }
 
 #[cfg(test)]

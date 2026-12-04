@@ -12,6 +12,7 @@ use anyhow::{bail, Context, Result};
 use skiff_server::api;
 use skiff_server::build::{build, write};
 use skiff_server::check;
+use skiff_server::mirror as mirror_v2;
 use skiff_server::notify::{self, NotifyOptions};
 use skiff_server::release;
 use skiff_server::runtimes;
@@ -34,6 +35,8 @@ Skiff-server：商店清单校验、静态产物生成、签名发布、镜像�
                        [--per-branch 3] [--out <dir>] [--today YYYY-MM-DD]
                        [--proxy <url>] [--prune] [--dry-run]
   skiff-server sync    --from <url|dir> --to <dir> [--channel stable] [--public-key <hex>]
+  skiff-server mirror  [--catalog <dir>] [--schema <dir>] [--out <dir>]
+                       [--channel stable] [--id <name>] [--unsigned]
   skiff-server serve   --dist <dir> [--listen 127.0.0.1:8443]
                        [--tls-cert <pem> --tls-key <pem> | --http]
                        [--access-log [<path>]]
@@ -65,9 +68,10 @@ Skiff-server：商店清单校验、静态产物生成、签名发布、镜像�
   --today <date>        runtimes 的 EOL 判定基准日（YYYY-MM-DD），默认 UTC 今天
   --prune               runtimes 删除上游已不支持且未 yanked 的旧条目
   --dry-run             runtimes 只报告将要做的事，不写文件
+  --id <name>           mirror 根文档的镜像标识，默认 skiff-official
   --from <url|dir>      同步源：https:// 基地址或本地产物目录
   --to <dir>            同步目标镜像目录
-  --channel <name>      渠道，默认 stable
+  --channel <name>      渠道，默认 stable；mirror 也用它选择渠道
   --listen <addr:port>  serve 默认 127.0.0.1:8443；api 默认 127.0.0.1:9443
   --tls-cert <pem>      serve 服务器证书链（默认 https，必须与 --tls-key 成对）
   --tls-key <pem>       serve 服务器私钥（PEM）
@@ -121,6 +125,7 @@ fn run() -> Result<()> {
         Some("check") => check_cmd(&args[1..]),
         Some("runtimes") => runtimes_cmd(&args[1..]),
         Some("sync") => sync_cmd(&args[1..]),
+        Some("mirror") => mirror_cmd(&args[1..]),
         Some("serve") => serve_cmd(&args[1..]),
         Some("api") => api_cmd(&args[1..]),
         Some("release") => release_cmd(&args[1..]),
@@ -180,6 +185,41 @@ fn publish(args: &[String]) -> Result<()> {
         signer.public_key_hex().unwrap_or_default()
     );
     println!("下一步：按 docs/plugin/SKIFF_SERVER.md §14 上传到目录托管；镜像用 `sync` 同步。");
+    Ok(())
+}
+
+/// 生成 + 追加 v2 根文档与组件清单；根文档按发布密钥签名。
+fn mirror_cmd(args: &[String]) -> Result<()> {
+    let (options, flags) = parse(args, &["--unsigned"])?;
+    let catalog = path_option(&options, "--catalog", "deploy/skiff-server/catalog");
+    let schema = path_option(&options, "--schema", "deploy/skiff-server/schema");
+    let out = path_option(&options, "--out", "target/skiff-server/dist");
+    let channel = options
+        .get("--channel")
+        .cloned()
+        .unwrap_or_else(|| "stable".to_string());
+    let id = options
+        .get("--id")
+        .cloned()
+        .unwrap_or_else(|| "skiff-official".to_string());
+
+    let signer = if flags.contains("--unsigned") {
+        eprintln!("警告：--unsigned 仅用于本地演练，产物不得发布");
+        Signer::Unsigned
+    } else {
+        let signer = Signer::from_env()?;
+        enforce_public_key(&options, &signer)?;
+        signer
+    };
+
+    let artifact = build(&catalog, &schema, &signer)?;
+    let artifact = mirror_v2::build(&artifact, &channel, &id, &signer)?;
+    write(&artifact, &out)?;
+    println!(
+        "✓ v2 镜像产物：{} 个文件 → {}（渠道 {channel}，根文档 skiff.json）",
+        artifact.files.len(),
+        out.display()
+    );
     Ok(())
 }
 

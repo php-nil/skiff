@@ -51,7 +51,7 @@ pub struct Artifact {
 }
 
 impl Artifact {
-    fn put(&mut self, path: String, bytes: Vec<u8>) -> Result<()> {
+    pub(crate) fn put(&mut self, path: String, bytes: Vec<u8>) -> Result<()> {
         if let Some(existing) = self.files.get(&path) {
             if existing != &bytes {
                 bail!("产物路径冲突且内容不同: {path}");

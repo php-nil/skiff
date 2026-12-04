@@ -37,6 +37,27 @@ pub fn verify_manifest(
     skiff_sign::verify_manifest_signature(public_key, manifest_bytes, &raw)
 }
 
+/// v2 根文档验签：根文档本身不带 `key_id`，以签名文件里的 `key_id` 与固定公钥比对。
+/// 签名输入复用 `skiff-sign` 的 manifest 域（发布侧与客户端同一实现）。
+pub fn verify_root_signature(
+    public_key: &[u8; 32],
+    root_bytes: &[u8],
+    sig: &SignatureFile,
+) -> Result<(), String> {
+    if sig.alg != "ed25519" {
+        return Err(format!("签名算法必须是 ed25519: {}", sig.alg));
+    }
+    let expected_key_id = key_id_of(public_key);
+    if sig.key_id != expected_key_id {
+        return Err(format!(
+            "签名 key_id 与固定公钥不匹配（签名 {}，公钥 {}）",
+            sig.key_id, expected_key_id
+        ));
+    }
+    let raw = hex::decode(&sig.sig).map_err(|_| "签名必须是十六进制".to_string())?;
+    skiff_sign::verify_manifest_signature(public_key, root_bytes, &raw)
+}
+
 #[cfg(test)]
 pub mod testing {
     use super::*;

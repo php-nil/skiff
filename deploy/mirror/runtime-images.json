@@ -1,0 +1,205 @@
+{
+  "schema": "skiff.mirror.runtime-images/v1",
+  "generated_at": "2026-12-04T00:00:00Z",
+  "kinds": {
+    "node": {
+      "default": "26.13.1",
+      "versions": [
+        {
+          "version": "22.23.3",
+          "image": "node:22.23.3-alpine",
+          "image_digest": "sha256:0a7108bf6c7bf5de370ffb1a3ed6be93d405b43ff159f681a8d18c0e2bc2e402",
+          "eol": "2027-04-30",
+          "api_min": "1.0",
+          "yanked": false
+        },
+        {
+          "version": "22.23.4",
+          "image": "node:22.23.4-alpine",
+          "image_digest": "sha256:0e1754758c2df4cfa3e68d59e2e1b7374bb7fd9ea6328eaaacf15cc934af8202",
+          "eol": "2027-04-30",
+          "api_min": "1.0",
+          "yanked": false
+        },
+        {
+          "version": "22.23.5",
+          "image": "node:22.23.5-alpine",
+          "image_digest": "sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a",
+          "eol": "2027-04-30",
+          "api_min": "1.0",
+          "yanked": false
+        },
+        {
+          "version": "24.22.1",
+          "image": "node:24.22.1-alpine",
+          "image_digest": "sha256:06d7adf3e0ef61a13f1d28682726366f97a15aa1888c934d3ecec86c33918b53",
+          "eol": "2028-04-30",
+          "api_min": "1.0",
+          "yanked": false
+        },
+        {
+          "version": "24.22.2",
+          "image": "node:24.22.2-alpine",
+          "image_digest": "sha256:a34ab6d7f6f4813f4d0c5469d74685604b962fbdbf5793a7bc7b4998ecb867c8",
+          "eol": "2028-04-30",
+          "api_min": "1.0",
+          "yanked": false
+        },
+        {
+          "version": "24.22.3",
+          "image": "node:24.22.3-alpine",
+          "image_digest": "sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5",
+          "eol": "2028-04-30",
+          "api_min": "1.0",
+          "yanked": false
+        },
+        {
+          "version": "26.12.1",
+          "image": "node:26.12.1-alpine",
+          "image_digest": "sha256:40cd011b55415bc894e45b02fdd5a5dfde056921b7d23a64c74f80497af48797",
+          "eol": "2029-04-30",
+          "api_min": "1.0",
+          "yanked": false
+        },
+        {
+          "version": "26.13.0",
+          "image": "node:26.13.0-alpine",
+          "image_digest": "sha256:8996bb5821d62a8fd9bb27c1cb07462f3fdce6e47d640c6a881ead0b064ce216",
+          "eol": "2029-04-30",
+          "api_min": "1.0",
+          "yanked": false
+        },
+        {
+          "version": "26.13.1",
+          "image": "node:26.13.1-alpine",
+          "image_digest": "sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5",
+          "eol": "2029-04-30",
+          "api_min": "1.0",
+          "yanked": false
+        }
+      ]
+    },
+    "php": {
+      "default": "8.6.0",
+      "versions": [
+        {
+          "version": "8.2.34",
+          "image": "php:8.2.34-fpm-alpine",
+          "image_digest": "sha256:67d419a46a0f68727fa387817eabb448db7ffc48ac8b6146adaa2009974324f4",
+          "eol": "2026-12-31",
+          "api_min": "1.0",
+          "yanked": false
+        },
+        {
+          "version": "8.2.35",
+          "image": "php:8.2.35-fpm-alpine",
+          "image_digest": "sha256:d17bc39b8ef90e12d598f19cb466f1906c3c214f4bce661dfee49404b42fea09",
+          "eol": "2026-12-31",
+          "api_min": "1.0",
+          "yanked": false
+        },
+        {
+          "version": "8.2.36",
+          "image": "php:8.2.36-fpm-alpine",
+          "image_digest": "sha256:5457d920b2ec40f8d053438d1f721afd0d71302f707686bd2e9b5b99df3c05be",
+          "eol": "2026-12-31",
+          "api_min": "1.0",
+          "yanked": false
+        },
+        {
+          "version": "8.3.35",
+          "image": "php:8.3.35-fpm-alpine",
+          "image_digest": "sha256:454b11c8907e32878ce92e87b13c14e1bbe6e1b10f4f96d4a19c9b62ec675d41",
+          "eol": "2027-12-31",
+          "api_min": "1.0",
+          "yanked": false
+        },
+        {
+          "version": "8.3.36",
+          "image": "php:8.3.36-fpm-alpine",
+          "image_digest": "sha256:f9804e0c991b5b339d6fa4fab9edf3c9c9ae68048fb1017cb6dea6265ccef054",
+          "eol": "2027-12-31",
+          "api_min": "1.0",
+          "yanked": false
+        },
+        {
+          "version": "8.3.37",
+          "image": "php:8.3.37-fpm-alpine",
+          "image_digest": "sha256:1180fcd9c96923142c08b3bb6b7fac865dbf3c802fc9f42982e5323aedee97a8",
+          "eol": "2027-12-31",
+          "api_min": "1.0",
+          "yanked": false
+        },
+        {
+          "version": "8.4.26",
+          "image": "php:8.4.26-fpm-alpine",
+          "image_digest": "sha256:78cd8de9970a9cd6ff4d98860a94eb5bf37dd2d5776b4785562dbfad01c29d5a",
+          "eol": "2028-12-31",
+          "api_min": "1.0",
+          "yanked": false
+        },
+        {
+          "version": "8.4.27",
+          "image": "php:8.4.27-fpm-alpine",
+          "image_digest": "sha256:511af6fa3ef55c4ea0c68bb47096ba4b81771ab4949bde7813807bf177efda11",
+          "eol": "2028-12-31",
+          "api_min": "1.0",
+          "yanked": false
+        },
+        {
+          "version": "8.4.28",
+          "image": "php:8.4.28-fpm-alpine",
+          "image_digest": "sha256:c0e41e0c856bf97b2e749f40a804031ce938d0d496c4c7d91ad416d993172826",
+          "eol": "2028-12-31",
+          "api_min": "1.0",
+          "yanked": false
+        },
+        {
+          "version": "8.5.11",
+          "image": "php:8.5.11-fpm-alpine",
+          "image_digest": "sha256:fa01fb1645cd0fc566a5f146b099adace33b906571f972f71f2182a7c12d1cd7",
+          "eol": "2029-12-31",
+          "api_min": "1.0",
+          "yanked": false
+        },
+        {
+          "version": "8.5.12",
+          "image": "php:8.5.12-fpm-alpine",
+          "image_digest": "sha256:951fb5b1780219b81d5daffa4cebef8e0077c537f3893d9790a5dfcd66ca334d",
+          "eol": "2029-12-31",
+          "api_min": "1.0",
+          "yanked": false
+        },
+        {
+          "version": "8.5.13",
+          "image": "php:8.5.13-fpm-alpine",
+          "image_digest": "sha256:51414d5291758fe27f58a64c7e8a078465d32cc7dcef7bda803f5b36019802e0",
+          "eol": "2029-12-31",
+          "api_min": "1.0",
+          "yanked": false
+        },
+        {
+          "version": "8.6.0",
+          "image": "php:8.6.0-fpm-alpine",
+          "image_digest": "sha256:31d659619113bbf45ca69dfb04c7220f095c2b814d58ea373204aaa237eeb2a1",
+          "eol": "2030-12-31",
+          "api_min": "1.0",
+          "yanked": false
+        }
+      ]
+    },
+    "rust": {
+      "default": "1.100.0",
+      "versions": [
+        {
+          "version": "1.100.0",
+          "image": "rust:1.100.0-slim",
+          "image_digest": "sha256:3b199fd6db7d709274df56565b8f4003f9e30d7bfcff9d53148c86053b7855e2",
+          "api_min": "1.0",
+          "yanked": false
+        }
+      ]
+    }
+  },
+  "revoked": []
+}

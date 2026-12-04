@@ -1,0 +1,15 @@
+{
+  "id": "com.skiff.sources",
+  "version": "0.1.0",
+  "api": "1.3",
+  "channel": "stable",
+  "key_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "requires": [
+    "fs",
+    "exec"
+  ],
+  "summary": "软件源（官方插件）",
+  "published_at": "2026-12-04T00:00:00Z",
+  "yanked": false,
+  "asset": "assets/official/com.skiff.sources-0.1.0.wbpkg"
+}
