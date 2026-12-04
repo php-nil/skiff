@@ -4,9 +4,20 @@
 
 ---
 
-## 8. 最近一次验收结论（截至 2026-12-05 01:10：商店页拆分 + v2 客户端加固）
+## 8. 最近一次验收结论（截至 2026-12-05 07:14：插件安装两段式任务化）
 
-**2026-12-05 就地升级（当前包 head `b8b8d72` / 16,280,353 B / `93feb5ad…8f56`）：页面拆分与目录收口 PASS**
+**2026-12-05 就地升级（当前包 head `5689f25` / 16,297,654 B / `5a9c265c…0981`）：安装任务化 PASS（部署级）**
+
+- **升级（通过）**：测试机直连 GitHub Release → 侧车 `sha256sum -c` OK → `sh install.sh --no-start` exit 0 → `systemctl restart skiff`；服务 `active`、`/healthz` 200；前缀 `3h33qphq`、`config.toml` 逐字节保留（`e37b056b…85023`）。
+- **入口（通过）**：`POST /ui/v1/store/plugins/{id}/install` 与 `POST /ui/v1/plugins/confirm` 均返回 `{job_id}`；新增 `GET /ui/v1/plugins/install/{job_id}` 返回 `kind/status/phase/progress/error/result/redirect_to`，仅 `PluginManage` 可读。
+- **前端（通过）**：测试机 `budding-boot.js` 已含 `pollPluginJob` 与「已提交安装任务：下载并验签」文案；安装/确认改为提交后轮询，失败展示作业 `error`。
+- **路由（通过）**：新轮询与安装入口未登录均返回 401（已注册，未被 404 吞掉）。
+- **用例（通过，CI）**：`cargo test` 的 `test` / `plugins` job 覆盖「目录不可用 → 作业失败 + `not_found` 审计 + 无暂存」「确认安装 → 作业成功、插件落库、轮询 `redirect_to`」「轮询 viewer 403」。
+- **待人工（未做）**：受凭证安全限制，未由自动化代为登录点按真实安装；浏览器侧首轮点击验证由用户执行。
+
+---
+
+**2026-12-05 就地升级（上一包 head `b8b8d72` / 16,280,353 B / `93feb5ad…8f56`）：页面拆分与目录收口 PASS**
 
 - **升级（通过）**：测试机直连 GitHub Release → 侧车 `sha256sum -c` OK → `sh install.sh --no-start` exit 0 → `systemctl restart skiff`；`/healthz` 200；前缀 `3h33qphq`、`config.toml` 逐字节保留（`e37b056b…85023`）。
 - **安装/升级（通过）**：`POST /ui/v1/store/plugins/{id}/install` 对 cron/guard/monitor 连续三次均 200；首轮偶发 `timed out reading response` 由 `b8b8d72` 的 blob 超时 180s + 重试一次修复。
