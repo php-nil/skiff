@@ -139,7 +139,9 @@ pub const BUDDING_ICONS_VERSION: &str = "1.9.0";
 ///   `registerPack(url)`；不升版本浏览器会继续命中旧壳，code 渲染器组仍加载失败。
 /// v65：`skiff.css` 的原生表单规则跳过 budding 字段（`.v-field__input` / `.v-label`），
 ///   修登录页「框内套框」与浮动标签落回框内压住输入值；不升版本旧 CSS 继续缓存一年。
-pub const SHELL_VERSION: &str = "65";
+/// v66：插件安装改任务化后，行操作显式下传 `${name}` 等字段并兼容多种行作用域；
+///   确认页对缺失数组做兜底，旧脚本缓存不再复用。
+pub const SHELL_VERSION: &str = "66";
 
 /// 稳定别名 → 版本化真实文件名：别名不复制第二份字节，只做映射（SDUI D11）。
 fn resolve_alias(rel: &str) -> String {

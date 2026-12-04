@@ -164,9 +164,19 @@ pub fn store_schema(data: &Value, prefix: &str, scope: &str) -> Value {
                     TableOpts::default(),
                 );
                 if can_install {
+                    // 行操作拿不到整行数据，必须显式把安装需要的字段按 `${字段}` 传下去；
+                    // 否则 `args.name` 是 undefined，请求会变成 `/store/plugins/undefined/install`。
                     table["props"]["rowActions"] = json!([kit::action_button(
                         "安装 / 升级",
-                        vec![json!({ "type": "skiffStoreInstall" })],
+                        vec![json!({
+                            "type": "skiffStoreInstall",
+                            "props": {
+                                "name": "${name}",
+                                "version": "${version}",
+                                "installable": "${installable}",
+                                "install_note": "${install_note}"
+                            }
+                        })],
                         "tonal"
                     )]);
                 }
@@ -279,4 +289,48 @@ pub fn store_schema(data: &Value, prefix: &str, scope: &str) -> Value {
         Vec::new(),
         body,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 行操作必须显式下传安装身份：行作用域不保证带整行，缺 `${name}` 时
+    /// 前端会退化成 `/store/plugins/undefined/install`。
+    #[test]
+    fn plugin_row_action_passes_install_identity() {
+        let data = json!({
+            "state": { "code": "fresh", "label": "最新" },
+            "channel": "stable",
+            "seq": 3,
+            "can_install": true,
+            "sections": [{
+                "title": "插件",
+                "hint": "",
+                "installable": true,
+                "items": [{
+                    "name": "com.example.demo",
+                    "display_name": "示例插件",
+                    "version": "1.0.0",
+                    "version_count": 1,
+                    "versions": "1.0.0",
+                    "categories": "",
+                    "compatibility": "",
+                    "updated_at": "",
+                    "note": "",
+                    "install_note": "",
+                    "source": "",
+                    "warn": "",
+                    "installable": true,
+                    "action": "install"
+                }]
+            }],
+            "upgrade": null
+        });
+        let schema = store_schema(&data, "/p", "plugins");
+        let text = serde_json::to_string(&schema).unwrap();
+        assert!(text.contains("\"name\":\"${name}\""), "{text}");
+        assert!(text.contains("\"version\":\"${version}\""), "{text}");
+        assert!(text.contains("\"type\":\"skiffStoreInstall\""), "{text}");
+    }
 }

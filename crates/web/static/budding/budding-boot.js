@@ -2082,12 +2082,18 @@
   }
 
   function storeInstall(args, ctx, runtime) {
-    if (!args || args.installable === false) {
-      toast((args && args.install_note) || '该条目当前不可安装', 'warning');
+    // 行作用域在不同 budding 版本里可能给整行、也可能只给动作 props：
+    // id 依次取 props / 行记录 / 行键，避免退化成 `undefined` 进 URL。
+    var row = (args && (args.record || args.item || args.row)) || args || {};
+    var name =
+      (args && (args.name || args.id)) || row.name || row.id || '';
+    var version = (args && args.version) || row.version || '';
+    var installable = args && args.installable !== undefined ? args.installable : row.installable;
+    if (!name || installable === false || installable === 'false') {
+      toast((args && args.install_note) || row.install_note || '该条目当前不可安装', 'warning');
       return Promise.resolve();
     }
-    var name = args.name;
-    toast('已提交安装任务：下载并验签 ' + name + ' ' + (args.version || '') + '，请稍候…', 'info');
+    toast('已提交安装任务：下载并验签 ' + name + ' ' + version + '，请稍候…', 'info');
     return fetch(apiBase + '/store/plugins/' + encodeURIComponent(name) + '/install', {
       method: 'POST',
       credentials: 'same-origin',
@@ -2096,7 +2102,7 @@
         'Content-Type': 'application/json',
         'x-csrf-token': (sessionState && sessionState.csrf_token) || ''
       },
-      body: JSON.stringify({ version: args.version || '' })
+      body: JSON.stringify({ version: version })
     })
       .then(function (resp) {
         return readJson(resp).then(function (body) {
@@ -2130,6 +2136,11 @@
   }
 
   function storeConfirmSchema(data) {
+    // 字段缺省时按空数组处理：确认数据来自作业结果，旧版本/异常结果不应把整页打崩。
+    var requires = data.requires || [];
+    var egress = data.egress || [];
+    var permissions = data.permissions || [];
+    var resources = data.resources || [];
     var body = [];
     body.push(
       detailLines('待安装插件', [
@@ -2137,22 +2148,14 @@
         '版本：' + data.version + ' · API ' + data.api,
         '来源：' + data.channel + ' · ' + data.source,
         '签名：' + (data.signed ? '已验证' : '未验证') + ' · 公钥 ' + data.key_id,
-        '宿主能力：' + (data.requires.length ? data.requires.join(', ') : '无'),
-        '出网：' + (data.egress.length ? data.egress.join(', ') : '无（默认拒绝）')
+        '宿主能力：' + (requires.length ? requires.join(', ') : '无'),
+        '出网：' + (egress.length ? egress.join(', ') : '无（默认拒绝）')
       ])
     );
     body.push(
-      detailLines(
-        '申请权限',
-        data.permissions.length ? data.permissions : ['无额外动作权限']
-      )
+      detailLines('申请权限', permissions.length ? permissions : ['无额外动作权限'])
     );
-    body.push(
-      detailLines(
-        '对象授权',
-        data.resources.length ? data.resources : ['无资源对象']
-      )
-    );
+    body.push(detailLines('对象授权', resources.length ? resources : ['无资源对象']));
     body.push({
       type: 'alert',
       props: {
