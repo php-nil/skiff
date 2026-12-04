@@ -340,6 +340,10 @@ fn write_sources(
 
                 let entry = PluginEntry {
                     id: submission.plugin_id.clone(),
+                    name: None,
+                    categories: Vec::new(),
+                    tags: Vec::new(),
+                    keywords: Vec::new(),
                     version: submission.version.clone(),
                     api: submission.api.clone(),
                     channel: submission.channel.clone(),
@@ -378,6 +382,13 @@ fn write_sources(
 
                 let entry = AppEntry {
                     id: submission.plugin_id.clone(),
+                    name: None,
+                    categories: Vec::new(),
+                    tags: Vec::new(),
+                    keywords: Vec::new(),
+                    icon: None,
+                    homepage: None,
+                    featured: false,
                     version: submission.version.clone(),
                     summary: submission.entry.summary.clone(),
                     min_kernel: meta.min_kernel.clone(),

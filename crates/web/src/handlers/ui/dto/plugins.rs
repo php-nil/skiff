@@ -77,6 +77,8 @@ pub struct PluginDeleteBody {
 #[derive(Debug, Serialize)]
 pub struct StoreItem {
     pub name: String,
+    pub display_name: String,
+    pub categories: String,
     pub version: String,
     pub source: String,
     pub updated_at: String,

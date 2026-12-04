@@ -351,6 +351,8 @@ fn plugin_item(view: skiff_app::views::plugins::PluginRow) -> PluginItem {
 fn catalog_item(item: skiff_app::catalog::CatalogItem) -> StoreItem {
     StoreItem {
         name: item.name,
+        display_name: item.display_name,
+        categories: item.categories.join(" / "),
         version: item.version,
         source: item.source,
         updated_at: item.updated_at,

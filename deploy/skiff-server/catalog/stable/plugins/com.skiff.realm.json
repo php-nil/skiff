@@ -1,5 +1,6 @@
 {
   "id": "com.skiff.realm",
+  "name": "站点身份",
   "version": "0.1.0",
   "api": "1.3",
   "channel": "stable",
@@ -8,5 +9,9 @@
   "summary": "Realm 端口转发（官方插件）",
   "published_at": "2026-12-04T00:00:00Z",
   "yanked": false,
+  "categories": [
+    "站点",
+    "安全"
+  ],
   "asset": "assets/official/com.skiff.realm-0.1.0.wbpkg"
 }

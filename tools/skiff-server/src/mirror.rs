@@ -258,11 +258,11 @@ fn plugins_doc(index: &IndexFile) -> Result<PluginsDoc> {
     for entry in &index.plugins {
         let item = items.entry(entry.id.clone()).or_insert_with(|| PluginItem {
             id: entry.id.clone(),
-            name: entry.id.clone(),
+            name: entry.name.clone().unwrap_or_else(|| entry.id.clone()),
             summary: entry.summary.clone(),
-            categories: Vec::new(),
-            tags: Vec::new(),
-            keywords: Vec::new(),
+            categories: entry.categories.clone(),
+            tags: entry.tags.clone(),
+            keywords: entry.keywords.clone(),
             versions: Vec::new(),
         });
         item.versions.push(plugin_version(entry)?);
@@ -299,14 +299,14 @@ fn apps_doc(index: &IndexFile) -> Result<DockerAppsDoc> {
             .entry(entry.id.clone())
             .or_insert_with(|| DockerAppItem {
                 id: entry.id.clone(),
-                name: entry.id.clone(),
+                name: entry.name.clone().unwrap_or_else(|| entry.id.clone()),
                 summary: entry.summary.clone(),
-                categories: Vec::new(),
-                tags: Vec::new(),
-                keywords: Vec::new(),
-                icon: None,
-                homepage: None,
-                featured: false,
+                categories: entry.categories.clone(),
+                tags: entry.tags.clone(),
+                keywords: entry.keywords.clone(),
+                icon: entry.icon.clone(),
+                homepage: entry.homepage.clone(),
+                featured: entry.featured,
                 versions: Vec::new(),
             });
         item.versions.push(app_version(entry, &index.generated_at)?);

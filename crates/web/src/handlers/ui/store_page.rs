@@ -93,8 +93,9 @@ pub fn store_schema(data: &Value) -> Value {
             } else {
                 let mut table = kit::table(
                     json!([
-                        { "key": "name", "label": "名称" },
+                        { "key": "display_name", "label": "名称" },
                         { "key": "version", "label": "版本" },
+                        { "key": "categories", "label": "分类" },
                         { "key": "source", "label": "来源" },
                         { "key": "compatibility", "label": "兼容性" },
                         { "key": "updated_at", "label": "更新时间" },

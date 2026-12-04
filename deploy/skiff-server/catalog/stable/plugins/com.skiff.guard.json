@@ -1,5 +1,6 @@
 {
   "id": "com.skiff.guard",
+  "name": "容器守护",
   "version": "0.1.0",
   "api": "1.3",
   "channel": "stable",
@@ -12,5 +13,9 @@
   "summary": "容器守护（官方插件）",
   "published_at": "2026-12-04T00:00:00Z",
   "yanked": false,
+  "categories": [
+    "系统",
+    "安全"
+  ],
   "asset": "assets/official/com.skiff.guard-0.1.0.wbpkg"
 }

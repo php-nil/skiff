@@ -1,5 +1,6 @@
 {
   "id": "com.skiff.sources",
+  "name": "软件源",
   "version": "0.1.0",
   "api": "1.3",
   "channel": "stable",
@@ -11,5 +12,9 @@
   "summary": "软件源（官方插件）",
   "published_at": "2026-12-04T00:00:00Z",
   "yanked": false,
+  "categories": [
+    "系统",
+    "软件"
+  ],
   "asset": "assets/official/com.skiff.sources-0.1.0.wbpkg"
 }

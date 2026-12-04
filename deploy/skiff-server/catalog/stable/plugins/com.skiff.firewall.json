@@ -1,5 +1,6 @@
 {
   "id": "com.skiff.firewall",
+  "name": "防火墙",
   "version": "0.1.0",
   "api": "1.3",
   "channel": "stable",
@@ -11,5 +12,9 @@
   "summary": "防火墙（官方插件）",
   "published_at": "2026-12-04T00:00:00Z",
   "yanked": false,
+  "categories": [
+    "网络",
+    "安全"
+  ],
   "asset": "assets/official/com.skiff.firewall-0.1.0.wbpkg"
 }

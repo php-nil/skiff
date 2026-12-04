@@ -1,5 +1,6 @@
 {
   "id": "com.skiff.ftp",
+  "name": "文件传输",
   "version": "0.1.0",
   "api": "1.3",
   "channel": "stable",
@@ -12,5 +13,9 @@
   "summary": "FTP 管理（官方插件）",
   "published_at": "2026-12-04T00:00:00Z",
   "yanked": false,
+  "categories": [
+    "文件",
+    "服务"
+  ],
   "asset": "assets/official/com.skiff.ftp-0.1.0.wbpkg"
 }

@@ -407,6 +407,10 @@ pub fn create(
 
     let source_entry = PluginEntry {
         id: manifest.id.clone(),
+        name: None,
+        categories: Vec::new(),
+        tags: Vec::new(),
+        keywords: Vec::new(),
         version: manifest.version.clone(),
         api: manifest.api.clone(),
         channel: entry.channel.clone(),
@@ -550,6 +554,13 @@ pub fn create_app(
     let size = parts.compose.len() as u64;
     let source_entry = AppEntry {
         id: input.id.clone(),
+        name: None,
+        categories: Vec::new(),
+        tags: Vec::new(),
+        keywords: Vec::new(),
+        icon: None,
+        homepage: None,
+        featured: false,
         version: input.version.clone(),
         summary: input.summary.clone(),
         min_kernel: input.min_kernel.clone(),

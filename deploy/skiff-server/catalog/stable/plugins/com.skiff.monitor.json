@@ -1,5 +1,6 @@
 {
   "id": "com.skiff.monitor",
+  "name": "资源监控",
   "version": "0.1.0",
   "api": "1.3",
   "channel": "stable",
@@ -10,5 +11,9 @@
   "summary": "主机监控（官方插件）",
   "published_at": "2026-12-04T00:00:00Z",
   "yanked": false,
+  "categories": [
+    "系统",
+    "运维"
+  ],
   "asset": "assets/official/com.skiff.monitor-0.1.0.wbpkg"
 }

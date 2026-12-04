@@ -493,6 +493,10 @@ pub fn to_index(root: &MirrorRoot, bodies: &Bodies, root_url: &str) -> Result<In
             for version in &item.versions {
                 plugins.push(PluginEntry {
                     id: item.id.clone(),
+                    name: (!item.name.trim().is_empty()).then(|| item.name.clone()),
+                    categories: item.categories.clone(),
+                    tags: item.tags.clone(),
+                    keywords: item.keywords.clone(),
                     version: version.version.clone(),
                     api: version.api.clone(),
                     requires: version.requires.clone(),
@@ -518,6 +522,10 @@ pub fn to_index(root: &MirrorRoot, bodies: &Bodies, root_url: &str) -> Result<In
             for version in &item.versions {
                 apps.push(AppEntry {
                     id: item.id.clone(),
+                    name: (!item.name.trim().is_empty()).then(|| item.name.clone()),
+                    categories: item.categories.clone(),
+                    tags: item.tags.clone(),
+                    keywords: item.keywords.clone(),
                     version: version.version.clone(),
                     summary: item.summary.clone(),
                     min_kernel: version.min_kernel.clone(),

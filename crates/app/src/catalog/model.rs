@@ -70,6 +70,15 @@ pub struct Index {
 #[derive(Debug, Clone, Deserialize)]
 pub struct PluginEntry {
     pub id: String,
+    /// 展示名（v2 组件字段；旧渠道索引没有，回退到 id）。
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub categories: Vec<String>,
+    #[serde(default)]
+    pub tags: Vec<String>,
+    #[serde(default)]
+    pub keywords: Vec<String>,
     pub version: String,
     #[serde(default)]
     pub api: String,
@@ -90,6 +99,14 @@ pub struct PluginEntry {
 #[derive(Debug, Clone, Deserialize)]
 pub struct AppEntry {
     pub id: String,
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub categories: Vec<String>,
+    #[serde(default)]
+    pub tags: Vec<String>,
+    #[serde(default)]
+    pub keywords: Vec<String>,
     pub version: String,
     pub summary: String,
     pub min_kernel: String,
@@ -426,6 +443,10 @@ mod tests {
     fn plugin(sha: &str, size: u64) -> PluginEntry {
         PluginEntry {
             id: "com.example.hello".into(),
+            name: None,
+            categories: Vec::new(),
+            tags: Vec::new(),
+            keywords: Vec::new(),
             version: "1.0.0".into(),
             api: "1.0".into(),
             requires: vec!["docker".into()],

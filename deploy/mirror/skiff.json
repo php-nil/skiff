@@ -3,7 +3,7 @@
   "id": "skiff-official",
   "channel": "stable",
   "generated_at": "2026-12-04T00:00:00Z",
-  "seq": 1,
+  "seq": 2,
   "components": {
     "docker_apps": {
       "url": "docker-apps.json",
@@ -17,8 +17,8 @@
     },
     "plugins": {
       "url": "plugins.json",
-      "sha256": "7144b5502a98dfda1536b87aeaeec81e99618016cec0694f6ce87e704b491b50",
-      "size": 6264
+      "sha256": "bb029b61c95b2650e8f7e2961bd1d68834f94d69806b4da91a7c3a0f8b6230bc",
+      "size": 6552
     },
     "runtime_images": {
       "url": "runtime-images.json",

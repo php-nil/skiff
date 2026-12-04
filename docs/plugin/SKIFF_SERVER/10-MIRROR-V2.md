@@ -262,5 +262,6 @@ tools/bin/cargo.cmd run -p skiff-server -- mirror \
 `deploy/mirror/` 就是这样一份产物：根文档 `skiff.json`、`skiff.json.sig`、四个组件清单与
 `blobs/sha256/`，可通过 `https://raw.githubusercontent.com/<org>/<repo>/<ref>/deploy/mirror/skiff.json`
 直接作为 `[catalog].mirrors` 的一项。
-组件的 `categories` / `tags` / `keywords` / `icon` / `homepage` 当前输出为空，
-待源数据补齐后填值，不影响协议与客户端解析。
+组件的 `categories` / `tags` / `keywords` / `icon` / `homepage` 由源条目透传；
+未提供时为空，不影响协议与客户端解析。商店页用 `name` 作展示名、`categories` 作分类列，
+安装仍以 `id` 为准。

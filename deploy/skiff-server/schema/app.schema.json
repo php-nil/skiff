@@ -8,6 +8,13 @@
   "required": ["id", "version", "summary", "min_kernel", "images", "env", "ports", "volumes"],
   "properties": {
     "id": { "type": "string", "minLength": 4, "maxLength": 128 },
+    "name": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "categories": { "type": "array", "items": { "type": "string", "minLength": 1, "maxLength": 64 } },
+    "tags": { "type": "array", "items": { "type": "string", "minLength": 1, "maxLength": 64 } },
+    "keywords": { "type": "array", "items": { "type": "string", "minLength": 1, "maxLength": 64 } },
+    "icon": { "type": "string", "minLength": 1, "maxLength": 512 },
+    "homepage": { "type": "string", "minLength": 1, "maxLength": 512 },
+    "featured": { "type": "boolean" },
     "version": { "type": "string", "minLength": 5, "maxLength": 64 },
     "summary": { "type": "string", "minLength": 1, "maxLength": 200 },
     "min_kernel": { "type": "string", "minLength": 5, "maxLength": 64 },

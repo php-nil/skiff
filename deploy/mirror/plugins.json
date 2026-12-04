@@ -27,9 +27,12 @@
     },
     {
       "id": "com.skiff.cron",
-      "name": "com.skiff.cron",
+      "name": "计划任务",
       "summary": "计划任务（官方插件）",
-      "categories": [],
+      "categories": [
+        "系统",
+        "运维"
+      ],
       "tags": [],
       "keywords": [],
       "versions": [
@@ -51,9 +54,12 @@
     },
     {
       "id": "com.skiff.firewall",
-      "name": "com.skiff.firewall",
+      "name": "防火墙",
       "summary": "防火墙（官方插件）",
-      "categories": [],
+      "categories": [
+        "网络",
+        "安全"
+      ],
       "tags": [],
       "keywords": [],
       "versions": [
@@ -74,9 +80,12 @@
     },
     {
       "id": "com.skiff.ftp",
-      "name": "com.skiff.ftp",
+      "name": "文件传输",
       "summary": "FTP 管理（官方插件）",
-      "categories": [],
+      "categories": [
+        "文件",
+        "服务"
+      ],
       "tags": [],
       "keywords": [],
       "versions": [
@@ -98,9 +107,12 @@
     },
     {
       "id": "com.skiff.guard",
-      "name": "com.skiff.guard",
+      "name": "容器守护",
       "summary": "容器守护（官方插件）",
-      "categories": [],
+      "categories": [
+        "系统",
+        "安全"
+      ],
       "tags": [],
       "keywords": [],
       "versions": [
@@ -122,9 +134,12 @@
     },
     {
       "id": "com.skiff.monitor",
-      "name": "com.skiff.monitor",
+      "name": "资源监控",
       "summary": "主机监控（官方插件）",
-      "categories": [],
+      "categories": [
+        "系统",
+        "运维"
+      ],
       "tags": [],
       "keywords": [],
       "versions": [
@@ -144,9 +159,12 @@
     },
     {
       "id": "com.skiff.realm",
-      "name": "com.skiff.realm",
+      "name": "站点身份",
       "summary": "Realm 端口转发（官方插件）",
-      "categories": [],
+      "categories": [
+        "站点",
+        "安全"
+      ],
       "tags": [],
       "keywords": [],
       "versions": [
@@ -164,9 +182,12 @@
     },
     {
       "id": "com.skiff.sources",
-      "name": "com.skiff.sources",
+      "name": "软件源",
       "summary": "软件源（官方插件）",
-      "categories": [],
+      "categories": [
+        "系统",
+        "软件"
+      ],
       "tags": [],
       "keywords": [],
       "versions": [
@@ -187,9 +208,11 @@
     },
     {
       "id": "com.skiff.testkit",
-      "name": "com.skiff.testkit",
+      "name": "插件测试套件",
       "summary": "插件架构测试台（官方插件）",
-      "categories": [],
+      "categories": [
+        "开发"
+      ],
       "tags": [],
       "keywords": [],
       "versions": [

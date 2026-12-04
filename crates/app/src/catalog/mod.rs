@@ -109,7 +109,11 @@ impl CatalogState {
 /// 页面展示的一行（四类条目共用一套列）。
 #[derive(Debug, Clone, Default)]
 pub struct CatalogItem {
+    /// 稳定标识（安装 POST 用它）。
     pub name: String,
+    /// 展示名；空则用 `name`。
+    pub display_name: String,
+    pub categories: Vec<String>,
     pub version: String,
     /// 来源：渠道名、镜像引用或镜像地址。
     pub source: String,
@@ -1593,6 +1597,8 @@ fn entries_of(index: &Index) -> CatalogEntries {
                 };
                 CatalogItem {
                     name: p.id.clone(),
+                    display_name: p.name.clone().unwrap_or_else(|| p.id.clone()),
+                    categories: p.categories.clone(),
                     version: p.version.clone(),
                     source: index.channel.clone(),
                     updated_at: p.published_at.clone(),
@@ -1619,6 +1625,8 @@ fn entries_of(index: &Index) -> CatalogEntries {
             .iter()
             .map(|a| CatalogItem {
                 name: a.id.clone(),
+                display_name: a.name.clone().unwrap_or_else(|| a.id.clone()),
+                categories: a.categories.clone(),
                 version: a.version.clone(),
                 source: index.channel.clone(),
                 updated_at: updated.clone(),
@@ -1635,6 +1643,8 @@ fn entries_of(index: &Index) -> CatalogEntries {
             .iter()
             .map(|r| CatalogItem {
                 name: r.kind.clone(),
+                display_name: r.kind.clone(),
+                categories: Vec::new(),
                 version: r.version.clone(),
                 source: r.image.clone(),
                 updated_at: updated.clone(),
@@ -1655,6 +1665,8 @@ fn entries_of(index: &Index) -> CatalogEntries {
             .iter()
             .map(|u| CatalogItem {
                 name: "内核升级".into(),
+                display_name: "内核升级".into(),
+                categories: Vec::new(),
                 version: u.version.clone(),
                 source: format!("{} · {}", u.channel, u.arch),
                 updated_at: updated.clone(),
