@@ -137,7 +137,9 @@ pub const BUDDING_ICONS_VERSION: &str = "1.9.0";
 ///   删除 `buddySafeString`（1.9.0 不再把字符串里的裸 `/` 当正则起始符）。
 /// v64：内联 `packs` 对 bundled Pack 报 runtimeId 重复实例（上游缺陷），Pack 注册回退
 ///   `registerPack(url)`；不升版本浏览器会继续命中旧壳，code 渲染器组仍加载失败。
-pub const SHELL_VERSION: &str = "64";
+/// v65：`skiff.css` 的原生表单规则跳过 budding 字段（`.v-field__input` / `.v-label`），
+///   修登录页「框内套框」与浮动标签落回框内压住输入值；不升版本旧 CSS 继续缓存一年。
+pub const SHELL_VERSION: &str = "65";
 
 /// 稳定别名 → 版本化真实文件名：别名不复制第二份字节，只做映射（SDUI D11）。
 fn resolve_alias(rel: &str) -> String {

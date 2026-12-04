@@ -157,7 +157,8 @@ a:hover { text-decoration: underline; }
 code, pre, kbd, samp { font-family: var(--mono); font-size: .92em; }
 code { background: var(--surface-3); border-radius: var(--radius-sm); padding: 1px 5px; }
 
-:focus-visible {
+/* budding 的输入框自己用边框变化表达聚焦，跳过全局焦点环，避免字段外再套一圈描边。 */
+:focus-visible:not(.v-field__input) {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
@@ -1090,12 +1091,15 @@ pre.logs { height: 320px; max-height: none; }
 
 /* 全局 label 规则：只作用于 Skiff 原生表单。
    budding 组件树内（.bud-admin / .bud-card / .bud-page / .bud-dialog）的 label 由上游样式控制，
-   不应被 flex 容器规则覆盖。 */
-label { display: flex; flex-direction: column; gap: 5px; color: var(--text-2); font-size: var(--fs-xs); font-weight: 500; }
+   不应被 flex 容器规则覆盖。上游字段标签统一带 `.v-label`，这里直接排除。 */
+label:not(.v-label) { display: flex; flex-direction: column; gap: 5px; color: var(--text-2); font-size: var(--fs-xs); font-weight: 500; }
 label .hint { margin: 0; }
-/* budding 组件内的 label：还原为 inline 文本，不继承 flex 容器 */
-.bud-admin label, .bud-card label, .bud-page label, .bud-dialog label,
-.bud-form label, .bud-field label {
+/* budding 组件内的 label：还原为 inline 文本，不继承 flex 容器。
+   不覆盖 `.v-label`：上游 `display: inline-flex` 是浮动标签定位的前提，
+   还原成 UA 默认的 `inline` 会让 `transform: translateY(-50%)` 失效（transform 不作用于
+   非替换行内元素），标签落在框内与输入值重叠。 */
+.bud-admin label:not(.v-label), .bud-card label:not(.v-label), .bud-page label:not(.v-label),
+.bud-dialog label:not(.v-label), .bud-form label:not(.v-label), .bud-field label:not(.v-label) {
   display: revert;
   color: revert;
   font-size: revert;
@@ -1113,8 +1117,19 @@ label .hint { margin: 0; }
   display: none !important;
 }
 
-input[type=text], input[type=password], input[type=email], input[type=search], input[type=url],
-input[type=number], input[name], input:not([type]), select, textarea {
+/* Skiff 原生表单控件（插件 iframe、错误页等直出 HTML）。
+   budding / Vuetify 把字段边框画在外层 `.v-field`，内层控件带 `.v-field__input`；
+   这些规则必须跳过它，否则会框内套框、标签与输入值挤在一起（登录页尤为明显）。 */
+input[type=text]:not(.v-field__input),
+input[type=password]:not(.v-field__input),
+input[type=email]:not(.v-field__input),
+input[type=search]:not(.v-field__input),
+input[type=url]:not(.v-field__input),
+input[type=number]:not(.v-field__input),
+input[name]:not(.v-field__input),
+input:not([type]):not(.v-field__input),
+select:not(.v-field__input),
+textarea:not(.v-field__input) {
   width: 100%;
   min-width: 0;
   min-height: var(--ctl-h);
@@ -1126,20 +1141,26 @@ input[type=number], input[name], input:not([type]), select, textarea {
   font: var(--fs-sm)/1.45 var(--sans);
   transition: border-color .14s ease, box-shadow .14s ease, background-color .14s ease;
 }
-input:hover, select:hover, textarea:hover { border-color: var(--text-2); }
-input:focus, select:focus, textarea:focus {
+input:not(.v-field__input):hover,
+select:not(.v-field__input):hover,
+textarea:not(.v-field__input):hover { border-color: var(--text-2); }
+input:not(.v-field__input):focus,
+select:not(.v-field__input):focus,
+textarea:not(.v-field__input):focus {
   outline: none;
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
-input:disabled, select:disabled, textarea:disabled {
+input:not(.v-field__input):disabled,
+select:not(.v-field__input):disabled,
+textarea:not(.v-field__input):disabled {
   background: var(--surface-3);
   color: var(--muted);
   border-color: var(--line);
   cursor: not-allowed;
 }
-input[readonly] { background: var(--surface-2); color: var(--muted); }
-textarea { min-height: 180px; resize: vertical; line-height: 1.55; }
+input[readonly]:not(.v-field__input) { background: var(--surface-2); color: var(--muted); }
+textarea:not(.v-field__input) { min-height: 180px; resize: vertical; line-height: 1.55; }
 textarea.code, textarea.mono { font-family: var(--mono); font-size: var(--fs-xs); }
 input[type=checkbox], input[type=radio] { width: 16px; height: 16px; min-width: 16px; min-height: 16px; accent-color: var(--accent); }
 input[type=file] { color: var(--muted); }

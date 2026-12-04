@@ -196,6 +196,26 @@ fn d2_sidebar_collapsed_menu_is_hidden() {
     );
 }
 
+/// D2b：登录页表单由 budding 渲染，Skiff 的原生表单规则不能落到上游字段上。
+/// 内层控件带 `.v-field__input`，被原生 input 规则命中会再画一圈边框（框内套框）；
+/// label 若被还原成 UA 默认的 `inline`，浮动标签的 `translateY(-50%)` 失效，
+/// 会落回框内压住输入值。
+#[test]
+fn d2b_native_form_rules_skip_budding_fields() {
+    let css = include_str!("../../static/skiff.css");
+    assert!(
+        css.contains("input[type=text]:not(.v-field__input)")
+            && css.contains("textarea:not(.v-field__input)")
+            && css.contains(":focus-visible:not(.v-field__input)"),
+        "原生 input / textarea 与全局焦点环必须跳过 budding 的 .v-field__input"
+    );
+    assert!(
+        css.contains("label:not(.v-label) { display: flex;")
+            && css.contains(".bud-page label:not(.v-label)"),
+        "原生 label 规则与 budding 还原规则都必须跳过 .v-label，浮动标签才能正确定位"
+    );
+}
+
 /// D3：插件 iframe 要跟随面板主题；插件缺省深色，旧面板不下发主题时观感不变。
 #[test]
 fn d3_plugin_ui_adapts_to_theme_message() {
