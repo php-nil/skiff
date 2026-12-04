@@ -6,9 +6,10 @@
 
 ## 8. 最近一次验收结论（截至 2026-12-05 01:10：商店页拆分 + v2 客户端加固）
 
-**2026-12-05 就地升级（当前包 head `b791c4f` / 16,279,638 B / `8b91816d…7b35`）：页面拆分与目录收口 PASS**
+**2026-12-05 就地升级（当前包 head `b8b8d72` / 16,280,353 B / `93feb5ad…8f56`）：页面拆分与目录收口 PASS**
 
 - **升级（通过）**：测试机直连 GitHub Release → 侧车 `sha256sum -c` OK → `sh install.sh --no-start` exit 0 → `systemctl restart skiff`；`/healthz` 200；前缀 `3h33qphq`、`config.toml` 逐字节保留（`e37b056b…85023`）。
+- **安装/升级（通过）**：`POST /ui/v1/store/plugins/{id}/install` 对 cron/guard/monitor 连续三次均 200；首轮偶发 `timed out reading response` 由 `b8b8d72` 的 blob 超时 180s + 重试一次修复。
 - **页面拆分（通过）**：`/{p}/plugins/store` 只出插件分区 + 内核升级通道；`/{p}/docker/store` 只出应用模板；两页壳页 `Accept: text/html` 均 200，未登录 303 到登录页。
 - **目录（通过）**：`seq=3`；插件页 `cached`/「目录未更新（304）」、`total=8`（8 官方插件，占位 `com.example.hello` 已移除）；Docker 页 `scope=docker_apps`、`total=1`；`source` 为 raw 根地址、`key_configured=true`、`allow_unsigned=false`。
 - **搜索/分类/分页（通过）**：`q=guard&cat=系统` 命中 1 条；条目带 `version_count/versions`；插件页分类栏 9 项。

@@ -6,14 +6,16 @@
 
 ## 5. 当前部署
 
-> **2026-12-04 就地升级：商店页拆分 + v2 客户端加固（当前；包 head `b791c4f`）**
+> **2026-12-04 就地升级：商店页拆分 + v2 客户端加固（当前；包 head `b8b8d72`）**
 > - 背景：插件页与 Docker 页拆分（`/{p}/plugins/store` 只展示插件 + 内核升级通道，
 >   `/{p}/docker/store` 只展示应用模板）；目录升到 `seq=3`，官方插件 8 个（移除占位
 >   `com.example.hello`），分类由条目去重收集。
-> - **包**：Release run `47382439933`（dispatch head `b791c4f`，`publish=true`、`release_tag=v0.1.0`）
->   amd64 **16,279,638 B** `8b91816d14afb42d50b957e9d5827da376f48f05b238e169fe7511d1e6247b35`（测试机侧车校验 OK）。
+> - **包**：Release run `47437684105`（dispatch head `b8b8d72`，`publish=true`、`release_tag=v0.1.0`）
+>   amd64 **16,280,353 B** `93feb5ada8cf1f76ec6b6fafe4a4a78b22755c0d9f1eaa69b8311a934deb8f56`（测试机侧车校验 OK）。
 > - **升级**：`sh install.sh --no-start` exit 0 → active；前缀 `3h33qphq`、`/etc/skiff/config.toml`
 >   逐字节保留（`e37b056b…85023`）；`/healthz` 200。
+> - **安装按钮修复**：`fetch::get_blob` 超时 10s → 180s、传输错误重试一次；上机连续对
+>   `com.skiff.cron` / `com.skiff.guard` / `com.skiff.monitor` 调安装准备接口均 200。
 > - **镜像验收**：插件页 `cached`/「目录未更新（304）」、`seq=3`、`total=8`，
 >   `key_configured=true`、`allow_unsigned=false`、`source` 为 raw 根地址；条目展示名/分类
 >   正确（`com.skiff.guard` → `容器守护` / `系统 / 安全`），`version_count/versions` 生效；
@@ -30,13 +32,13 @@
 
 测试期只有 `v0.1.0` 一个 tag，**每次 dispatch 都用 `--clobber` 覆盖同一 Release 的同名资产**，因此「某轮的资产 sha」只在该轮有效；对比历史请查 [03-DEPLOY_LOG.md](03-DEPLOY_LOG.md) 的坐标表。
 
-- **当前资产来源**：Release run `47382439933`（dispatch `ref=main`，head `b791c4f`，`publish=true`、`release_tag=v0.1.0`），success；资产覆盖于 2026-12-04 17:10（UTC）左右。
-- **tag 与资产不同源**：tag `v0.1.0` 仍指向 `ef7058b2cdc622f300cdc97c4466e482d105740c`，与资产构建提交（`b791c4f`）不同——这是「不移动 tag + dispatch 覆盖资产」的约定结果。
-- 上一轮 head `40c7960` / `aca94d1` 的资产已被当前 run 覆盖，历史坐标见 03-DEPLOY_LOG.md。
+- **当前资产来源**：Release run `47437684105`（dispatch `ref=main`，head `b8b8d72`，`publish=true`、`release_tag=v0.1.0`），success；资产覆盖于 2026-12-05 01:40（UTC）左右。
+- **tag 与资产不同源**：tag `v0.1.0` 仍指向 `ef7058b2cdc622f300cdc97c4466e482d105740c`，与资产构建提交（`b8b8d72`）不同——这是「不移动 tag + dispatch 覆盖资产」的约定结果。
+- 上一轮 head `b791c4f` / `40c7960` 的资产已被当前 run 覆盖，历史坐标见 03-DEPLOY_LOG.md。
 
 | 资产 | 大小 | sha256 |
 | --- | --- | --- |
-| `skiff-0.1.0-x86_64-unknown-linux-musl.tar.gz` | 16,279,638 B | `8b91816d14afb42d50b957e9d5827da376f48f05b238e169fe7511d1e6247b35`（head `b791c4f`） |
+| `skiff-0.1.0-x86_64-unknown-linux-musl.tar.gz` | 16,280,353 B | `93feb5ada8cf1f76ec6b6fafe4a4a78b22755c0d9f1eaa69b8311a934deb8f56`（head `b8b8d72`） |
 | `skiff-0.1.0-x86_64-unknown-linux-musl.tar.gz.sha256` | 111 B | 侧车，内容即上一行摘要 |
 | `skiff-0.1.0-aarch64-unknown-linux-musl.tar.gz` | 本轮已构建并覆盖资产，未下载实测 | 见 Release `checksums.txt` |
 
