@@ -61,30 +61,15 @@ pub(crate) async fn load_view(
     // 只有公钥已配置且目录没有被拒时才给安装入口：未配置公钥的目录无法完成包验签。
     let can_install = snap.key_configured
         && !matches!(snap.state, CatalogState::Rejected | CatalogState::Disabled);
-    let available = latest
-        .as_ref()
-        .map(|p| p.entry.version.clone())
-        .unwrap_or_default();
-    let can_download = !available.is_empty() && can_install;
-    let upgrade = include_upgrade.then(|| UpgradeHint {
+    let can_download = latest.is_some() && can_install;
+    let upgrade = latest.map(|p| UpgradeHint {
         current: skiff_app::commands::upgrade::KERNEL_VERSION.to_string(),
         arch: skiff_app::commands::upgrade::host_arch().to_string(),
-        available,
-        channel: latest
-            .as_ref()
-            .map(|p| p.channel.clone())
-            .unwrap_or_else(|| snap.channel.clone()),
-        min_from: latest
-            .as_ref()
-            .map(|p| p.entry.min_from.clone())
-            .unwrap_or_default(),
-        changelog_url: latest
-            .as_ref()
-            .map(|p| p.entry.changelog_url.clone())
-            .unwrap_or_default(),
-        note: if latest.is_none() {
-            "无可用升级".into()
-        } else if !snap.key_configured {
+        available: p.entry.version.clone(),
+        channel: p.channel.clone(),
+        min_from: p.entry.min_from.clone(),
+        changelog_url: p.entry.changelog_url.clone(),
+        note: if !snap.key_configured {
             "未配置固定公钥，不提供升级下载".into()
         } else if matches!(snap.state, CatalogState::Rejected | CatalogState::Disabled) {
             "目录校验失败，暂不提供升级下载".into()
