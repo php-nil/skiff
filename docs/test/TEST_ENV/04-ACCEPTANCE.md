@@ -4,7 +4,19 @@
 
 ---
 
-## 8. 最近一次验收结论（截至 2026-12-03 23:50：纵向标签左右布局 + 模块在线管理）
+## 8. 最近一次验收结论（截至 2026-12-04 20:48：budding 1.9.0 壳层精简 + Pack 注册回退）
+
+**2026-12-04 就地升级（当前包 head `0693484` / 16,170,987 B / `8240c605…cc5c`）：壳层精简与 Pack 修复 PASS**
+
+- **升级（通过）**：测试机直连 GitHub Release → 侧车 `sha256sum -c` OK → `sh install.sh` exit 0 → active；`/healthz` 200，前缀 `3h33qphq`、`config.toml`（`4ccb2e2f…b47fa`）、容器与站点保留。
+- **accept.sh（通过）**：`--group all` **34 PASS / 0 FAIL / 3 SKIP**（PF4 装后端口不适用 / A6h 无口令文件 / B0 未传口令）。
+- **浏览器（通过）**：登录后概览正常；侧栏品牌图标为 `favicon.svg`；配置页纵向标签左右两列（tablist x=244.8 w=102.6、面板 x=360）；code 编辑器行号与 nginx.conf 全文正常；新建站点弹窗页脚 bottom=539.2 ≤ 视口 571（吸底）；全程 0 console error。
+- **缺陷与修复（2 轮）**：
+  1. 1.9.0 内联 `packs` 对 bundled Pack 报「检测到重复的 runtime/SDK 实例」——pack 只导出 renderers、未导出 kernel `runtimeId`；`.external` 变体依赖打包器解析裸模块。回退 `registerPack(url)`，并记入上游台账 §三-10。
+  2. 首次修复包未生效：`budding-boot.js` 按 `?v=63` 命中一年 immutable 缓存。升 `SHELL_VERSION` 63→64 后，新壳与修复生效，code 渲染器复验通过。
+- **未做**：terminal / office / pdf 三个 Pack 未逐一打开页面验证（与 code 共用 `registerPack` 注册路径）；`accept.sh` 之外的 fs 能力面、插件降权等未重复跑。
+
+**2026-12-03 就地升级（包 head `858f162` / 16,132,489 B / `962412b6…779e`）：布局与模块在线管理 PASS**
 
 **2026-12-03 就地升级（当前包 head `858f162` / 16,132,489 B / `962412b6…779e`）：布局与模块在线管理 PASS**
 

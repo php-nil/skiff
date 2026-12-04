@@ -6,33 +6,36 @@
 
 ## 5. 当前部署
 
-> **2026-12-03 就地升级：纵向标签左右布局 + 模块在线启停/构建/删除（当前；包 head `858f162`）**
-> - 背景：修复配置页纵向标签仍为「标题竖排、内容在下方」（现为左侧 176px 导航 + 右侧面板），
->   日志页三级子导航被长页压成 0 高（加 `flex-shrink-0`）；模块页新增在线管理：
->   内置 geoip / image_filter / xslt 直接启停，vts / brotli 按需构建，产物可删除。
-> - **包**：Release run `47140644200`（dispatch head `858f162`，`publish=true`、`release_tag=v0.1.0`）
->   amd64 16,132,489 B `962412b6d2534aebfadd274d57706f4d8e5f1371814f4ef1859857440577779e`（测试机侧车校验 OK）。
-> - **升级**：`sh install.sh --no-start` exit 0 → `systemctl restart skiff`；前缀 `3h33qphq`、
->   `config.toml`、OpenResty/PHP 容器与站点均保留；`/healthz` 200。
-> - **验收**：配置页标签组件实测两列（tablist 176px 在左、面板在右、同一行）；日志页子导航
->   40px 可见；模块页 geoip 启用/停用均 `nginx -t` 通过，`modules.conf` 与主配置
->   `include /www/nginx/modules.conf;` 按预期生成；vts 构建 succeeded（`.so` 657,432 B）→
->   启用 → 停用 → 删除产物全通过。`accept.sh` 本轮未全跑（改动集中在 UI schema 与模块管理）。
+> **2026-12-04 就地升级：budding 1.9.0 壳层精简 + Pack 注册回退（当前；包 head `0693484`）**
+> - 背景：上游 budding 升 1.9.0（`embed().instance`、内联 `packs`、根节点 `className` /
+>   `brandLogo`、原生 vertical tabs 与 `actionsSticky`），壳层自定义逻辑与 CSS 大幅精简。
+> - **上机缺陷与修复**：1.9.0 内联 `packs` 对 bundled Pack 报「检测到重复的 runtime/SDK 实例」
+>   （bundled Pack 未导出 kernel `runtimeId`；`.external` 变体依赖打包器解析裸模块，静态托管不可用），
+>   `code` 渲染器组全部加载失败。回退为 `registerPack(url)`，并升 `SHELL_VERSION` 63→64
+>   破壳脚本的一年 immutable 缓存；修复后 code 编辑器实测正常。
+> - **包**：Release run `47334838979`（dispatch head `0693484`，`publish=true`、`release_tag=v0.1.0`）
+>   amd64 **16,170,987 B** `8240c6050225be61f9a2dd2edc873c004deb4744f1b11028276b09198d58cc5c`（测试机侧车校验 OK）。
+> - **升级**：`sh install.sh` exit 0 → active；前缀 `3h33qphq`、`config.toml`
+>   （`sha256=4ccb2e2f…b47fa`）、容器与站点均保留；`/healthz` 200。
+> - **验收**：`accept.sh --group all` **34 PASS / 0 FAIL / 3 SKIP**；浏览器 PASS：登录正常、
+>   侧栏品牌图标为 `favicon.svg`、配置页纵向标签左右两列（tablist x=244.8 w=102.6，面板 x=360）、
+>   code 编辑器（行号 + nginx.conf 全文）正常且控制台 0 error、新建站点弹窗底部操作栏吸底
+>   （footer bottom=539.2 ≤ 视口 571）。
 > - **访问**：`http://10.10.15.4:18080/3h33qphq/login`，用户 `admin`，口令见测试机
->   `/root/iter/admin-pw.txt`（`initial-admin.txt` 已在 `accept.sh` 改密流程中删除）。
+>   `/root/iter/admin-pw.txt`。
 > - 更早的部署轮次见 [03-DEPLOY_LOG.md](03-DEPLOY_LOG.md)。
 
 ## 6. Release 资产台账（当前资产；历史坐标见 03-DEPLOY_LOG.md）
 
 测试期只有 `v0.1.0` 一个 tag，**每次 dispatch 都用 `--clobber` 覆盖同一 Release 的同名资产**，因此「某轮的资产 sha」只在该轮有效；对比历史请查 [03-DEPLOY_LOG.md](03-DEPLOY_LOG.md) 的坐标表。
 
-- **当前资产来源**：Release run `47140644200`（dispatch `ref=main`，head `858f162`，`publish=true`、`release_tag=v0.1.0`），success；资产覆盖于 2026-12-03。
-- **tag 与资产不同源**：tag `v0.1.0` 仍指向 `ef7058b2cdc622f300cdc97c4466e482d105740c`，与资产构建提交（`858f162`）不同——这是「不移动 tag + dispatch 覆盖资产」的约定结果。
-- 本轮覆盖了上一轮 `46663816279` 的资产，下表只列当前。
+- **当前资产来源**：Release run `47334838979`（dispatch `ref=main`，head `0693484`，`publish=true`、`release_tag=v0.1.0`），success；资产覆盖于 2026-12-04。
+- **tag 与资产不同源**：tag `v0.1.0` 仍指向 `ef7058b2cdc622f300cdc97c4466e482d105740c`，与资产构建提交（`0693484`）不同——这是「不移动 tag + dispatch 覆盖资产」的约定结果。
+- 本轮两次中间构建（`47325312365` head `bcd32d5`、`47331906086` head `458f645`）的资产已被当前 run 覆盖，下表只列当前。
 
 | 资产 | 大小 | sha256 |
 | --- | --- | --- |
-| `skiff-0.1.0-x86_64-unknown-linux-musl.tar.gz` | 16,132,489 B | `962412b6d2534aebfadd274d57706f4d8e5f1371814f4ef1859857440577779e`（head `858f162`） |
+| `skiff-0.1.0-x86_64-unknown-linux-musl.tar.gz` | 16,170,987 B | `8240c6050225be61f9a2dd2edc873c004deb4744f1b11028276b09198d58cc5c`（head `0693484`） |
 | `skiff-0.1.0-x86_64-unknown-linux-musl.tar.gz.sha256` | 111 B | 侧车，内容即上一行摘要 |
 | `skiff-0.1.0-aarch64-unknown-linux-musl.tar.gz` | 本轮已构建并覆盖资产，未下载实测 | 见 Release `checksums.txt` |
 
