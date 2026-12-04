@@ -28,7 +28,8 @@ const CACHE_NO_CACHE: &str = "no-cache";
 /// woff2 4,048 B；`admin` 新增 `theme` / `brandLogo` / 节点级 `className`，
 /// `tabs(direction: vertical)` 改为原生左右布局，`form.actionsSticky` 原生吸底，
 /// 内联 `packs` 声明取代 `registerPack` 逐包注册，`embed` 回传 `{ instance }`。
-/// 分包从 `packs/*.mjs` 复制并改名为 `.min.js`（ESM 模块格式，由 `packs` 选项动态 import）。
+/// 分包从 `packs/*.mjs` 复制并改名为 `.min.js`（ESM）；因 bundled Pack 未导出 kernel
+/// `runtimeId`，内联 `packs` 会拒绝注册，仍用 `registerPack(url)` 懒加载（见 v64）。
 pub const BUDDING_VERSION: &str = "1.9.0";
 
 /// 入库的包内图标字体版本（`budding-icons-<ver>.min.css` / `.woff2`）。
@@ -134,7 +135,9 @@ pub const BUDDING_ICONS_VERSION: &str = "1.9.0";
 /// v63：上游升 1.9.0，壳侧改用原生能力：`packs` 选项、`embed().instance`、
 ///   根节点 `className`、`brandLogo`、原生 vertical tabs 与 `actionsSticky`；
 ///   删除 `buddySafeString`（1.9.0 不再把字符串里的裸 `/` 当正则起始符）。
-pub const SHELL_VERSION: &str = "63";
+/// v64：内联 `packs` 对 bundled Pack 报 runtimeId 重复实例（上游缺陷），Pack 注册回退
+///   `registerPack(url)`；不升版本浏览器会继续命中旧壳，code 渲染器组仍加载失败。
+pub const SHELL_VERSION: &str = "64";
 
 /// 稳定别名 → 版本化真实文件名：别名不复制第二份字节，只做映射（SDUI D11）。
 fn resolve_alias(rel: &str) -> String {
