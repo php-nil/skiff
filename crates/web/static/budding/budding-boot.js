@@ -642,8 +642,7 @@
       }
     };
     if (cssHref) options.css = cssHref;
-    var packs = buddingPacks();
-    if (packs) options.packs = packs;
+    registerPacks();
     window.BuddingSDK.embed(mount, schema, options)
       .then(function (app) {
         runtimeRef = (app && app.instance) || null;
@@ -674,8 +673,13 @@
 
   /// 独立 Pack：`code`（语法高亮）、`terminal`（xterm 终端）、`echarts`（图表）、
   /// `office`（docx/xlsx 预览）、`pdf`（PDF 预览）均由上游按需包提供。
-  /// 1.9.0 起在 `embed` 的 `packs` 选项里声明地址：官方包共用 `budding` 命名空间，
-  /// 但各自只接管一个类型；首次用到该类型时才加载，未加载不影响其余页面。
+  ///
+  /// 1.9.0 新增的内联 `packs` 选项在本项目的零构建形态下不可用：上游 bundled Pack
+  /// （`packs/*.mjs`）只导出 renderers，不导出 kernel 的 `runtimeId` Symbol，加载器会以
+  /// 「检测到重复的 runtime/SDK 实例」拒绝注册；`*.external.mjs` 变体又要求打包器解析
+  /// `@budding/kernel/renderer-sdk` / `vue` / `prismjs` 等裸模块，静态托管无法满足。
+  /// 因此保留 1.8.x 起稳定的 `registerPack(url)`：同样按类型懒加载，且无该 runtimeId 校验。
+  /// 待上游修复（bundled Pack 导出 runtimeId，或内联 Pack 跳过该校验）后切回 `packs`。
   function packUrl(name) {
     return (
       prefix +
@@ -688,18 +692,12 @@
     );
   }
 
-  function buddingPacks() {
-    if (!buddingVersion) return null;
-    function pack(name, type) {
-      return { url: packUrl(name), namespace: 'budding', types: [type] };
-    }
-    return {
-      code: pack('code', 'code'),
-      terminal: pack('terminal', 'terminal'),
-      echarts: pack('echarts', 'chart'),
-      office: pack('office', 'office'),
-      pdf: pack('pdf', 'pdf')
-    };
+  function registerPacks() {
+    if (!buddingVersion || !window.BuddingSDK) return;
+    if (typeof window.BuddingSDK.registerPack !== 'function') return;
+    ['code', 'terminal', 'echarts', 'office', 'pdf'].forEach(function (name) {
+      window.BuddingSDK.registerPack(name, packUrl(name));
+    });
   }
 
   /// 把当前地址拆成入口前缀之后的路径段（已解码）。

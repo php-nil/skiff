@@ -58,6 +58,12 @@
 9. **完整主题令牌（可选）**：admin 的 `theme` 已覆盖主色与导航 chrome，但页面底色 /
    卡片面仍走 `--v-theme-*`；若 `theme` 能接收 `background` / `surface` / `onSurface`
    等完整令牌，宿主可不再内联主题 CSS。
+10. **内联 `packs` 与 bundled Pack 不兼容（1.9.0 实测，阻塞）**：静态托管用
+    `packs: { code: '.../code.mjs' }` 时，加载器校验 `module.runtimeId === kernel.runtimeId`，
+    而 `packs/*.mjs` 只导出 renderers，结果报「检测到重复的 runtime/SDK 实例」并拒绝注册；
+    `*.external.mjs` 又依赖打包器解析 `@budding/kernel/renderer-sdk` / `vue` / `prismjs` 裸模块，
+    零构建宿主无法使用。建议 bundled Pack 补导出 kernel 的 `runtimeId`，或对内联 Pack 跳过
+    该校验。本项目暂继续用 `registerPack(url)`（同源懒加载，无此校验）。
 
 ## 四、已关闭（编号不复用）
 
@@ -69,4 +75,4 @@
 | 1.8.5 新增能力 | 页脚 `submit` / `reset` 解析本层唯一表单；`confirm` 支持 `warning` / `alertdialog`；`loop` 组件替代旧 `loop` 动作 |
 | 1.8.6 新增能力 | `submitMode: "event"`、`setErrors` 动作、`ApiError.payload`、`onError` 错误快照、`testId` / `data-bud-role`、`inspectLayers()`、`@budding/schema-lint`、改名提示 |
 | 1.8.7 新增能力 | `page` 的 `content.actions` 页头主操作区（稳定锚点 `page-header` / `page-actions`）、`query-table` 替代 `crud`、表头快速筛选 / 自定义筛选、`SYNC_URL_MODES` |
-| 1.9.0 新增能力 | `embed().instance`（宿主桥不再反查 provides）、内联 `packs` 声明（替代 `registerPack`）、根节点 `className` / `brandLogo`、`tabs(direction: vertical)` 原生左右布局、`form.actionsSticky`、字符串裸 `/` 不再误判为正则起始符 |
+| 1.9.0 新增能力 | `embed().instance`（宿主桥不再反查 provides）、内联 `packs` 声明（零构建形态尚不可用，见 §三-10，宿主仍用 `registerPack`）、根节点 `className` / `brandLogo`、`tabs(direction: vertical)` 原生左右布局、`form.actionsSticky`、字符串裸 `/` 不再误判为正则起始符 |

@@ -1791,23 +1791,16 @@ fn budding_boot_drops_pre_r3_workarounds() {
             "菜单图标映射缺失：{name}: '{glyph}'"
         );
     }
-    // T13：高亮包已改名 @budding/code；1.9.0 起改走 embed 的 packs 选项，
-    // 官方包共用 budding 命名空间，按类型各自懒加载。
+    // T13：高亮包已改名 @budding/code。1.9.0 的内联 `packs` 对 bundled Pack 会因
+    // 缺少 runtimeId 而拒绝注册（上游缺陷），宿主继续用 registerPack(url) 懒加载；
+    // 五个包名是登记口径，不能被悄悄删掉。
+    assert!(js.contains("registerPacks();"), "Pack 必须在 embed 前注册");
     assert!(
-        js.contains("options.packs = packs"),
-        "Pack 必须在 embed 的 packs 选项里声明，不再逐包 registerPack"
+        !js.contains("options.packs"),
+        "bundled Pack 未导出 runtimeId，不得启用内联 packs（会以重复实例拒绝注册）"
     );
-    assert!(
-        !js.contains("registerPack("),
-        "1.9.0 已提供 packs 选项，宿主不应再调用 registerPack"
-    );
-    for pack in [
-        "code: pack('code', 'code')",
-        "terminal: pack('terminal', 'terminal')",
-        "echarts: pack('echarts', 'chart')",
-        "office: pack('office', 'office')",
-        "pdf: pack('pdf', 'pdf')",
-    ] {
+    assert!(js.contains("BuddingSDK.registerPack("), "Pack 必须经 registerPack(url) 注册");
+    for pack in ["'code'", "'terminal'", "'echarts'", "'office'", "'pdf'"] {
         assert!(js.contains(pack), "Pack 声明缺失：{pack}");
     }
     assert!(
