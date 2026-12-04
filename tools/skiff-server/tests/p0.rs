@@ -115,7 +115,7 @@ fn generated_index_contains_samples() -> Result<()> {
     let artifact = build(&catalog(), &schema(), &Signer::Unsigned)?;
     let index: Value = serde_json::from_slice(artifact.get("channels/stable/index.json").unwrap())?;
     assert_eq!(index["schema"], json!("skiff.server.index/v1"));
-    assert_eq!(index["plugins"].as_array().unwrap().len(), 1);
+    assert_eq!(index["plugins"].as_array().unwrap().len(), 9);
     assert_eq!(index["apps"].as_array().unwrap().len(), 1);
     assert_eq!(
         index["runtimes"].as_array().unwrap().len(),
@@ -129,7 +129,7 @@ fn generated_index_contains_samples() -> Result<()> {
         .keys()
         .filter(|path| path.starts_with("blobs/sha256/"))
         .count();
-    assert_eq!(blobs, 3);
+    assert_eq!(blobs, 11);
     Ok(())
 }
 
