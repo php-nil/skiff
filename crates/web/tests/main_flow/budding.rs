@@ -1843,7 +1843,10 @@ fn budding_boot_drops_pre_r3_workarounds() {
         "bud-admin__aside",
         "bud-tooltip",
     ] {
-        assert!(!css.contains(gone), "壳层补丁应随 1.9.0 原生能力删除：{gone}");
+        assert!(
+            !css.contains(gone),
+            "壳层补丁应随 1.9.0 原生能力删除：{gone}"
+        );
     }
     assert!(
         !kit.contains("skiff-side-tabs"),

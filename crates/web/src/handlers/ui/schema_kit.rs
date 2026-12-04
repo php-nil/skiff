@@ -313,7 +313,7 @@ pub fn code_from_text(height: i64) -> Value {
 /// 纵向标签页：`items` 为 `(key, label, body)`，切换只切面板、不跳路由。
 ///
 /// 1.9.0 起 `direction: vertical` 原生就是「左侧导航 + 右侧内容」两列布局，
-/// 壳层不再加 `skiff-side-tabs` 补丁类。
+/// 壳层不再加纵向标签的补丁类。
 pub fn vertical_tabs(items: Vec<(&str, &str, Vec<Value>)>) -> Value {
     json!({
         "type": "tabs",
