@@ -1,14 +1,16 @@
 //! 目录客户端单测：全部走假传输层，不触网。
 
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use sha2::{Digest, Sha256};
 use skiff_store::Db;
 
 use super::fetch::testing::FakeTransport;
 use super::fetch::{Conditional, HttpReply, Transport};
-use super::model::{INDEX_SCHEMA, MANIFEST_SCHEMA};
+use super::model::{Index, INDEX_SCHEMA, MANIFEST_SCHEMA};
 use super::verify::testing::{sign_hello, test_key, TestKey};
+use super::view::{entries_of, takedown_note};
 use super::*;
 
 const MIRROR: &str = "https://mirror.example/skiff";
@@ -706,10 +708,10 @@ fn failure_is_retried_after_failure_ttl_not_a_day() {
     assert_eq!(fx.fake.calls().len(), calls, "失败冷却期内不应重试");
 
     // 把失败时间往前拨过 5 分钟：应重新尝试，而不是等满一天。
-    if let Ok(mut memo) = svc.memo.lock() {
-        let m = memo.get_mut(&CatalogScope::All).expect("失败也应写入 memo");
-        m.at = Instant::now() - FAILURE_TTL - Duration::from_secs(1);
-    }
+    svc.rewind_memo(
+        CatalogScope::All,
+        Instant::now() - FAILURE_TTL - Duration::from_secs(1),
+    );
     assert_eq!(svc.snapshot(false).state, CatalogState::Offline);
     assert!(
         fx.fake.calls().len() > calls,

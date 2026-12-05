@@ -1,4 +1,4 @@
-# 依赖安全公告（RustSec）
+# 依赖安全公告（RustSec）+ 死依赖机检
 #
 # 只在每周一和手动触发时跑，不挂 PR：
 # 一旦某条公告命中，任何 PR 都会连带变红，反而掩盖了真正的回归。
@@ -27,3 +27,23 @@ jobs:
         with:
           tool: cargo-audit
       - run: cargo audit
+
+  # 死依赖报告（不拦门）：人工甄别误报（宏依赖、测试专用、条件编译）后清掉。
+  # 依赖表是 docs/sections/08-engineering.md 手工维护的单一来源，正需要机械对账。
+  machete:
+    name: cargo machete（死依赖报告）
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: 走 crates.io（同上）
+        run: rm -f .cargo/config.toml
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-machete
+      # 根 workspace 与 plugins/ 第二 workspace 各跑一遍；报告类步骤不设门槛。
+      - run: |
+          echo "== 根 workspace =="
+          cargo machete
+          echo "== plugins workspace =="
+          cargo machete --manifest-path plugins/Cargo.toml

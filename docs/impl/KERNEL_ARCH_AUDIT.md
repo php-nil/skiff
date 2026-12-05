@@ -1,6 +1,6 @@
 # 内核自身架构体检（七维审计）
 
-> 状态：只留**未处理**项——七维结论、非问题清单、未闭环、搁置项、未验证项。已处理条目随处理完即删，过程与判据见 `docs/changes/`。最近复核 2026-11-28。**编号不回收**：`C` 系列收口即删故有跳号，`N` 系列一旦登记永久占用（防重复讨论）。  
+> 状态：只留**未处理**项——七维结论、非问题清单、未闭环、搁置项、未验证项。已处理条目随处理完即删，过程与判据见 `docs/changes/`。最近复核 2026-12-05。**编号不回收**：`C` 系列收口即删故有跳号，`N` 系列一旦登记永久占用（防重复讨论）。  
 > 范围：`crates/`（18 crate）、`xtask/`、`tools/skiff-server`；不含前端/模板/静态资源实现细节，不逐个点评官方插件，但插件**体系**（manifest、签名、Supervisor、能力面划分）在范围内。  
 > 关系：[ARCH\_REVIEW.md](../archive/ARCH_REVIEW.md) 是历史六轮审查（只读存档）；[KERNEL\_UI\_BOUNDARY\_AUDIT.md](KERNEL_UI_BOUNDARY_AUDIT.md) 是内核↔UI 边界专项。  
 > 方法：逐 crate 读 `Cargo.toml` 与模块树、按关键词定位并核对源码；本地只跑编译级门禁（`fmt` / `clippy` / `xtask check-channel`），行为用例以 CI 为准；行数与体量一律取 **HEAD**。
@@ -13,7 +13,7 @@
 
 | 维度        | 结论                    | 关键证据                                                                                                                                                                                                                                          |
 | --------- | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1 模块划分    | **合理，无过热文件**          | `menu/` 目录 7 文件（2169 行，最大 `decl.rs` 623 行）；`tasks`/`runtime_catalog`/`runtime`/`crud`/`menu` 均已拆分；`ui/dto/` 按域拆 13 文件（最大 235 行）；`ui/*_page.rs` 已全部改用 `schema_kit` 共享构件；`store/src/db.rs` 已拆为连接/迁移驱动/DDL/用例                                    |
+| 1 模块划分    | **合理，无过热文件**          | 2026-12-05 拆分后最大文件：`catalog/service.rs` 810、`catalog/sync.rs` 585、`catalog/view.rs` 416、`supervisor.rs` 974（含测试，体已拆出 `supervisor/{spawn,output}.rs`）；`menu/` 目录 7 文件（最大 `decl.rs` 623 行）；`ui/dto/` 按域拆 13 文件；`store/src/db.rs` 已拆为连接/迁移驱动/DDL/用例 |                                    |
 | 2 职责边界    | **主线清楚，靠命名与注释维持**     | `app` 不含表现层；`/ui/v1` 行装配读 `app/src/views/*`；`web` 无 `state` 别名                                                                                                                                                                                |
 | 3 依赖关系    | **无环、无 feature 分叉**   | 依赖表见 `docs/sections/08-engineering.md`；`app` 仅对 `tools/skiff-server` 有 dev-dependency                                                                                                                                                         |
 | 4 复用性     | **主要重复已收口**           | 宿主机执行→`skiff_host`；权限通配→`Grant::permits`；路径代数→`skiff_model::path`；签名协议→`skiff-sign`；插件生命周期→`app/commands/plugin.rs`；列表分页→`ui::paginate`；UI 输出端六件→`ui/schema_kit.rs`；百分号编码→`web/util.rs::encode_uri_component`；容量格式化→`web/util.rs::human_size` |
@@ -74,4 +74,4 @@
 
 1. **审计写入的实际阻塞概率**：`Db` 的 50ms 等待告警在真实负载下是否触发未采集日志；已验证的是「写库失败必落 `audit-fallback.jsonl`」兜底。
 2. **站点域行数占比**：只按文件归属统计过，未做函数级归属；`runtime_catalog` 已归位 `sites/runtime_catalog.rs`，现属站点域。
-3. **`web` 之外是否还有死依赖**：只核到 `skiff-sched`（已删）；`cargo-machete` 类工具未跑，其余按人工抽样判断。
+3. **`web` 之外是否还有死依赖**：已由 `audit.yml` 的 `cargo machete` 报告 job 周期性机检（根 workspace 与 plugins/ 各一遍，不拦门，人工甄别宏/测试依赖误报后清理）。
