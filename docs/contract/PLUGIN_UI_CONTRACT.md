@@ -3,7 +3,7 @@
 > 本文回答一个问题：**插件的「信息 / 管理」与「功能界面」分别由谁渲染、放在哪个 URL、manifest 怎么声明。**
 > 菜单树、深链键格式、用户偏好与布局不在本文重复定义，统一见 [`docs/contract/MENU_CONTRACT.md`](MENU_CONTRACT.md)。
 >
-> 一句话结论：`/{p}/plugins/{id}` 是内核渲染的插件信息与管理页；插件只负责 `/{p}/plugins/{id}/<view>` 里的功能内容。
+> 一句话结论：`/{p}/plugin/{id}` 是内核渲染的插件信息与管理页；插件只负责 `/{p}/plugins/{id}/<view>` 里的功能内容。
 >
 > **原生化**：插件功能页由**随包 Schema 原生渲染**（`api = "1.3"` 起，`ui/schema/<name>.json`，
 > 安装期静态校验）。没有 schema 的旧视图回落到内核 iframe 工作台，入口是显式 `?legacy=1`；
@@ -16,7 +16,7 @@
 | 路由 | 方法 | 渲染方 | 说明 |
 |---|---|---|---|
 | `/{p}/plugins/{installed,discover,updates}`、`/{p}/plugins/store` | GET | 内核 | 插件中心（已安装 / 发现 / 可更新 / 商店） |
-| `/{p}/plugins/{id}` | GET | 壳页 | **插件信息与管理页**：数据来自 `GET /ui/v1/plugins/{id}` |
+| `/{p}/plugin/{id}` | GET | 壳页 | **插件信息与管理页**：数据来自 `GET /ui/v1/plugins/{id}` |
 | `/{p}/plugins/{id}/{view}` | GET | 壳页 / 内核 | **插件功能页**：默认交壳页（有 schema 原生渲染）；`?legacy=1` 才是内核 iframe 工作台 |
 | `/{p}/plugins/{id}/schema/{view}` | GET | 内核 | 返回该视图的随包 schema JSON（`application/json`，`no-store`）；要求 `PluginManage`，与 RPC 同权限；运行期解析失败返回 400（`shape.plugin_schema`） |
 | `/{p}/plugins/{id}/ui/{path}` | GET | 插件 | 托管静态资源（HTML/CSS/JS/图片），带 CSP，不允许目录穿越；legacy iframe 使用；要求 `PluginManage`（与 schema/RPC 同口径） |
@@ -24,7 +24,7 @@
 
 约定：
 
-- `/{p}/plugins/{id}` **不再承载 iframe**，也不再接受 `?menu=` 选择视图。
+- `/{p}/plugin/{id}` **不再承载 iframe**，也不再接受 `?menu=` 选择视图。
 - 功能页的唯一入口是 `/{p}/plugins/{id}/{view}`：默认壳页，`?legacy=1` 是 iframe 工作台。
 - **权限口径**：功能页、schema 端点、`ui/{path}` 静态资源与 `POST /rpc` 一致，均要求 `PluginManage`；不允许「页面只要登录、取数才 403」。
 - 静态段 `ui` / `rpc` / `schema` 优先于 `{view}`；`toggle` / `delete` / `remove` 已改由 `/ui/v1` 承担，仍作为保留字禁止用作视图名（安装期校验）。

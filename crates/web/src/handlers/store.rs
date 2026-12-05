@@ -25,7 +25,7 @@ const AUDIT_UPGRADE: &str = "upgrade.download";
 pub(crate) struct StoreView {
     pub snapshot: skiff_app::catalog::CatalogSnapshot,
     pub plugins: Vec<skiff_app::catalog::CatalogItem>,
-    /// 只有插件商店需要内核升级面板；Docker 应用页为 `None`。
+    /// 只有插件市场需要内核升级面板；Docker 应用页为 `None`。
     pub upgrade: Option<UpgradeHint>,
     pub can_install: bool,
 }

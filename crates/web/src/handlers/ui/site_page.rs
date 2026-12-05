@@ -11,7 +11,7 @@
 //! 既有的 `skiffSiteWrite` 动作。权限、CSRF 与审计口径不变。
 //!
 //! 切 tab 只换渲染块；页面加载与 `refreshPage` 走同一个 `GET /ui/v1/sites/{id}`
-//! 端点，响应始终带 `schema`，不再区分 `with_schema`。
+//! 端点，响应始终带 `schema`，不再区分 `schema` 开关。
 //!
 //! **拆分（2026-11-28）**：原单文件 898 行按 tab 拆为子目录，入口仍在本文件；
 //! 对外 `pub` 接口不变，调用方（`sites.rs`、`sites_extra_page.rs`）无需改路径。
@@ -60,7 +60,7 @@ pub fn site_page_schema(data: &SiteDetailData, tab: &str, prefix: &str) -> Value
 /// 站点列表页 Schema（服务端生成试点第二批）。
 ///
 /// 只生成页面骨架：表格按 `source` 自行取 `/ui/v1/sites`，分页请求不带
-/// `with_schema`，因此不会重复查询运行环境或重建 Schema。
+/// `schema`，因此不会重复查询运行环境或重建 Schema。
 pub fn sites_page_schema(
     total: usize,
     can_admin: bool,

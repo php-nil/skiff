@@ -2,7 +2,7 @@ use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 
 use axum::extract::{Path, State};
-use axum::http::{header, StatusCode};
+use axum::http::{header, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 
 use crate::error::AppError;
@@ -166,19 +166,26 @@ fn found(location: String) -> Response {
 }
 
 /// 旧入口根：302 到新前缀首页。
-pub async fn legacy_prefix_root(State(state): State<Arc<AppState>>) -> Response {
-    found(format!("/{}", state.cfg.entry_prefix))
+pub async fn legacy_prefix_root(State(state): State<Arc<AppState>>, uri: Uri) -> Response {
+    found(crate::util::with_query(
+        format!("/{}", state.cfg.entry_prefix),
+        uri.query(),
+    ))
 }
 
 /// 旧入口深链：302 到新前缀下的同路径（只做 GET，避免把 POST 表单静默改写）。
 pub async fn legacy_prefix_redirect(
     State(state): State<Arc<AppState>>,
     Path(rest): Path<String>,
+    uri: Uri,
 ) -> Response {
-    found(format!(
-        "/{}/{}",
-        state.cfg.entry_prefix,
-        rest.trim_start_matches('/')
+    found(crate::util::with_query(
+        format!(
+            "/{}/{}",
+            state.cfg.entry_prefix,
+            rest.trim_start_matches('/')
+        ),
+        uri.query(),
     ))
 }
 /// 菜单设置写操作的唯一业务入口（当前由 `/ui/v1/settings/menu` 调用）。

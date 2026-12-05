@@ -117,7 +117,9 @@ pub fn theme_css(theme: &skiff_app::theme::Theme) -> String {
 
 /// 可回落到壳页的页面前缀（不含入口根，根单独精确匹配）。
 /// 与 `docs/contract/URL_CONTRACT.md` §2.1 的表一一对应，增删必须同步契约与测试。
-const SHELL_PAGES: &[&str] = &["sites", "docker", "files", "plugins", "settings", "tasks"];
+const SHELL_PAGES: &[&str] = &[
+    "sites", "docker", "files", "plugins", "plugin", "settings", "tasks",
+];
 
 /// 路径是否命中壳页白名单（按路径段边界匹配）。
 pub fn is_shell_path(prefix: &str, path: &str) -> bool {
@@ -149,13 +151,14 @@ pub(crate) fn accepts_html(headers: &HeaderMap) -> bool {
 const SITE_LITERALS: &[&str] = &["new", "list", "web", "runtimes"];
 
 /// 如果 path 是 `/{p}/sites/{seg}/...` 且 seg 不是纯数字（id）也不是字面段，
-/// 把 seg 当作域名 slug 查 DB，301 重定向到 `/sites/{id}/...`。
+/// 把 seg 当作域名 slug 查 DB，303 重定向到 `/sites/{id}/...`（保留原始 query）。
 ///
 /// 后端 API 契约（URL_CONTRACT §2.1、§2.2、§3.2）明确站点 URL 只暴露主键 id——
 /// 域名变了深链不该失效。但浏览器历史、收藏夹、壳页路由误判都可能把 slug
 /// 塞进 URL 段，这里做一层 shell-level 清洗：既保护壳页不受 slug 污染，
 /// 也让旧深链自动归一化。查不到则不重定向（让壳页自己出 404，不猜测用户意图）。
-fn slug_to_site_id_redirect(state: &Arc<AppState>, path: &str) -> Option<Response> {
+fn slug_to_site_id_redirect(state: &Arc<AppState>, parts: &Parts) -> Option<Response> {
+    let path = parts.uri.path();
     let prefix = &state.cfg.entry_prefix;
     let root = format!("/{prefix}/sites/");
     let rest = path.strip_prefix(&root)?;
@@ -169,18 +172,24 @@ fn slug_to_site_id_redirect(state: &Arc<AppState>, path: &str) -> Option<Respons
     }
     let site = state.db().site_by_domain(seg).ok().flatten()?;
     let after = rest[seg.len()..].to_string();
-    let target = format!("/{prefix}/sites/{}{after}", site.id);
+    let target = crate::util::with_query(
+        format!("/{prefix}/sites/{}{after}", site.id),
+        parts.uri.query(),
+    );
     Some(AppError::Redirect(target).into_response())
 }
 
 /// 路由兜底：命中白名单返回壳页，否则保持原有的 404 行为。
 pub async fn fallback(State(state): State<Arc<AppState>>, parts: Parts) -> Response {
     let path = parts.uri.path();
+    if crate::util::is_json_namespace(path) {
+        return crate::error::ApiError(AppError::NotFound("接口不存在".into())).into_response();
+    }
     if parts.method != Method::GET || !is_shell_path(&state.cfg.entry_prefix, path) {
         return AppError::NotFound("404 Not Found".into()).into_response();
     }
     // slug → id 清洗：在任何 shell 渲染之前做，避免壳页拿到脏 URL。
-    if let Some(redirect) = slug_to_site_id_redirect(&state, path) {
+    if let Some(redirect) = slug_to_site_id_redirect(&state, &parts) {
         return redirect;
     }
     // 未认证的 GET 不论 Accept 一律回登录页：`/files` 这类有注册路由的页面本来就
@@ -201,7 +210,7 @@ pub async fn fallback(State(state): State<Arc<AppState>>, parts: Parts) -> Respo
 pub async fn method_not_allowed(State(state): State<Arc<AppState>>, parts: Parts) -> Response {
     if parts.method == Method::GET && is_shell_path(&state.cfg.entry_prefix, parts.uri.path()) {
         // slug → id 清洗：和 fallback 同一份逻辑，让所有 GET 壳页入口都归一化。
-        if let Some(redirect) = slug_to_site_id_redirect(&state, parts.uri.path()) {
+        if let Some(redirect) = slug_to_site_id_redirect(&state, &parts) {
             return redirect;
         }
         if parts.extensions.get::<CurrentUser>().is_none() {
@@ -210,6 +219,10 @@ pub async fn method_not_allowed(State(state): State<Arc<AppState>>, parts: Parts
         if accepts_html(&parts.headers) {
             return shell_page(&state);
         }
+    }
+    if crate::util::is_json_namespace(parts.uri.path()) {
+        return crate::error::ApiError(AppError::MethodNotAllowed("请求方法不允许".into()))
+            .into_response();
     }
     (StatusCode::METHOD_NOT_ALLOWED, "405 Method Not Allowed").into_response()
 }

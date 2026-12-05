@@ -5,7 +5,7 @@
 > 旧的 `channels/<channel>/{manifest,index}.json` 形态保留为过渡期兼容入口，见 §7。
 > **落地状态**：根文档/组件消费、运行环境读取、`skiff-server mirror` 发布与官方插件源数据
 > 已实现；仓库内 `deploy/mirror/` 是可直连的静态镜像目录。插件商店与 Docker 应用页已拆分为
-> `/{p}/plugins/store` 与 `/{p}/docker/store`，两端各自做服务端过滤、分类与分页；
+> `/{p}/plugins/store` 与 `/{p}/docker/apps`，两端各自做服务端过滤、分类与分页；
 > `deploy/mirror` 由 CI 漂移用例（`tools/skiff-server/tests/mirror_drift.rs`）比对。
 
 ## 1. 定位
@@ -213,7 +213,7 @@
 
 - 面板后端拉取并缓存根文档与组件；浏览器只访问面板 JSON API，不直连镜像。
 - **页面拆分**：插件商店只展示插件（并带内核升级通道），Docker 应用模板在
-  `/{p}/docker/store`；运行环境版本由网站运行环境页读取，不再占用商店页。
+  `/{p}/docker/apps`；运行环境版本由网站运行环境页读取，不再占用商店页。
 - **按 scope 取数**：插件页只拉 `plugins`（+ `kernel_upgrades`），Docker 页只拉
   `docker_apps`，运行环境页只拉 `runtime_images`；根文档按 ETag/304 复用。
 - **行聚合**：同一 `id` 的多个版本聚合成一行，行上给 `version`（当前可安装/推荐）、

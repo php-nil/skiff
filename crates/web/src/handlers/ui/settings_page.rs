@@ -49,36 +49,42 @@ pub fn security_schema(data: &Value, username: &str, role: &str) -> Value {
             "建议尽快修改初始口令：当前口令仍保存在数据目录的 initial-admin.txt。",
         ));
     }
-    if flag(data, "/panel/plaintext_behind_proxy") {
-        body.push(kit::alert(
-            "warning",
-            "",
-            "当前为「可信反代终止 TLS」形态：面板只监听明文，请确保只有 trusted_proxies 中的反代能直连本端口。",
-        ));
-    }
-    let listen_addr = text(data, "/panel/listen_addr");
-    if text(data, "/panel/tls_mode") == "off" && listen_addr != "127.0.0.1" && listen_addr != "::1"
-    {
-        body.push(kit::alert(
-            "warning",
-            "",
-            "已显式关闭 TLS 并监听非 loopback 地址：管理面为明文 HTTP，仅限内网或反向代理之后使用。",
-        ));
+    if !must_change {
+        if flag(data, "/panel/plaintext_behind_proxy") {
+            body.push(kit::alert(
+                "warning",
+                "",
+                "当前为「可信反代终止 TLS」形态：面板只监听明文，请确保只有 trusted_proxies 中的反代能直连本端口。",
+            ));
+        }
+        let listen_addr = text(data, "/panel/listen_addr");
+        if text(data, "/panel/tls_mode") == "off"
+            && listen_addr != "127.0.0.1"
+            && listen_addr != "::1"
+        {
+            body.push(kit::alert(
+                "warning",
+                "",
+                "已显式关闭 TLS 并监听非 loopback 地址：管理面为明文 HTTP，仅限内网或反向代理之后使用。",
+            ));
+        }
     }
 
-    let mut account_lines = vec![
-        format!(
-            "两步验证（TOTP）：{}",
-            if flag(data, "/account/totp_enabled") {
-                "已启用"
-            } else {
-                "未启用"
-            }
-        ),
-        "修改口令成功后当前会话会轮换，无需重新登录。".to_string(),
-    ];
+    let mut account_lines = vec!["修改口令成功后当前会话会轮换，无需重新登录。".to_string()];
     if must_change {
         account_lines.push("当前账号仍在使用首启口令，请尽快修改。".to_string());
+    } else {
+        account_lines.insert(
+            0,
+            format!(
+                "两步验证（TOTP）：{}",
+                if flag(data, "/account/totp_enabled") {
+                    "已启用"
+                } else {
+                    "未启用"
+                }
+            ),
+        );
     }
     body.push(kit::detail_lines("账户安全", account_lines));
 
@@ -111,6 +117,14 @@ pub fn security_schema(data: &Value, username: &str, role: &str) -> Value {
             ]
         }
     }));
+
+    if must_change {
+        return kit::page(
+            "安全设置",
+            "首次登录需先修改口令；完成后自动恢复全部页面。",
+            body,
+        );
+    }
 
     let totp_enabled = flag(data, "/account/totp_enabled");
     let pending_secret = text(data, "/account/totp_pending_secret");

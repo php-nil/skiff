@@ -176,7 +176,7 @@ pub async fn image_pull(
     write_done(json!({ "image": image, "pulled": true }))
 }
 
-/// `POST /ui/v1/images/{id}/remove`：删除镜像。
+/// `POST /ui/v1/images/{id}/delete`：删除镜像。
 pub async fn image_remove(
     State(state): State<Arc<AppState>>,
     UiAuthUser(user): UiAuthUser,
@@ -239,7 +239,7 @@ pub async fn network_create(
     write_done(json!({ "name": name, "created": true }))
 }
 
-/// `POST /ui/v1/networks/{id}/remove`：删除网络。
+/// `POST /ui/v1/networks/{id}/delete`：删除网络。
 pub async fn network_remove(
     State(state): State<Arc<AppState>>,
     UiAuthUser(user): UiAuthUser,
@@ -299,7 +299,7 @@ pub async fn volume_create(
     write_done(json!({ "name": name, "created": true }))
 }
 
-/// `POST /ui/v1/volumes/{name}/remove`：删除卷。
+/// `POST /ui/v1/volumes/{name}/delete`：删除卷。
 pub async fn volume_remove(
     State(state): State<Arc<AppState>>,
     UiAuthUser(user): UiAuthUser,
@@ -332,9 +332,9 @@ pub(super) fn router() -> Router<Arc<AppState>> {
     Router::new()
         .route("/ui/v1/images", get(images))
         .route("/ui/v1/images/pull", post(image_pull))
-        .route("/ui/v1/images/{id}/remove", post(image_remove))
+        .route("/ui/v1/images/{id}/delete", post(image_remove))
         .route("/ui/v1/networks", get(networks).post(network_create))
-        .route("/ui/v1/networks/{id}/remove", post(network_remove))
+        .route("/ui/v1/networks/{id}/delete", post(network_remove))
         .route("/ui/v1/volumes", get(volumes).post(volume_create))
-        .route("/ui/v1/volumes/{name}/remove", post(volume_remove))
+        .route("/ui/v1/volumes/{name}/delete", post(volume_remove))
 }

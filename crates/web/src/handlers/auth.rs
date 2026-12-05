@@ -75,11 +75,40 @@ pub(crate) fn login_redirect_target(
 ) -> String {
     if must_change_password {
         format!("/{}/settings/security?force=1", state.cfg.entry_prefix)
-    } else if next.starts_with('/') && !next.starts_with("//") {
+    } else if safe_login_next(
+        &state.cfg.entry_prefix,
+        state.cfg.entry_prefix_previous.as_deref(),
+        next,
+    ) {
         next.to_string()
     } else {
         format!("/{}", state.cfg.entry_prefix)
     }
+}
+
+/// 登录后的回跳目标只能是同源、路径绝对的 HTTP 请求目标。
+///
+/// 不能只挡 `//`：WHATWG URL 会把 `/\\evil.example`、`/\\\\evil.example` 中的
+/// 反斜杠按斜杠处理，浏览器仍可能把它解析成跨域主机。控制字符与空白也一律拒绝，
+/// 避免 `Location` 头解析差异。这里允许 `?query` 与 `#fragment`，但不允许任何
+/// scheme 或 authority 形式；非法值由调用方回退到入口首页。
+pub(crate) fn safe_login_next(
+    entry_prefix: &str,
+    previous_prefix: Option<&str>,
+    next: &str,
+) -> bool {
+    let current = format!("/{entry_prefix}");
+    let previous = previous_prefix.map(|p| format!("/{p}"));
+    let accepted = std::iter::once(current.as_str())
+        .chain(previous.as_deref())
+        .any(|root| {
+            next.strip_prefix(root)
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with(['/', '?', '#']))
+        });
+    accepted
+        && !next.starts_with("//")
+        && !next.contains('\\')
+        && !next.chars().any(|c| c.is_control() || c.is_whitespace())
 }
 
 /// budding 登录页壳：未认证可渲染（不经过 SPA 回落的 303 分支）。
@@ -156,7 +185,17 @@ pub async fn login_page(
         .or_else(|| q.get("u"))
         .cloned()
         .unwrap_or_default();
-    let next = q.get("next").cloned().unwrap_or_default();
+    let next = q
+        .get("next")
+        .filter(|next| {
+            safe_login_next(
+                &state.cfg.entry_prefix,
+                state.cfg.entry_prefix_previous.as_deref(),
+                next,
+            )
+        })
+        .cloned()
+        .unwrap_or_default();
     let body = login_shell_html(&state.cfg.entry_prefix, &username, &next);
     Ok((
         [
@@ -166,4 +205,41 @@ pub async fn login_page(
         Html(body),
     )
         .into_response())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::safe_login_next;
+
+    #[test]
+    fn login_next_only_accepts_current_entry_paths() {
+        for next in [
+            "/p",
+            "/p/",
+            "/p/sites?q=a%26b",
+            "/p/settings/security?force=1",
+            "/p#overview",
+        ] {
+            assert!(safe_login_next("p", Some("old"), next), "{next} 应允许");
+        }
+        for next in [
+            "",
+            "/",
+            "/other",
+            "/p2",
+            "https://evil.example/p",
+            "//evil.example/p",
+            "/\\evil.example/p",
+            "/p\\..\\admin",
+            "/p/\r\nLocation:https://evil.example",
+            "/p/sites list",
+        ] {
+            assert!(
+                !safe_login_next("p", Some("old"), next),
+                "{next:?} 必须拒绝"
+            );
+        }
+        assert!(safe_login_next("p", Some("old"), "/old/sites"));
+        assert!(!safe_login_next("p", Some("old"), "/older/sites"));
+    }
 }

@@ -389,7 +389,7 @@
         limit_rate_kbps: Number(formText(values.limit_rate_kbps) || 0)
       };
     } else if (op === 'backup') {
-      path = '/sites/' + encodeURIComponent(id) + '/backup';
+      path = '/sites/' + encodeURIComponent(id) + '/backups/schedule';
       payload = {
         enabled: args.enabled === undefined ? !!values.enabled : !!args.enabled,
         interval: formText(values.interval) || args.interval || 'daily',
@@ -426,7 +426,7 @@
           }
           if (op === 'delete') {
             toast('站点已删除', 'success');
-            location.href = prefix + '/sites/list';
+            location.href = prefix + '/sites';
             return;
           }
           // 独立页 `/sites/new` 仍保留「创建后进入详情」；列表弹窗则关闭并刷新列表。
@@ -823,14 +823,14 @@
   function search(args, ctx) {
     var q = args.q;
     if (q === undefined) q = formValues(ctx).q;
-    // 分类筛选（审计页）：未显式给 `cat` 时读表单下拉，重置按钮可显式传空串清掉。
-    var cat = args.cat;
-    if (cat === undefined && ctx) cat = formValues(ctx).cat;
+    // 分类筛选（审计 / 商店页）：未显式给 `category` 时读表单下拉，重置按钮可显式传空串清掉。
+    var categoryArg = args.category;
+    if (categoryArg === undefined && ctx) categoryArg = formValues(ctx).category;
     var params = new URLSearchParams();
     var text = String(q == null ? '' : q).trim();
     if (text) params.set('q', text);
-    var category = String(cat == null ? '' : cat).trim();
-    if (category) params.set('cat', category);
+    var category = String(categoryArg == null ? '' : categoryArg).trim();
+    if (category) params.set('category', category);
     if (args.cursor) params.set('cursor', String(args.cursor));
     // 商店分页：只在显式给 `page` 时带上，普通查询/重置默认回到第 1 页。
     if (args.page !== undefined && args.page !== null && String(args.page) !== '') {
@@ -993,7 +993,7 @@
 
   function runtimeAction(args) {
     var op = args.op;
-    return writePost('/runtimes/' + encodeURIComponent(args.id) + '/action/' + encodeURIComponent(op), {}, {
+    return writePost('/runtimes/' + encodeURIComponent(args.id) + '/' + encodeURIComponent(op), {}, {
       fallbackMsg: '操作已完成',
       guard: function () {
         if (!args.confirm_text) return Promise.resolve(true);
@@ -1149,10 +1149,10 @@
   }
 
 
-  /// Web 服务容器动作：复用 `POST /ui/v1/runtimes/web/action/{op}`（同一命令层与审计）。
+  /// Web 服务容器动作：复用 `POST /ui/v1/runtimes/web/{op}`（同一命令层与审计）。
   function webEnvAction(args) {
     var op = args.op;
-    return writePost('/runtimes/web/action/' + encodeURIComponent(op), { confirm: true }, {
+    return writePost('/runtimes/web/' + encodeURIComponent(op), { confirm: true }, {
       guard: function () {
         if (op === 'rebuild') {
           return hostConfirm({ title: '重新安装 Web 服务', content: '将重建 OpenResty 容器，期间所有站点不可访问。确认继续？', danger: true });
@@ -1449,7 +1449,7 @@
   /// 改密：成功后轮换会话并回写新 CSRF，然后刷新页面内容让表单与状态归位。
   function passwordChange(args, ctx) {
     var values = formValues(ctx);
-    return writePost('/settings/password', {
+    return writePost('/account/password', {
       old_password: String(values.old_password || ''),
       new_password: String(values.new_password || ''),
       confirm_password: String(values.confirm_password || '')
@@ -1466,12 +1466,12 @@
   }
 
   function totpSetup() {
-    return writePost('/settings/totp/setup', {});
+    return writePost('/account/totp/setup', {});
   }
 
   function totpEnable(args, ctx) {
     var values = formValues(ctx);
-    return writePost('/settings/totp/enable', { code: String(values.code || '') }, {
+    return writePost('/account/totp/enable', { code: String(values.code || '') }, {
       ctx: ctx,
       onSuccess: function (data) {
         // 备份码只显示一次：当场弹窗避免静默丢失。
@@ -1501,7 +1501,7 @@
   }
 
   function keyRemove(args) {
-    return writePost('/settings/keys/' + encodeURIComponent(args.key_id), {}, {
+    return writePost('/settings/keys/' + encodeURIComponent(args.key_id) + '/delete', {}, {
       fallbackMsg: '已撤销该公钥',
       guard: function () {
         return hostConfirm({
@@ -1894,7 +1894,7 @@
   function fileRemove(args) {
     var name = String(args.name || '');
     var path = String(args.path || '');
-    return writePost('/files/remove', { path: path }, {
+    return writePost('/files/delete', { path: path }, {
       args: args,
       guard: function () {
         return hostConfirm({
@@ -1919,7 +1919,7 @@
       prefix +
       '/sites/' +
       encodeURIComponent(id) +
-      '/logs?part=' +
+      '/logs?stream=' +
       (part === 'error' ? 'error' : 'access') +
       '&tail=' +
       encodeURIComponent(String(tail || '200')) +
@@ -2141,7 +2141,7 @@
           if (epoch !== storeEpoch) return;
           var confirmation = data.result && data.result.confirmation;
           if (!confirmation) {
-            toast('安装准备完成但缺少确认数据，请返回商店重试。', 'error');
+            toast('安装准备完成但缺少确认数据，请返回插件市场重试。', 'error');
             return;
           }
           pendingInstall = confirmation;
@@ -2228,14 +2228,14 @@
     });
     return {
       type: 'page',
-      props: { title: '确认安装 · 商店', subtitle: data.name },
+      props: { title: '确认安装 · 插件市场', subtitle: data.name },
       body: body
     };
   }
 
   function storeConfirm() {
     if (!pendingInstall) {
-      toast('待确认的安装已失效，请返回商店重新发起。', 'warning');
+      toast('待确认的安装已失效，请返回插件市场重新发起。', 'warning');
       return Promise.resolve();
     }
     if (storeBusy) {
@@ -2246,7 +2246,7 @@
     storeBusy = data.name || data.id || '插件';
     var epoch = storeEpoch;
     toast('已提交安装任务，正在写入插件包…', 'info');
-    return fetch(apiBase + '/plugins/confirm', {
+    return fetch(apiBase + '/plugins/install/confirm', {
       method: 'POST',
       credentials: 'same-origin',
       headers: {
@@ -2291,7 +2291,7 @@
             return;
           }
           toast('插件已安装', 'success');
-          location.assign(done.redirect_to || prefix + '/plugins/installed');
+          location.assign(done.redirect_to || prefix + '/plugins');
         });
       })
       .catch(function (error) {
@@ -2557,7 +2557,7 @@
           type: 'alert',
           props: { type: 'error', title: '插件功能页加载失败', text: detail }
         },
-        { type: 'link', props: { text: '返回插件页', href: prefix + '/plugins/installed' } }
+        { type: 'link', props: { text: '返回插件页', href: prefix + '/plugins' } }
       ]
     };
   }
@@ -2810,10 +2810,10 @@
               props: {
                 type: 'warning',
                 title: '安装确认已失效',
-                text: '页面刷新或超时后暂存的安装信息已清空，请回到商店重新选择版本。'
+                text: '页面刷新或超时后暂存的安装信息已清空，请回到插件市场重新选择版本。'
               }
             },
-            { type: 'link', props: { text: '返回商店', href: prefix + '/plugins/store' } }
+            { type: 'link', props: { text: '返回插件市场', href: prefix + '/plugins/store' } }
           ]
         });
       }

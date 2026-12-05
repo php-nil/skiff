@@ -8,7 +8,7 @@ use super::super::*;
 pub struct WebPageQuery {
     #[serde(default)]
     pub view: String,
-    #[serde(default)]
+    #[serde(default, rename = "schema")]
     pub with_schema: bool,
     #[serde(default)]
     pub kind: String,

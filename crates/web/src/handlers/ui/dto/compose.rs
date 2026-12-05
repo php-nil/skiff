@@ -26,7 +26,7 @@ pub struct ComposeServiceItem {
 #[derive(Debug, Default, Deserialize)]
 pub struct ComposeQuery {
     pub project: Option<String>,
-    #[serde(default)]
+    #[serde(default, rename = "schema")]
     pub with_schema: bool,
 }
 

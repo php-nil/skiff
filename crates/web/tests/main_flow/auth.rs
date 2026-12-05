@@ -126,6 +126,144 @@ async fn explicit_must_change_password_still_redirects() {
     );
 }
 
+/// 强改密会话不能继续读取业务 API；恢复页及其取数、改密和登出保持可用。
+#[tokio::test]
+async fn forced_password_change_gate_blocks_ui_and_bearer_session() {
+    let h = harness();
+    let hash = skiff_identity::hash_password("pw-test-123").unwrap();
+    h.state
+        .db()
+        .create_user("force-api", &hash, Role::Admin, true)
+        .unwrap();
+    let token = login(&h.app, "force-api", "pw-test-123").await;
+    let cookie = format!("{}={token}", skiff_identity::session_cookie_name(true));
+
+    for uri in ["/ui/v1/sites", "/ui/v1/settings/menu", "/api/v1/plugins"] {
+        let (status, ct, body) = get_ui(&h.app, uri, Some(&token), None).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{uri}: {body}");
+        assert!(ct.starts_with("application/json"), "{uri}: {ct}");
+        let v: serde_json::Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(v["error"]["code"], "auth.forbidden", "{uri}: {body}");
+    }
+
+    let (status, _, body) = get_ui(
+        &h.app,
+        "/ui/v1/settings/security?schema=true",
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let v: serde_json::Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(v["data"]["account"]["must_change_password"], true);
+    assert_eq!(v["data"]["can_admin"], false);
+    assert_eq!(v["data"]["panel"]["entry_prefix"], "");
+    assert_eq!(v["data"]["panel"]["config_path"], "");
+    assert!(v["data"]["keys"].as_array().unwrap().is_empty());
+    let schema = v["schema"].to_string();
+    assert!(!schema.contains("TOTP"));
+    assert!(!schema.contains("信任公钥"));
+    assert!(!schema.contains("TLS"));
+
+    let (status, _, body) = get_ui(
+        &h.app,
+        "/ui/v1/page?path=%2Fsettings%2Fsecurity",
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, _, body) = get_ui(&h.app, "/ui/v1/page?path=%2Fsites", Some(&token), None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    let v: serde_json::Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(v["error"]["code"], "auth.forbidden");
+
+    let (status, _, body) = get_ui(&h.app, "/ui/v1/routes", Some(&token), None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let v: serde_json::Value = serde_json::from_str(&body).unwrap();
+    let mut paths = Vec::new();
+    fn collect_paths(v: &serde_json::Value, out: &mut Vec<String>) {
+        if let Some(path) = v["path"].as_str() {
+            out.push(path.to_string());
+        }
+        if let Some(children) = v["children"].as_array() {
+            for child in children {
+                collect_paths(child, out);
+            }
+        }
+    }
+    for route in v["data"]["routes"].as_array().unwrap() {
+        collect_paths(route, &mut paths);
+    }
+    assert!(paths.contains(&"/p/settings/security".to_string()));
+    assert!(!paths.iter().any(|p| p.contains("/sites")));
+    assert!(!paths.iter().any(|p| p.contains("/plugins")));
+    assert!(v["data"]["plugins"].as_array().unwrap().is_empty());
+
+    // Bearer 形式的会话令牌走 AuthUser，也必须经过同一道闸门。
+    let resp = h
+        .app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/ui/v1/sites")
+                .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::FORBIDDEN);
+
+    // 页面仍只允许安全设置页，其它页面 303 到改密入口。
+    let resp = h
+        .app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/p/sites")
+                .header(header::COOKIE, cookie)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::SEE_OTHER);
+    assert_eq!(
+        resp.headers().get(header::LOCATION).unwrap(),
+        "/p/settings/security?force=1"
+    );
+}
+
+/// 登录回跳拒绝跨源、反斜杠 authority 与其它入口前缀。
+#[tokio::test]
+async fn ui_login_rejects_unsafe_next_targets() {
+    let h = harness();
+    for next in [
+        "//evil.example/p",
+        "/\\evil.example/p",
+        "/other-entry/sites",
+        "https://evil.example/p",
+    ] {
+        let (csrf, _) = login_page_tokens(&h.app).await;
+        let resp = post_ui_login(
+            &h.app,
+            &json!({
+                "username": "admin",
+                "password": "pw-test-123",
+                "otp": "",
+                "csrf": csrf,
+                "next": next,
+            }),
+            Some("same-origin"),
+        )
+        .await;
+        let body = body_text(resp).await;
+        let v: serde_json::Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(v["data"]["redirect_to"], "/p", "next={next}: {body}");
+    }
+}
+
 /// 回归：登录后带会话访问 settings / 容器页必须是 200，而不是 303 回登录页。
 #[tokio::test]
 async fn session_survives_login_redirect_and_reaches_pages() {
@@ -1091,7 +1229,7 @@ async fn ui_password_change_rotates_session() {
     });
     let (status, text) = post_ui_json(
         &h.app,
-        "/ui/v1/settings/password",
+        "/ui/v1/account/password",
         &admin,
         Some(&csrf),
         &wrong,
@@ -1107,7 +1245,7 @@ async fn ui_password_change_rotates_session() {
     });
     let (status, text) = post_ui_json(
         &h.app,
-        "/ui/v1/settings/password",
+        "/ui/v1/account/password",
         &admin,
         Some(&csrf),
         &mismatch,
@@ -1127,7 +1265,7 @@ async fn ui_password_change_rotates_session() {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/ui/v1/settings/password")
+                .uri("/ui/v1/account/password")
                 .header(header::COOKIE, format!("skiff_dev_session={admin}"))
                 .header(header::CONTENT_TYPE, "application/json")
                 .header("x-csrf-token", &csrf)
@@ -1160,7 +1298,7 @@ async fn ui_password_change_rotates_session() {
     assert_eq!(status, StatusCode::OK, "新会话必须可用");
 }
 
-/// TOTP：setup 生成密钥并在 GET /settings 中可再次取回；错误动态码不得启用。
+/// TOTP：setup 生成密钥并在 GET /settings/security 中可再次取回；错误动态码不得启用。
 #[tokio::test]
 async fn ui_totp_setup_exposes_pending_secret_and_rejects_bad_code() {
     let h = harness();
@@ -1169,7 +1307,7 @@ async fn ui_totp_setup_exposes_pending_secret_and_rejects_bad_code() {
 
     let (status, text) = post_ui_json(
         &h.app,
-        "/ui/v1/settings/totp/setup",
+        "/ui/v1/account/totp/setup",
         &admin,
         Some(&csrf),
         &serde_json::json!({}),
@@ -1184,7 +1322,7 @@ async fn ui_totp_setup_exposes_pending_secret_and_rejects_bad_code() {
         .unwrap()
         .starts_with("otpauth://"));
 
-    let (status, _, body) = get_ui(&h.app, "/ui/v1/settings", Some(&admin), None).await;
+    let (status, _, body) = get_ui(&h.app, "/ui/v1/settings/security", Some(&admin), None).await;
     assert_eq!(status, StatusCode::OK);
     let v: serde_json::Value = serde_json::from_str(&body).unwrap();
     assert_eq!(v["data"]["account"]["totp_pending_secret"], secret);
@@ -1195,7 +1333,7 @@ async fn ui_totp_setup_exposes_pending_secret_and_rejects_bad_code() {
 
     let (status, text) = post_ui_json(
         &h.app,
-        "/ui/v1/settings/totp/enable",
+        "/ui/v1/account/totp/enable",
         &admin,
         Some(&csrf),
         &serde_json::json!({ "code": "000000" }),

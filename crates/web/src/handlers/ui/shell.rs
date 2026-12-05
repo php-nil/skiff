@@ -10,7 +10,7 @@
 //!
 //! 前端因此不再持有任何「哪个页面取哪个端点」的知识，只按地址取 JSON。
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use axum::extract::Query;
@@ -93,7 +93,7 @@ impl PageKind {
 /// 尚未迁移的旧页面）。
 const BUILTIN_PAGES: &[(&str, &str, PageKind)] = &[
     ("overview", "", PageKind::Page),
-    ("core/sites/list", "/sites/list", PageKind::Page),
+    ("core/sites/list", "/sites", PageKind::Page),
     ("core/sites/web", "/sites/web", PageKind::Page),
     ("core/sites/env", "/sites/runtimes", PageKind::Page),
     (
@@ -117,16 +117,11 @@ const BUILTIN_PAGES: &[(&str, &str, PageKind)] = &[
         PageKind::Asset("docker-volumes.json"),
     ),
     ("core/docker/compose", "/docker/compose", PageKind::Page),
-    ("core/docker/store", "/docker/store", PageKind::Page),
-    (
-        "core/plugins/installed",
-        "/plugins/installed",
-        PageKind::Page,
-    ),
-    ("core/plugins/discover", "/plugins/discover", PageKind::Page),
+    ("core/docker/store", "/docker/apps", PageKind::Page),
+    ("core/plugins/installed", "/plugins", PageKind::Page),
     ("core/plugins/updates", "/plugins/updates", PageKind::Page),
     ("core/plugins/store", "/plugins/store", PageKind::Page),
-    ("core/tasks/scheduled", "/tasks/scheduled", PageKind::Page),
+    ("core/tasks/scheduled", "/tasks/schedules", PageKind::Page),
     ("core/tasks/jobs", "/tasks/jobs", PageKind::Page),
     ("core/tasks/audit", "/tasks/audit", PageKind::Page),
     ("core/files", "/files", PageKind::Page),
@@ -178,7 +173,7 @@ const SUBVIEWS: &[Subview] = &[
     },
     Subview {
         pattern: &["sites", ":id"],
-        menu: "/sites/list",
+        menu: "/sites",
         title: "站点详情",
         blocked: &["new", "list", "runtimes", "web"],
         tabs: &[
@@ -204,14 +199,22 @@ const SUBVIEWS: &[Subview] = &[
             ("日志", &["logs"]),
         ],
     },
+    // 插件中心：左栏只留「已安装」入口，「可更新」收进页内三级菜单。
+    Subview {
+        pattern: &["plugins"],
+        menu: "/plugins",
+        title: "插件中心",
+        blocked: &[],
+        tabs: &[("已安装", &["installed"]), ("可更新", &["updates"])],
+    },
 ];
 
 /// 菜单不出现、但地址栏直达与列表行内跳转都要命中的详情路由。
 ///
 /// 列口径：（路径模式，标题，页面来源，侧栏高亮落点）。
 const DETAIL_ROUTES: &[(&str, &str, PageKind, &str)] = &[
-    ("/sites/new", "新建站点", PageKind::Page, "/sites/list"),
-    ("/sites/:id", "站点详情", PageKind::Page, "/sites/list"),
+    ("/sites/new", "新建站点", PageKind::Page, "/sites"),
+    ("/sites/:id", "站点详情", PageKind::Page, "/sites"),
     (
         "/sites/runtimes/:id",
         "运行环境详情",
@@ -231,10 +234,10 @@ const DETAIL_ROUTES: &[(&str, &str, PageKind, &str)] = &[
         "/docker/containers",
     ),
     (
-        "/tasks/scheduled/:id",
-        "任务详情",
+        "/tasks/schedules/:id",
+        "计划任务详情",
         PageKind::Page,
-        "/tasks/scheduled",
+        "/tasks/schedules",
     ),
     ("/tasks/jobs/:id", "作业详情", PageKind::Page, "/tasks/jobs"),
     (
@@ -276,12 +279,7 @@ const DETAIL_ROUTES: &[(&str, &str, PageKind, &str)] = &[
         PageKind::Page,
         "/settings/security",
     ),
-    (
-        "/plugins/:id",
-        "插件详情",
-        PageKind::Page,
-        "/plugins/installed",
-    ),
+    ("/plugin/:id", "插件详情", PageKind::Page, "/plugins"),
     (
         "/plugins/store/confirm",
         "安装确认",
@@ -429,6 +427,22 @@ fn menu_route(
     )
 }
 
+/// 按完整 URL 全局去重，保留先注册的节点（菜单投影 → 子视图 → 隐藏详情）。
+fn dedupe_route_tree(routes: Vec<RouteData>, seen: &mut HashSet<String>) -> Vec<RouteData> {
+    routes
+        .into_iter()
+        .filter_map(|mut route| {
+            if !seen.insert(route.path.clone()) {
+                return None;
+            }
+            if let Some(children) = route.children.take() {
+                route.children = Some(dedupe_route_tree(children, seen));
+            }
+            Some(route)
+        })
+        .collect()
+}
+
 /// 菜单树 → 路由表。`plugins` 为插件菜单键的视图元数据（由 handler 预先解析）。
 fn build_routes(
     prefix: &str,
@@ -544,7 +558,7 @@ fn build_routes(
             );
         }
     }
-    routes
+    dedupe_route_tree(routes, &mut HashSet::new())
 }
 
 /// 插件菜单键的视图元数据；失败时返回 `None`（该菜单项整项不出路由）。
@@ -558,6 +572,16 @@ fn plugin_entry(state: &AppState, key: &str) -> Option<PluginEntry> {
         default_view,
         views,
     })
+}
+
+/// 强改密状态的最小路由树。刻意不读菜单可见性/用户隐藏偏好：恢复入口不能被
+/// 个性化配置或角色菜单裁剪掉；其他页面一律不下发。
+fn recovery_routes(prefix: &str) -> Vec<RouteData> {
+    let security = RouteData::new(format!("{prefix}/settings/security"), "安全设置")
+        .schema(PageKind::Page.schema(prefix));
+    vec![RouteData::new(format!("{prefix}/settings"), "设置")
+        .icon("settings")
+        .children(vec![security])]
 }
 
 /// `GET /ui/v1/routes`：壳页路由表（需登录）。
@@ -580,18 +604,29 @@ pub async fn routes(
             }
         }
     }
+    let must_change = user.must_change_password();
     let routes_json = build_routes(&prefix, &menu, &plugins);
+    let routes_json = if must_change {
+        recovery_routes(&prefix)
+    } else {
+        routes_json
+    };
     // 插件视图清单随路由表一起下发：三级菜单按 id 找视图，与路由是同一份事实。
-    let plugin_list: Vec<serde_json::Value> = plugins
-        .values()
-        .map(|p| {
-            json!({
-                "plugin_id": p.plugin_id,
-                "default_view": p.default_view,
-                "views": &p.views,
+    // 强改密状态不向壳页暴露插件清单；恢复页不依赖它。
+    let plugin_list: Vec<serde_json::Value> = if must_change {
+        Vec::new()
+    } else {
+        plugins
+            .values()
+            .map(|p| {
+                json!({
+                    "plugin_id": p.plugin_id,
+                    "default_view": p.default_view,
+                    "views": &p.views,
+                })
             })
-        })
-        .collect();
+            .collect()
+    };
     // 三级菜单不再随路由表下发：它属于「当前页面」的输出，由 `/ui/v1/page` 按地址
     // 算好 tabs + active 一起返回（见 `subnav`），前端只把它渲染成 budding 组件。
     Json(json!({ "data": { "routes": routes_json, "plugins": plugin_list } }))
@@ -770,9 +805,9 @@ fn site_detail(id: &str, tab: &str) -> PageSource {
     ))
 }
 
-/// 站点访问日志：`part` 只认 `access` / `error`，`tail` 缺省 200。
+/// 站点访问日志：`stream` 只认 `access` / `error`，`tail` 缺省 200。
 fn site_logs(id: &str, s: &Search) -> PageSource {
-    let part = if s.get("part") == "error" {
+    let part = if s.get("stream") == "error" {
         "error"
     } else {
         "access"
@@ -781,10 +816,10 @@ fn site_logs(id: &str, s: &Search) -> PageSource {
         "{}{}",
         api(&format!("/sites/{}/logs", enc(id))),
         query(&[
-            format!("part={part}"),
+            format!("stream={part}"),
             format!("tail={}", enc(&s.or("tail", "200"))),
             kv("q", s.get("q")),
-            "with_schema=true".to_string(),
+            "schema=true".to_string(),
         ])
     ))
 }
@@ -802,7 +837,7 @@ fn runtime_detail(id: &str, tab: &str, s: &Search) -> PageSource {
         api(&format!("/runtimes/{}", enc(id))),
         query(&[
             format!("tab={}", enc(&tab)),
-            "with_schema=true".to_string(),
+            "schema=true".to_string(),
             kv("file", s.get("file")),
         ])
     ))
@@ -816,7 +851,7 @@ fn web(view: &str, s: &Search) -> PageSource {
         "modules" => "modules",
         _ => "status",
     };
-    let mut parts = vec![format!("view={view}"), "with_schema=true".to_string()];
+    let mut parts = vec![format!("view={view}"), "schema=true".to_string()];
     if view == "logs" {
         parts.push(format!("kind={}", enc(&s.or("type", "access"))));
         parts.push(format!("lines={}", enc(&s.or("lines", "200"))));
@@ -842,21 +877,21 @@ fn page_source(prefix: &str, raw_path: &str, s: &Search) -> PageSource {
     };
     let segs: Vec<&str> = owned.iter().map(String::as_str).collect();
     match segs.as_slice() {
-        [] => PageSource::url(api("/overview?with_schema=true")),
+        [] => PageSource::url(api("/overview?schema=true")),
 
         // 站点
+        ["sites"] => PageSource::url(api("/sites?limit=1&schema=true")),
         ["sites", "new"] => PageSource::url(format!(
             "{}{}",
-            api("/pages/sites-new"),
+            api("/sites/new"),
             query(&[kv("type", s.get("type"))])
         )),
-        ["sites", "list"] => PageSource::url(api("/sites?limit=1&with_schema=true")),
         ["sites", "web"] => web("status", s),
         ["sites", "web", view] => web(view, s),
-        ["sites", "runtimes"] => PageSource::url(api("/runtimes?limit=1&with_schema=true")),
+        ["sites", "runtimes"] => PageSource::url(api("/runtimes?limit=1&schema=true")),
         ["sites", "runtimes", id] => runtime_detail(id, "overview", s),
         ["sites", "runtimes", id, "logs"] => PageSource::url(api(&format!(
-            "/runtimes/{}/logs?tail=300&with_schema=true",
+            "/runtimes/{}/logs?tail=300&schema=true",
             enc(id)
         ))),
         ["sites", "runtimes", id, tab] => runtime_detail(id, tab, s),
@@ -871,19 +906,17 @@ fn page_source(prefix: &str, raw_path: &str, s: &Search) -> PageSource {
             } else {
                 ""
             };
-            PageSource::url(api(&format!(
-                "/containers?{filter}limit=1&with_schema=true"
-            )))
+            PageSource::url(api(&format!("/containers?{filter}limit=1&schema=true")))
         }
-        ["docker", "containers", "new"] => PageSource::url(api("/pages/containers-new")),
+        ["docker", "containers", "new"] => PageSource::url(api("/containers/new")),
         // 终端的 ws 地址必须由浏览器按当前 origin 拼，服务端给不了。
         ["docker", "containers", _, "terminal"] => PageSource::special("terminal"),
         ["docker", "containers", id, "logs"] => PageSource::url(api(&format!(
-            "/containers/{}/logs?tail=500&with_schema=true",
+            "/containers/{}/logs?tail=500&schema=true",
             enc(id)
         ))),
         ["docker", "containers", id] => {
-            PageSource::url(api(&format!("/containers/{}?with_schema=true", enc(id))))
+            PageSource::url(api(&format!("/containers/{}?schema=true", enc(id))))
         }
         ["docker", "images"] => {
             PageSource::url(format!("{prefix}/static/budding/pages/docker-images.json"))
@@ -894,15 +927,15 @@ fn page_source(prefix: &str, raw_path: &str, s: &Search) -> PageSource {
         ["docker", "volumes"] => {
             PageSource::url(format!("{prefix}/static/budding/pages/docker-volumes.json"))
         }
-        ["docker", "compose"] => PageSource::url(api("/compose?with_schema=true")),
-        ["docker", "store"] => PageSource::url(format!(
+        ["docker", "compose"] => PageSource::url(api("/compose?schema=true")),
+        ["docker", "apps"] => PageSource::url(format!(
             "{}{}",
             api("/store"),
             query(&[
                 "scope=docker_apps".to_string(),
-                "with_schema=true".to_string(),
+                "schema=true".to_string(),
                 kv("q", s.get("q")),
-                kv("cat", s.get("cat")),
+                kv("category", s.get("category")),
                 kv("page", s.get("page")),
                 if s.get("refresh") == "1" {
                     "refresh=1".to_string()
@@ -911,73 +944,69 @@ fn page_source(prefix: &str, raw_path: &str, s: &Search) -> PageSource {
                 },
             ])
         )),
-        ["docker", "settings"] => PageSource::url(api("/settings/docker?with_schema=true")),
+        ["docker", "settings"] => PageSource::url(api("/settings/docker?schema=true")),
 
         // 任务审计：三个页面的壳页路径统一在 /tasks 下，数据接口仍按资源走
         // `/ui/v1/tasks`、`/ui/v1/jobs`、`/ui/v1/audit`（契约 §3：分组段只用于页面）。
-        ["tasks", "scheduled"] => PageSource::url(format!(
+        ["tasks", "schedules"] => PageSource::url(format!(
             "{}{}",
-            api("/tasks?limit=1&with_schema=true"),
+            api("/tasks?limit=1&schema=true"),
             if s.get("q").is_empty() {
                 String::new()
             } else {
                 format!("&q={}", enc(s.get("q")))
             }
         )),
-        ["tasks", "scheduled", id] => {
-            PageSource::url(api(&format!("/tasks/{}?with_schema=true", enc(id))))
-        }
-        ["tasks", "jobs"] => PageSource::url(api("/jobs?limit=1&with_schema=true")),
-        ["tasks", "jobs", id] => {
-            PageSource::url(api(&format!("/jobs/{}?with_schema=true", enc(id))))
-        }
+        ["tasks", "jobs"] => PageSource::url(api("/jobs?limit=1&schema=true")),
+        ["tasks", "jobs", id] => PageSource::url(api(&format!("/jobs/{}?schema=true", enc(id)))),
         ["tasks", "jobs", id, "logs"] => {
-            PageSource::url(api(&format!("/jobs/{}/logs?with_schema=true", enc(id))))
+            PageSource::url(api(&format!("/jobs/{}/logs?schema=true", enc(id))))
         }
         ["tasks", "audit"] => PageSource::url(format!(
             "{}{}",
             api("/audit"),
             query(&[
                 "limit=50".to_string(),
-                "with_schema=true".to_string(),
+                "schema=true".to_string(),
                 kv("q", s.get("q")),
-                kv("cat", s.get("cat")),
+                kv("category", s.get("category")),
                 kv("cursor", s.get("cursor")),
             ])
         )),
+        ["tasks", "schedules", id] => {
+            PageSource::url(api(&format!("/tasks/{}?schema=true", enc(id))))
+        }
 
         // 文件
         ["files"] => PageSource::url(format!(
             "{}{}",
             api("/files"),
-            query(&[kv("path", s.get("path")), "with_schema=true".to_string()])
+            query(&[kv("path", s.get("path")), "schema=true".to_string()])
         )),
-        ["files", "trash"] => PageSource::url(api("/files/trash/list?with_schema=true")),
-        ["files", "quotas"] => PageSource::url(api("/files/quotas/list?with_schema=true")),
+        ["files", "trash"] => PageSource::url(api("/files/trash?schema=true")),
+        ["files", "quotas"] => PageSource::url(api("/files/quotas?schema=true")),
         ["files", "view"] => {
             if s.get("path").is_empty() {
                 PageSource::special("missing-path")
             } else {
                 PageSource::url(api(&format!(
-                    "/files/read?path={}&with_schema=true",
+                    "/files/read?path={}&schema=true",
                     enc(s.get("path"))
                 )))
             }
         }
 
         // 插件与商店
-        ["plugins", "installed"] => PageSource::url(api("/plugins?tab=installed&with_schema=true")),
-        ["plugins", tab @ ("discover" | "updates")] => {
-            PageSource::url(api(&format!("/plugins?tab={tab}&with_schema=true")))
-        }
+        ["plugins"] => PageSource::url(api("/plugins?tab=installed&schema=true")),
+        ["plugins", "updates"] => PageSource::url(api("/plugins?tab=updates&schema=true")),
         ["plugins", "store"] => PageSource::url(format!(
             "{}{}",
             api("/store"),
             query(&[
                 "scope=plugins".to_string(),
-                "with_schema=true".to_string(),
+                "schema=true".to_string(),
                 kv("q", s.get("q")),
-                kv("cat", s.get("cat")),
+                kv("category", s.get("category")),
                 kv("page", s.get("page")),
                 if s.get("refresh") == "1" {
                     "refresh=1".to_string()
@@ -987,16 +1016,18 @@ fn page_source(prefix: &str, raw_path: &str, s: &Search) -> PageSource {
             ])
         )),
         ["plugins", "store", "confirm"] => PageSource::special("store-confirm"),
-        ["plugins", id] => PageSource::url(api(&format!("/plugins/{}?with_schema=true", enc(id)))),
+        // 插件信息与管理页保留单数页面段，避免与 `/plugins/store`、`/plugins/updates`
+        // 及 `/plugins/{id}/{view}` 功能页冲突；数据 API 仍统一在 `/ui/v1/plugins/{id}`。
+        ["plugin", id] => PageSource::url(api(&format!("/plugins/{}?schema=true", enc(id)))),
         // 插件功能页的结构来自随包 manifest，壳页负责 RPC 绑定，不给端点地址。
         ["plugins", _, _] => PageSource::special("plugin-view"),
         // 设置
-        ["settings", "security"] => PageSource::url(api("/settings?with_schema=true")),
-        ["settings", "menu"] => PageSource::url(api("/settings/menu?with_schema=true")),
-        ["settings", "ui"] => PageSource::url(api("/settings/ui?with_schema=true")),
+        ["settings", "security"] => PageSource::url(api("/settings/security?schema=true")),
+        ["settings", "menu"] => PageSource::url(api("/settings/menu?schema=true")),
+        ["settings", "ui"] => PageSource::url(api("/settings/ui?schema=true")),
 
         // 工具空态：内核给出的空态文案落到插件中心。
-        ["__menu-empty", _] => PageSource::url(api("/plugins?tab=installed&with_schema=true")),
+        ["__menu-empty", _] => PageSource::url(api("/plugins?tab=installed&schema=true")),
 
         _ => PageSource::default(),
     }
@@ -1170,14 +1201,26 @@ pub async fn page(
     State(state): State<Arc<AppState>>,
     UiAuthUser(user): UiAuthUser,
     Query(q): Query<PageQuery>,
-) -> Json<serde_json::Value> {
+) -> Result<Json<serde_json::Value>, crate::error::ApiError> {
     let path = q.path.unwrap_or_default();
+    if user.must_change_password() {
+        let decoded: Vec<String> = path
+            .trim_matches('/')
+            .split('/')
+            .map(decode_component)
+            .collect();
+        if decoded.len() != 2 || decoded[0] != "settings" || decoded[1] != "security" {
+            return Err(crate::error::ApiError(AppError::Forbidden(
+                "首次登录只能打开安全设置页".into(),
+            )));
+        }
+    }
     let search = Search::parse(q.search.as_deref().unwrap_or(""));
     let prefix = mount_prefix(&state.cfg.entry_prefix);
     let mut source = page_source(&prefix, &path, &search);
     let plugin = plugin_subnav(&state, &user, &prefix, &path);
     source.subnav = subnav_node(&prefix, &path, plugin);
-    Json(json!({ "data": source }))
+    Ok(Json(json!({ "data": source })))
 }
 
 pub(super) fn router() -> Router<Arc<AppState>> {
@@ -1200,18 +1243,15 @@ mod tests {
 
     #[test]
     fn list_pages_point_at_their_ui_endpoint() {
-        assert_eq!(url("/", ""), "/ui/v1/overview?with_schema=true");
-        assert_eq!(
-            url("/sites/list", ""),
-            "/ui/v1/sites?limit=1&with_schema=true"
-        );
+        assert_eq!(url("/", ""), "/ui/v1/overview?schema=true");
+        assert_eq!(url("/sites", ""), "/ui/v1/sites?limit=1&schema=true");
         assert_eq!(
             url("/docker/containers", ""),
-            "/ui/v1/containers?limit=1&with_schema=true"
+            "/ui/v1/containers?limit=1&schema=true"
         );
         assert_eq!(
             url("/docker/containers", "filter=error"),
-            "/ui/v1/containers?filter=error&limit=1&with_schema=true"
+            "/ui/v1/containers?filter=error&limit=1&schema=true"
         );
     }
 
@@ -1224,16 +1264,16 @@ mod tests {
         );
         assert_eq!(
             url("/sites/runtimes/rt1/manage", ""),
-            "/ui/v1/runtimes/rt1?tab=manage&with_schema=true"
+            "/ui/v1/runtimes/rt1?tab=manage&schema=true"
         );
         // 站点日志是独立端点，不能退化成 `?tab=logs`。
         assert_eq!(
-            url("/sites/abc.example/logs", "part=error&tail=500&q=502"),
-            "/ui/v1/sites/abc.example/logs?part=error&tail=500&q=502&with_schema=true"
+            url("/sites/abc.example/logs", "stream=error&tail=500&q=502"),
+            "/ui/v1/sites/abc.example/logs?stream=error&tail=500&q=502&schema=true"
         );
         assert_eq!(
             url("/sites/abc.example/logs", ""),
-            "/ui/v1/sites/abc.example/logs?part=access&tail=200&with_schema=true"
+            "/ui/v1/sites/abc.example/logs?stream=access&tail=200&schema=true"
         );
     }
 
@@ -1281,7 +1321,7 @@ mod tests {
         assert_eq!(items[0]["label"], "状态");
         assert_eq!(items[2]["value"], "/p/sites/web/logs");
         assert_eq!(node["onEvent"]["change"][0]["type"], "navigate");
-        assert!(subnav_node("/p", "/sites/list", None).is_none());
+        assert!(subnav_node("/p", "/sites", None).is_none());
     }
 
     #[test]
@@ -1299,19 +1339,19 @@ mod tests {
         // `Search` 拿到的是 axum 解码后的原始串；回填 URL 必须重新编码。
         assert_eq!(
             url("/files", "path=%2Fvar%2Fwww%2Fa+b"),
-            "/ui/v1/files?path=%2Fvar%2Fwww%2Fa%20b&with_schema=true"
+            "/ui/v1/files?path=%2Fvar%2Fwww%2Fa%20b&schema=true"
         );
-        assert_eq!(url("/files", ""), "/ui/v1/files?with_schema=true");
+        assert_eq!(url("/files", ""), "/ui/v1/files?schema=true");
         assert_eq!(
-            url("/tasks/scheduled", "q=a%26b"),
-            "/ui/v1/tasks?limit=1&with_schema=true&q=a%26b"
+            url("/tasks/schedules", "q=a%26b"),
+            "/ui/v1/tasks?limit=1&schema=true&q=a%26b"
         );
     }
 
     #[test]
     fn entry_prefix_is_normalized_to_absolute_form() {
         // 配置存的是 `p`（挂载时才补斜杠），路由 path 与资产 URL 都要绝对形式，
-        // 否则下发的 `p/sites/list` 与浏览器地址栏的 `/p/sites/list` 对不上。
+        // 否则下发的 `p/sites` 与浏览器地址栏的 `/p/sites` 对不上。
         assert_eq!(mount_prefix("p"), "/p");
         assert_eq!(mount_prefix("/p"), "/p");
         assert_eq!(mount_prefix("/p/"), "/p");
@@ -1319,34 +1359,31 @@ mod tests {
 
     #[test]
     fn web_page_whitelists_views_and_only_logs_carry_filters() {
-        assert_eq!(
-            url("/sites/web", ""),
-            "/ui/v1/web?view=status&with_schema=true"
-        );
+        assert_eq!(url("/sites/web", ""), "/ui/v1/web?view=status&schema=true");
         assert_eq!(
             url("/sites/web/modules", ""),
-            "/ui/v1/web?view=modules&with_schema=true"
+            "/ui/v1/web?view=modules&schema=true"
         );
         assert_eq!(
             url("/sites/web/unknown", ""),
-            "/ui/v1/web?view=status&with_schema=true"
+            "/ui/v1/web?view=status&schema=true"
         );
         assert_eq!(
             url("/sites/web/logs", "type=error&lines=500&level=warn&status=500&q=oops"),
-            "/ui/v1/web?view=logs&with_schema=true&kind=error&lines=500&level=warn&auto=0&status=500&q=oops"
+            "/ui/v1/web?view=logs&schema=true&kind=error&lines=500&level=warn&auto=0&status=500&q=oops"
         );
     }
 
     #[test]
     fn audit_page_forwards_keyword_and_category_filters() {
         assert_eq!(
-            url("/tasks/audit", "q=admin&cat=task"),
-            "/ui/v1/audit?limit=50&with_schema=true&q=admin&cat=task"
+            url("/tasks/audit", "q=admin&category=task"),
+            "/ui/v1/audit?limit=50&schema=true&q=admin&category=task"
         );
         // 空分类不写进地址，保持与关键字筛选同一口径。
         assert_eq!(
-            url("/tasks/audit", "q=admin&cat="),
-            "/ui/v1/audit?limit=50&with_schema=true&q=admin"
+            url("/tasks/audit", "q=admin&category="),
+            "/ui/v1/audit?limit=50&schema=true&q=admin"
         );
     }
 
@@ -1375,14 +1412,8 @@ mod tests {
     #[test]
     fn files_trash_and_quotas_route_to_ui_v1() {
         // 回收站与配额已收口到 `/ui/v1/files/*`，不再走入口前缀下的遗留端点。
-        assert_eq!(
-            url("/files/trash", ""),
-            "/ui/v1/files/trash/list?with_schema=true"
-        );
-        assert_eq!(
-            url("/files/quotas", ""),
-            "/ui/v1/files/quotas/list?with_schema=true"
-        );
+        assert_eq!(url("/files/trash", ""), "/ui/v1/files/trash?schema=true");
+        assert_eq!(url("/files/quotas", ""), "/ui/v1/files/quotas?schema=true");
         // 静态布局资产仍挂在入口前缀下，前缀不能丢。
         assert_eq!(
             url("/docker/images", ""),
@@ -1403,6 +1434,22 @@ mod tests {
             "/ui/v1/sites/demo%20site",
             "空格解码后重新编码一次"
         );
+    }
+
+    #[test]
+    fn plugin_info_page_uses_singular_resource_segment() {
+        assert_eq!(
+            url("/plugin/com.skiff.monitor", ""),
+            "/ui/v1/plugins/com.skiff.monitor?schema=true"
+        );
+        assert!(
+            DETAIL_ROUTES
+                .iter()
+                .any(|(path, _, _, _)| *path == "/plugin/:id"),
+            "插件详情必须登记为 /plugin/:id"
+        );
+        // 旧地址不再有页面来源，避免两个信息页入口并存。
+        assert!(src("/plugins/com.skiff.monitor", "").schema_url.is_none());
     }
 
     #[test]

@@ -123,7 +123,7 @@ roles = ["admin", "operator", "viewer"]
 - `Manifest` 目前只有 `[[ui]]`（`UiEntry { label, path, icon }`）与 `deny_unknown_fields`，没有 `menu` / `mount`。
 - 导航数据由 `crates/app/src/menu.rs::build` 产出、`crates/web/src/handlers/ui/menu.rs` 以 JSON 下发（`GET /ui/v1/menu`）；菜单 DOM 由 budding 运行时渲染，内核不再出模板。
 - 一级固定为 概览 / 网站 / Docker / 插件 / 任务审计 / 工具 / 设置（见 `docs/impl/MENU_*`）与 `/ui/v1/menu` 的实际下发顺序。
-- 插件页：详情 `/{p}/plugins/{id}` 交壳页；功能页 `/{p}/plugins/{id}/{view}` 有 schema 原生渲染，否则 `?legacy=1` 走 iframe。
+- 插件页：详情 `/{p}/plugin/{id}` 交壳页；功能页 `/{p}/plugins/{id}/{view}` 有 schema 原生渲染，否则 `?legacy=1` 走 iframe。
 - 设置拆为 `/{p}/settings/{security,menu,ui,audit}`；Docker 设置归 `/{p}/docker/settings`。
 
 ### 7.2 菜单键 → 规范 URL
@@ -133,7 +133,7 @@ roles = ["admin", "operator", "viewer"]
 | 菜单键 | 规范 URL | 备注 |
 |---|---|---|
 | `overview` | `/{p}` | L1 直达 |
-| `core/sites/list` | `/{p}/sites/list` | |
+| `core/sites/list` | `/{p}/sites` | |
 | `core/sites/env` | `/{p}/sites/runtimes` | |
 | `core/sites/web` | `/{p}/sites/web` | 管理专属 |
 | `core/docker/containers` | `/{p}/docker/containers` | 保留 `?filter=error`；详情 `/{p}/docker/containers/{id}` |
@@ -141,13 +141,12 @@ roles = ["admin", "operator", "viewer"]
 | `core/docker/networks` | `/{p}/docker/networks` | |
 | `core/docker/volumes` | `/{p}/docker/volumes` | |
 | `core/docker/compose` | `/{p}/docker/compose` | |
-| `core/docker/store` | `/{p}/docker/store` | Docker 应用模板（只读清单）；目录启用时才出现 |
+| `core/docker/store` | `/{p}/docker/apps` | Docker 应用模板（只读清单）；目录启用时才出现 |
 | `core/docker/settings` | `/{p}/docker/settings` | 页面与菜单键同属 Docker 分组 |
-| `core/plugins/installed` | `/{p}/plugins/installed` | |
-| `core/plugins/discover` | `/{p}/plugins/discover` | |
-| `core/plugins/updates` | `/{p}/plugins/updates` | |
-| `core/plugins/store` | `/{p}/plugins/store` | 目录启用时才出现；只展示插件与内核升级通道；确认页 `/{p}/plugins/store/confirm` |
-| `core/tasks/scheduled` | `/{p}/tasks/scheduled` | 任务审计一级 |
+| `core/plugins/installed` | `/{p}/plugins` | 侧栏唯一插件入口；页内三级菜单「已安装 / 可更新」 |
+| `core/plugins/updates` | `/{p}/plugins/updates` | 只走页内三级菜单，不单独出现在侧栏 |
+| `core/plugins/store` | `/{p}/plugins/store` | 菜单名「插件市场」；目录启用时才出现；只展示插件与内核升级通道；确认页 `/{p}/plugins/store/confirm` |
+| `core/tasks/scheduled` | `/{p}/tasks/schedules` | 任务审计一级 |
 | `core/tasks/jobs` | `/{p}/tasks/jobs` | 任务审计一级 |
 | `core/tasks/audit` | `/{p}/tasks/audit` | 任务审计一级；仅 operator / admin |
 | `core/files` | `/{p}/files` | 回收站 / 配额是其 L3：`/{p}/files/trash`、`/{p}/files/quotas` |
@@ -155,7 +154,7 @@ roles = ["admin", "operator", "viewer"]
 | `core/settings/menu` | `/{p}/settings/menu` | |
 | `core/settings/ui` | `/{p}/settings/ui` | |
 | `plugin/<id>/<l2>[/<l3>]` | `/{p}/plugins/<id>/<view>` | 有 schema 由壳页原生渲染；`?legacy=1` 才是 iframe 工作台，与 RPC 同权限（非管理者 403） |
-| 旧「应用」菜单 | 解散 | cron → `任务审计`，monitor/guard 等 → `工具`；插件信息页由壳页 `/{p}/plugins/{id}` 承载 |
+| 旧「应用」菜单 | 解散 | cron → `任务审计`，monitor/guard 等 → `工具`；插件信息页由壳页 `/{p}/plugin/{id}` 承载 |
 
 兼容策略：
 

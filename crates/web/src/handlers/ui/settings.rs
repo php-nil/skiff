@@ -7,7 +7,7 @@ use axum::Router;
 #[allow(unused_imports)]
 use super::*;
 
-/// `GET /ui/v1/settings`：设置页只读快照。
+/// `GET /ui/v1/settings/security`：账户安全与面板安全设置快照。
 ///
 /// 写操作按钮显隐只看 `can_admin`；口令与 TOTP 仍走旧版设置页，不在本接口返回秘密材料。
 pub async fn settings(
@@ -16,10 +16,11 @@ pub async fn settings(
     Query(q): Query<PageFlagQuery>,
 ) -> Result<Response, ApiError> {
     let can_admin = user.can(skiff_model::Permission::Admin);
+    let must_change = user.must_change_password();
     let security = skiff_app::views::settings::account_security(&state, user.user.id)
         .map_err(|e| ApiError(AppError::from(e)))?
         .ok_or_else(|| ApiError(AppError::NotFound("用户不存在".into())))?;
-    let keys = if can_admin {
+    let keys = if can_admin && !must_change {
         state
             .db()
             .list_trusted_keys()
@@ -50,39 +51,73 @@ pub async fn settings(
         },
         None => (String::new(), String::new()),
     };
-    let (pending_secret, pending_uri) = (security.pending_secret, security.pending_uri);
+    let (pending_secret, pending_uri) = if must_change {
+        (String::new(), String::new())
+    } else {
+        (security.pending_secret, security.pending_uri)
+    };
     let data = SettingsData {
         panel: SettingsPanelItem {
-            listen_addr: state.cfg.listen.ip().to_string(),
-            listen_port: state.cfg.listen.port(),
-            entry_prefix: state.cfg.entry_prefix.clone(),
-            tls_mode: tls_mode.into(),
-            tls_cert: state
-                .cfg
-                .tls_cert
-                .as_ref()
-                .map(|p| p.display().to_string())
-                .unwrap_or_default(),
-            tls_key: state
-                .cfg
-                .tls_key
-                .as_ref()
-                .map(|p| p.display().to_string())
-                .unwrap_or_default(),
-            config_path: state.cfg.config_path.display().to_string(),
-            plaintext_behind_proxy: !state.cfg.dev_http
+            listen_addr: if must_change {
+                String::new()
+            } else {
+                state.cfg.listen.ip().to_string()
+            },
+            listen_port: if must_change {
+                0
+            } else {
+                state.cfg.listen.port()
+            },
+            entry_prefix: if must_change {
+                String::new()
+            } else {
+                state.cfg.entry_prefix.clone()
+            },
+            tls_mode: if must_change {
+                "auto".into()
+            } else {
+                tls_mode.into()
+            },
+            tls_cert: if must_change {
+                String::new()
+            } else {
+                state
+                    .cfg
+                    .tls_cert
+                    .as_ref()
+                    .map(|p| p.display().to_string())
+                    .unwrap_or_default()
+            },
+            tls_key: if must_change {
+                String::new()
+            } else {
+                state
+                    .cfg
+                    .tls_key
+                    .as_ref()
+                    .map(|p| p.display().to_string())
+                    .unwrap_or_default()
+            },
+            config_path: if must_change {
+                String::new()
+            } else {
+                state.cfg.config_path.display().to_string()
+            },
+            plaintext_behind_proxy: !must_change
+                && !state.cfg.dev_http
                 && !state.cfg.tls_enabled
                 && !state.cfg.trusted_proxies.is_empty(),
-            initial_admin_pending: state.cfg.data_dir.join("initial-admin.txt").exists(),
+            initial_admin_pending: !must_change
+                && state.cfg.data_dir.join("initial-admin.txt").exists(),
         },
         account: SettingsAccountItem {
             totp_enabled: security.totp_enabled,
-            must_change_password: user.must_change_password(),
+            must_change_password: must_change,
             totp_pending_secret: pending_secret.clone(),
             totp_pending_uri: pending_uri,
         },
         keys,
-        can_admin,
+        can_admin: can_admin && !must_change,
         flash: SettingsFlashItem { notice, error },
     };
     let schema = q.with_schema.then(|| {
@@ -350,7 +385,7 @@ pub async fn settings_docker_update(
     Ok(resp)
 }
 
-/// `POST /ui/v1/settings/password`：改密，复用与会话轮换同一套实现。
+/// `POST /ui/v1/account/password`：改密，复用与会话轮换同一套实现。
 ///
 /// 口令比较/hash 是 CPU 密集的同步计算，走 `blocking_fs` 线程池；成功后轮换会话
 /// 并回写 Cookie，响应里带回新 CSRF，前端不必重新登录。
@@ -420,7 +455,7 @@ pub async fn settings_password_update(
     Ok(resp)
 }
 
-/// `POST /ui/v1/settings/totp/setup`：生成并暂存 TOTP 密钥（未启用）。
+/// `POST /ui/v1/account/totp/setup`：生成并暂存 TOTP 密钥（未启用）。
 ///
 /// 返回密钥与 otpauth URI 供前端原生展示；密钥在启用前可通过 `GET /settings` 的
 /// `account.totp_pending_*` 再次取回，刷新不丢。
@@ -444,7 +479,7 @@ pub async fn settings_totp_setup(
     Ok(resp)
 }
 
-/// `POST /ui/v1/settings/totp/enable`：校验动态码并启用，返回一次性备份码。
+/// `POST /ui/v1/account/totp/enable`：校验动态码并启用，返回一次性备份码。
 pub async fn settings_totp_enable(
     State(state): State<Arc<AppState>>,
     UiAuthUser(user): UiAuthUser,
@@ -515,7 +550,7 @@ pub async fn settings_key_import(
     .into_response())
 }
 
-/// `POST /ui/v1/settings/keys/{id}`：撤销信任公钥（管理员）。
+/// `POST /ui/v1/settings/keys/{id}/delete`：撤销信任公钥（管理员）。
 pub async fn settings_key_remove(
     State(state): State<Arc<AppState>>,
     UiAuthUser(user): UiAuthUser,
@@ -543,7 +578,7 @@ pub async fn settings_key_remove(
 
 pub(super) fn router() -> Router<Arc<AppState>> {
     Router::new()
-        .route("/ui/v1/settings", get(settings))
+        .route("/ui/v1/settings/security", get(settings))
         .route("/ui/v1/settings/panel", post(settings_panel_update))
         .route(
             "/ui/v1/settings/menu",
@@ -557,9 +592,12 @@ pub(super) fn router() -> Router<Arc<AppState>> {
             "/ui/v1/settings/ui",
             get(settings_ui).post(settings_ui_update),
         )
-        .route("/ui/v1/settings/password", post(settings_password_update))
-        .route("/ui/v1/settings/totp/setup", post(settings_totp_setup))
-        .route("/ui/v1/settings/totp/enable", post(settings_totp_enable))
+        .route("/ui/v1/account/password", post(settings_password_update))
+        .route("/ui/v1/account/totp/setup", post(settings_totp_setup))
+        .route("/ui/v1/account/totp/enable", post(settings_totp_enable))
         .route("/ui/v1/settings/keys", post(settings_key_import))
-        .route("/ui/v1/settings/keys/{id}", post(settings_key_remove))
+        .route(
+            "/ui/v1/settings/keys/{id}/delete",
+            post(settings_key_remove),
+        )
 }

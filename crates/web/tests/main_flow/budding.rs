@@ -446,7 +446,7 @@ fn budding_tasks_page_keeps_keyword_filter() {
     // 「关键字 → 骨架请求」的拼装已收进 `shell.rs::page_source`。
     let source = include_str!("../../src/handlers/ui/shell.rs");
     assert!(
-        source.contains("api(\"/tasks?limit=1&with_schema=true\")"),
+        source.contains("api(\"/tasks?limit=1&schema=true\")"),
         "任务页骨架必须由服务端产出"
     );
     assert!(
@@ -1191,15 +1191,15 @@ fn budding_boot_docker_actions_map_to_resource_endpoints() {
     for (asset, needles) in [
         (
             include_str!("../../static/budding/pages/docker-images.json"),
-            vec!["/ui/v1/images/pull", "/ui/v1/images/${id}/remove"],
+            vec!["/ui/v1/images/pull", "/ui/v1/images/${id}/delete"],
         ),
         (
             include_str!("../../static/budding/pages/docker-networks.json"),
-            vec!["/ui/v1/networks", "/ui/v1/networks/${id}/remove"],
+            vec!["/ui/v1/networks", "/ui/v1/networks/${id}/delete"],
         ),
         (
             include_str!("../../static/budding/pages/docker-volumes.json"),
-            vec!["/ui/v1/volumes", "/ui/v1/volumes/${id}/remove"],
+            vec!["/ui/v1/volumes", "/ui/v1/volumes/${id}/delete"],
         ),
         (
             include_str!("../../src/handlers/ui/containers_page.rs"),
@@ -1313,7 +1313,7 @@ fn budding_boot_job_logs_page_comes_from_server() {
         );
     }
     assert!(
-        routes.contains("\"/jobs/{}/logs?with_schema=true\""),
+        routes.contains("\"/jobs/{}/logs?schema=true\""),
         "page_source 必须把作业日志指到日志端点"
     );
     let page = include_str!("../../src/handlers/ui/jobs_page.rs");
@@ -1405,27 +1405,31 @@ fn budding_boot_file_forms_send_typed_values_and_show_errors() {
     }
 }
 
-/// 插件菜单的「发现 / 可更新」与商店升级包下载必须留在原生壳页，
-/// 不得再退回旧 SSR（旧路由与模板按约定保留，只是产品前端不再链接）。
+/// 插件中心的三级菜单是「已安装 / 可更新」，发现入口不再出现；
+/// 商店升级包下载仍走原生 `/ui/v1`。
 #[test]
 fn budding_boot_keeps_plugin_tabs_and_store_upgrade_native() {
     let js = include_str!("../../static/budding/budding-boot.js");
     // 路由映射由服务端 `/ui/v1/routes` 下发，产出端是 routes.rs 的内置页登记表。
     let routes = include_str!("../../src/handlers/ui/shell.rs");
-    for (key, path) in [
-        ("core/plugins/discover", "/plugins/discover"),
-        ("core/plugins/updates", "/plugins/updates"),
-    ] {
-        assert!(
-            routes.contains(&format!("(\"{key}\", \"{path}\", PageKind::Page)")),
-            "{key} 必须映射到原生插件页"
-        );
-    }
-    // 页内标签：随插件页迁到服务端 schema，链接仍指向原生路径。
+    assert!(
+        routes.contains("(\"core/plugins/updates\", \"/plugins/updates\", PageKind::Page)"),
+        "可更新必须映射到原生插件页"
+    );
+    assert!(
+        !routes.contains("core/plugins/discover"),
+        "发现入口已下线，不得再登记路由"
+    );
+    // 页内三级菜单：已安装 / 可更新由 SUBVIEWS 输出。
+    assert!(
+        routes.contains("tabs: &[(\"已安装\", &[\"installed\"]), (\"可更新\", &[\"updates\"])]"),
+        "插件中心三级菜单应为已安装 / 可更新"
+    );
+    // 页面 schema 不再自带重复的页签链接行。
     let plugins_page = include_str!("../../src/handlers/ui/plugins_page.rs");
     assert!(
-        plugins_page.contains("kit::link(\"发现\", \"${prefix}/plugins/discover\")"),
-        "页内标签应使用原生路径"
+        !plugins_page.contains("/plugins/discover"),
+        "页内不得再链接已下线的发现页"
     );
     assert!(
         js.contains("/store/upgrades/' + encodeURIComponent(version) + '/download'"),
@@ -1434,7 +1438,7 @@ fn budding_boot_keeps_plugin_tabs_and_store_upgrade_native() {
 }
 
 /// 新增的界面设置与 Web 服务运维入口必须落在既有契约上：
-/// 主色由服务端写进壳页内联 `<style>`；Web 动作复用 `/ui/v1/runtimes/web/action/{op}`。
+/// 主色由服务端写进壳页内联 `<style>`；Web 动作复用 `/ui/v1/runtimes/web/{op}`。
 #[test]
 fn budding_boot_has_ui_theme_and_web_env_entries() {
     let js = include_str!("../../static/budding/budding-boot.js");
@@ -1446,7 +1450,7 @@ fn budding_boot_has_ui_theme_and_web_env_entries() {
         "界面设置必须映射到规范路径"
     );
     assert!(
-        routes.contains("\"/settings/ui?with_schema=true\""),
+        routes.contains("\"/settings/ui?schema=true\""),
         "界面设置的页面取数地址必须指到 /ui/v1/settings/ui"
     );
     // 主题 CSS 由服务端出：颜色计算只有 `skiff_app::theme` 一处，前端不再重算。
@@ -1521,7 +1525,7 @@ fn budding_boot_has_ui_theme_and_web_env_entries() {
     );
     // 提交动作仍在壳脚本里（要 POST + 刷新），但目标与刷新时机是契约。
     for needle in [
-        "'/runtimes/web/action/' + encodeURIComponent(op)",
+        "'/runtimes/web/' + encodeURIComponent(op)",
         "skiffWebEnv: webEnvAction,",
     ] {
         assert!(js.contains(needle), "Web 服务操作入口缺失：{needle}");
@@ -1603,11 +1607,11 @@ fn budding_boot_ui_theme_presets_and_color_fields() {
 fn budding_boot_create_dialogs_keep_deep_links() {
     let js = include_str!("../../static/budding/budding-boot.js");
     // 深链页路由与独立表单都保留：路由与「页面结构去哪取」都在 `routes.rs`
-    // （`DETAIL_ROUTES` 的 `/sites/new` + `page_source` 映射到 `/ui/v1/pages/sites-new`）。
+    // （`DETAIL_ROUTES` 的 `/sites/new` + `page_source` 映射到 `/ui/v1/sites/new`）。
     let routes_src = include_str!("../../src/handlers/ui/shell.rs");
     for needle in [
-        "(\"/sites/new\", \"新建站点\", PageKind::Page, \"/sites/list\")",
-        "api(\"/pages/sites-new\")",
+        "(\"/sites/new\", \"新建站点\", PageKind::Page, \"/sites\")",
+        "api(\"/sites/new\")",
     ] {
         assert!(
             routes_src.contains(needle),

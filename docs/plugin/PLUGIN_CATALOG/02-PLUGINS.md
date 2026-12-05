@@ -100,7 +100,7 @@ resource_hints = []                 # 「能调谁」由管理员在安装页勾
 
 6 个官方插件与 testkit（共 7 个包）均为 `api = "1.3"` + `[[menu]]` + `view` + 随包 schema（`ui/schema/<view>.json`）；默认由壳页原生渲染，旧 `ui/<view>.html` 只在显式 `?legacy=1` 时使用。**菜单归属、L3 视图与槽位以 [MENU_CONTRACT/03-SLOTS_SECURITY.md](../../contract/MENU_CONTRACT/03-SLOTS_SECURITY.md) §7.3 为唯一来源，本文不复述**；插件页形态见 `docs/contract/PLUGIN_UI_CONTRACT.md`。
 
-- `/{p}/plugins/<id>` 是内核信息与管理页，功能页固定 `/{p}/plugins/<id>/<view>`；老包（无 `[[menu]]`）`main` 回落 `ui/index.html`。
+- `/{p}/plugin/<id>` 是内核信息与管理页，功能页固定 `/{p}/plugins/<id>/<view>`；老包（无 `[[menu]]`）`main` 回落 `ui/index.html`。
 - 不造「磁盘 / 执行记录 / 守护设置」等假标签：插件当前没有对应视图时不声明 L3。
 - `monitor` 的 `ui/health.html` 是槽位专用紧凑卡；无采样时显示明确空态，内核负责外框、标题与失败降级。
 - `testkit` 只用于验证架构：多视图/单视图、槽位、RPC 成功与失败、授权读与越界拒绝、主题/CSP；不执行宿主写操作。

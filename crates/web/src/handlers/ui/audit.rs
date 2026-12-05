@@ -6,9 +6,9 @@ use axum::Router;
 #[allow(unused_imports)]
 use super::*;
 
-/// `GET /ui/v1/audit?q=&cat=&limit=&cursor=`：审计流水（只读，`AuditRead`）。
+/// `GET /ui/v1/audit?q=&category=&limit=&cursor=`：审计流水（只读，`AuditRead`）。
 ///
-/// 关键字命中 actor / ip / action / target / detail；`cat` 按动作命名空间分类过滤
+/// 关键字命中 actor / ip / action / target / detail；`category` 按动作命名空间分类过滤
 /// （`skiff_model::AuditCategory`，未知值按全部分类）。游标是 `AuditScope` 签名游标，
 /// 载荷为上一页末项的 `(ts, id)`，与「关键字 + 分类」指纹绑定，换筛选后旧游标直接拒绝。
 pub async fn audit(
@@ -25,7 +25,7 @@ pub async fn audit(
     let codec = CursorCodec::<AuditScope>::new(state.csrf_secret.clone());
     let filter = FilterSet::new()
         .with("q", &keyword)
-        .with("cat", category_key);
+        .with("category", category_key);
     let before = match q.cursor.as_deref().filter(|c| !c.is_empty()) {
         Some(cursor) => Some(parse_audit_cursor(&codec, cursor, &filter)?),
         None => None,
@@ -62,7 +62,7 @@ pub async fn audit(
             }
         })
         .collect();
-    // 页面骨架按需生成：翻页跳转不带 `with_schema`，不会重复拼结构。
+    // 页面骨架按需生成：翻页跳转不带 `schema`，不会重复拼结构。
     let schema = q.with_schema.then(|| {
         let prefix = format!("/{}", state.cfg.entry_prefix);
         super::audit_page::audit_page_schema(

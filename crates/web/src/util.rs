@@ -29,6 +29,24 @@ pub fn escape_html(s: &str) -> String {
         .replace('\'', "&#39;")
 }
 
+/// 机器/前端 JSON 命名空间（含根路径）。未知路径也按 JSON 处理，不能回落成 HTML。
+pub fn is_json_namespace(path: &str) -> bool {
+    path == "/ui/v1"
+        || path.starts_with("/ui/v1/")
+        || path == "/api/v1"
+        || path.starts_with("/api/v1/")
+}
+
+/// 路径归一化/前缀迁移时保留原始查询串。query 来自 `Uri::query()`，仍是编码形态，
+/// 不能重新百分号编码，否则 `%26` 会被二次编码成 `%2526`。
+pub fn with_query(mut target: String, query: Option<&str>) -> String {
+    if let Some(query) = query.filter(|q| !q.is_empty()) {
+        target.push('?');
+        target.push_str(query);
+    }
+    target
+}
+
 /// 百分号编码（RFC 3986 unreserved 之外全编码）。
 ///
 /// 用在 **URL 组件**：查询参数值、`Location` 头拼装。这里刻意不复用
@@ -141,6 +159,16 @@ mod tests {
 
     /// Location / query 组件必须走百分号编码：`&` 不能被转成 `&amp;`
     /// （那会让服务器跳到一个带字面 `&amp;` 的坏 query）。
+    #[test]
+    fn query_string_is_appended_without_reencoding() {
+        assert_eq!(
+            with_query("/p/sites/42".into(), Some("tab=ssl&q=a%26b")),
+            "/p/sites/42?tab=ssl&q=a%26b"
+        );
+        assert_eq!(with_query("/p".into(), None), "/p");
+        assert_eq!(with_query("/p".into(), Some("")), "/p");
+    }
+
     #[test]
     fn uri_component_encoding() {
         assert_eq!(

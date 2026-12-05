@@ -152,7 +152,7 @@ async fn render_workbench(
     let page = PluginViewPage {
         ctx,
         plugin,
-        info_href: format!("/{}/plugins/{}", state.cfg.entry_prefix, rec.id),
+        info_href: format!("/{}/plugin/{}", state.cfg.entry_prefix, rec.id),
         iframe_src,
         rpc_url,
         nonce,

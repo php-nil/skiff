@@ -82,14 +82,14 @@
 | `/ui/v1/files/write` | POST | 原子替换写（CSRF + Admin） |
 | `/ui/v1/files/mkdir` | POST | 新建目录（CSRF + Admin） |
 | `/ui/v1/files/rename` | POST | 重命名/移动（CSRF + Admin） |
-| `/ui/v1/files/remove` | POST | 删除（移入回收站，返回 `trash_id`；CSRF + Admin） |
+| `/ui/v1/files/delete` | POST | 删除（移入回收站，返回 `trash_id`；CSRF + Admin） |
 | `/{p}/files/trash` | GET | 回收站页面（壳页回落） |
-| `/ui/v1/files/trash/list` | GET | 回收站列表 |
+| `/ui/v1/files/trash` | GET | 回收站列表 |
 | `/ui/v1/files/trash/restore` | POST | 恢复（`id`、`overwrite`；CSRF/Admin） |
 | `/ui/v1/files/trash/purge` | POST | 彻底删除（`id`；CSRF/Admin） |
 | `/ui/v1/files/trash/clear` | POST | 清空回收站（CSRF/Admin；返回删除数/字节/失败条目） |
 | `/{p}/files/quotas` | GET | 配额管理页面（壳页回落） |
-| `/ui/v1/files/quotas/list` | GET | 已设置上限的配额列表 |
+| `/ui/v1/files/quotas` | GET | 已设置上限的配额列表 |
 | `/ui/v1/files/quotas/set` | POST | 设置/修改（`root/max_bytes/max_files`；CSRF/Admin） |
 | `/ui/v1/files/quotas/cancel` | POST | 取消上限（`root`；CSRF/Admin） |
 | `/ui/v1/files/quotas/scan` | POST | 全量重扫用量（`root`；CSRF/Admin，O(条目数)） |

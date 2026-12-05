@@ -102,7 +102,7 @@
                   {
                     "type": "request",
                     "props": {
-                      "api": { "method": "POST", "url": "/ui/v1/images/${id}/remove" },
+                      "api": { "method": "POST", "url": "/ui/v1/images/${id}/delete" },
                       "messages": { "success": "已删除" }
                     }
                   },

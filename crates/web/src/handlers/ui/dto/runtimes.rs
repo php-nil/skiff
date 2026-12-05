@@ -59,7 +59,7 @@ pub struct RuntimeFileQuery {
     /// L3 子视图（overview / config / extensions / sites / manage）。
     #[serde(default)]
     pub tab: String,
-    #[serde(default)]
+    #[serde(default, rename = "schema")]
     pub with_schema: bool,
 }
 

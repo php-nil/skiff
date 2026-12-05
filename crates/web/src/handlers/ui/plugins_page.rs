@@ -16,7 +16,7 @@ fn list_text(v: &Value, pointer: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// 插件列表：已安装 / 发现 / 可更新三个页签共用一张页，页签只切内容块。
+/// 插件列表：已安装 / 可更新两个页签共用一张页，页签由壳层三级菜单切换。
 pub fn plugins_schema(data: &Value, tab: &str) -> Value {
     let plugins = data
         .get("plugins")
@@ -25,48 +25,35 @@ pub fn plugins_schema(data: &Value, tab: &str) -> Value {
         .unwrap_or_default();
     let can_admin = flag(data, "/can_admin");
 
-    let installed = format!("已安装 ({})", plugins.len());
     let mut body = vec![
-        kit::flex(
-            json!({ "gap": 12 }),
-            vec![
-                kit::link(&installed, "${prefix}/plugins/installed"),
-                kit::link("发现", "${prefix}/plugins/discover"),
-                kit::link("可更新", "${prefix}/plugins/updates"),
-                kit::link("插件商店", "${prefix}/plugins/store"),
-            ],
-        ),
         json!({ "type": "card", "content": { "body": [kit::text_line(format!(
-            "已启用 {} 个 · 已停用 {} 个；启停与卸载只对管理员开放。",
-            data.pointer("/enabled_count").and_then(Value::as_i64).unwrap_or(0),
-            data.pointer("/disabled_count").and_then(Value::as_i64).unwrap_or(0)
-        ))] } }),
+        "已启用 {} 个 · 已停用 {} 个；启停与卸载只对管理员开放。",
+        data.pointer("/enabled_count").and_then(Value::as_i64).unwrap_or(0),
+        data.pointer("/disabled_count").and_then(Value::as_i64).unwrap_or(0)
+    ))] } }),
     ];
 
-    if tab == "discover" {
-        body.push(kit::alert(
-            "info",
-            "发现",
-            "已验证目录条目可直接从插件商店安装（下载 → 验签 → 权限确认）；上传 .wbpkg 尚未原生渲染。",
-        ));
-        body.push(kit::action_button(
-            "前往插件商店",
-            vec![json!({ "type": "navigate", "props": { "url": "${prefix}/plugins/store" } })],
-            "tonal",
-        ));
-        return kit::page("插件中心", "发现", body);
-    }
     if tab == "updates" {
         body.push(kit::alert(
             "info",
             "可更新",
             "内核尚未接入更新检查源；下方只列出目录已撤回/下架的已装版本。",
         ));
-        for p in plugins
+        let affected: Vec<&Value> = plugins
             .iter()
             .filter(|p| !text(p, "/takedown_note").is_empty())
-        {
-            body.push(plugin_card(p, false, false));
+            .collect();
+        if affected.is_empty() {
+            body.push(kit::card(
+                "暂无更新",
+                vec![kit::text_line(
+                    "目录中没有已撤回或下架的已装版本；有新版本时会在插件市场标出。",
+                )],
+            ));
+        } else {
+            for p in affected {
+                body.push(plugin_card(p, false, false));
+            }
         }
         return kit::page("插件中心", "可更新", body);
     }
@@ -75,8 +62,8 @@ pub fn plugins_schema(data: &Value, tab: &str) -> Value {
         body.push(kit::card(
             "还没有插件",
             vec![
-                kit::text_line("到插件商店选择已验证的插件安装。"),
-                kit::link("前往插件商店", "${prefix}/plugins/store"),
+                kit::text_line("到插件市场选择已验证的插件安装。"),
+                kit::link("前往插件市场", "${prefix}/plugins/store"),
             ],
         ));
     } else {
@@ -122,7 +109,7 @@ fn plugin_card(p: &Value, can_admin: bool, include_delete: bool) -> Value {
         kit::link(
             "信息与管理页",
             format!(
-                "${{prefix}}/plugins/{}",
+                "${{prefix}}/plugin/{}",
                 encode_uri_component(text(p, "/id"))
             ),
         ),
@@ -181,7 +168,7 @@ fn plugin_actions(p: &Value, include_delete: bool, detail: bool) -> Vec<Value> {
                 ),
             ];
             chain.push(if detail {
-                json!({ "type": "navigate", "props": { "url": "${prefix}/plugins/installed" } })
+                json!({ "type": "navigate", "props": { "url": "${prefix}/plugins" } })
             } else {
                 json!({ "type": "skiffReload" })
             });
@@ -312,7 +299,7 @@ pub fn plugin_info_schema(data: &Value) -> Value {
     } else {
         Vec::new()
     };
-    body.push(kit::link("返回插件中心", "${prefix}/plugins/installed"));
+    body.push(kit::link("返回插件中心", "${prefix}/plugins"));
 
     kit::page_with_actions(
         format!("{} · 插件", text(&p, "/name")),

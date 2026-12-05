@@ -11,7 +11,7 @@ use super::AuditItem;
 
 /// 关键字 + 分类的筛选表单。
 ///
-/// 提交与翻页都走宿主的 `skiffSearch`：它读表单里的 `q` 与 `cat`，整页跳转，
+/// 提交与翻页都走宿主的 `skiffSearch`：它读表单里的 `q` 与 `category`，整页跳转，
 /// 保证地址栏、筛选条件与已取结果三者一致。
 fn filter_form(keyword: &str, category: Option<AuditCategory>, base: &str) -> Value {
     let mut items: Vec<(&str, &str)> = vec![("全部分类", "")];
@@ -43,7 +43,7 @@ fn filter_form(keyword: &str, category: Option<AuditCategory>, base: &str) -> Va
                     "defaultValue": keyword
                 }
             },
-            schema_kit::select("cat", "分类", selected, items)
+            schema_kit::select("category", "分类", selected, items)
         ],
         "content": {
             "actions": [
@@ -52,7 +52,7 @@ fn filter_form(keyword: &str, category: Option<AuditCategory>, base: &str) -> Va
                     "props": { "text": "重置", "variant": "text" },
                     "action": {
                         "type": "skiffSearch",
-                        "props": { "base": base, "q": "", "cat": "" }
+                        "props": { "base": base, "q": "", "category": "" }
                     }
                 },
                 {
@@ -135,7 +135,7 @@ pub fn audit_page_schema(
                     "click": {
                         "actions": [{
                             "type": "skiffSearch",
-                            "props": { "base": base, "q": keyword, "cat": category_key, "cursor": cursor }
+                            "props": { "base": base, "q": keyword, "category": category_key, "cursor": cursor }
                         }]
                     }
                 }
@@ -205,7 +205,7 @@ mod tests {
         .to_string();
         assert!(more.contains("下一页（更早记录）"));
         assert!(more.contains("\"cursor\":\"c1\""));
-        assert!(more.contains("\"cat\":\"site\""), "翻页必须保留分类");
+        assert!(more.contains("\"category\":\"site\""), "翻页必须保留分类");
     }
 
     /// 行数据用服务端格式化好的 `ts_label`，空值由服务端给 `—`。
@@ -231,7 +231,7 @@ mod tests {
         )
         .to_string();
         assert!(schema.contains("\"q\":\"a.com\""));
-        assert!(schema.contains("\"cat\":\"task\""));
+        assert!(schema.contains("\"category\":\"task\""));
         assert!(schema.contains("分类：任务"));
         assert!(schema.contains("\"defaultValue\":\"task\""));
         assert!(schema.contains("全部分类"));

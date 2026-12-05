@@ -9,7 +9,7 @@ pub struct ContainerListQuery {
     pub cursor: Option<String>,
     /// `error` 只保留异常容器（概览待办深链），其余值视为不筛选。
     pub filter: Option<String>,
-    #[serde(default)]
+    #[serde(default, rename = "schema")]
     pub with_schema: bool,
 }
 

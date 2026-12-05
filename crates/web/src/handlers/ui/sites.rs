@@ -10,7 +10,7 @@ use super::*;
 ///
 /// 复用页面同一批查询与 `site_view` 展示模型，不新增 SQL；`q` 过滤与页面一致，
 /// 分页为内存 keyset（排序沿用 `list_sites` 的 `created_at DESC, id DESC`）。
-/// `with_schema=true` 时额外返回服务端 Schema（页面加载用），表格翻页不带该参数。
+/// `schema=true` 时额外返回服务端 Schema（页面加载用），表格翻页不带该参数。
 pub async fn sites(
     State(state): State<Arc<AppState>>,
     UiAuthUser(user): UiAuthUser,
@@ -472,7 +472,7 @@ pub async fn site_ssl(
     write_done(json!({ "domain": domain, "action": body.action }))
 }
 
-/// `POST /ui/v1/sites/{id}/backup`：站点备份开关与计划（`SITE_SET_BACKUP`）。
+/// `POST /ui/v1/sites/{id}/backups/schedule`：站点备份开关与计划（`SITE_SET_BACKUP`）。
 pub async fn site_backup(
     State(state): State<Arc<AppState>>,
     UiAuthUser(user): UiAuthUser,
@@ -643,7 +643,7 @@ pub async fn site_batch(
     }))
 }
 
-/// `GET /ui/v1/sites/{id}/logs?part=access|error&tail=200&q=`：日志查看器数据。
+/// `GET /ui/v1/sites/{id}/logs?stream=access|error&tail=200&q=`：日志查看器数据。
 ///
 /// 与旧 SSR 页面同权限口径（登录即可读）；读取逻辑复用 `AppState::site_logs`：
 /// 只看文件尾部 2MB 窗口，时间倒序，关键字只作用于该窗口。
@@ -654,7 +654,7 @@ pub async fn site_logs(
     Query(q): Query<std::collections::HashMap<String, String>>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let domain = site_domain(&state, id)?;
-    let part = match q.get("part").map(|s| s.as_str()) {
+    let part = match q.get("stream").map(|s| s.as_str()) {
         Some("error") => "error",
         _ => "access",
     };
@@ -688,7 +688,7 @@ pub async fn site_logs(
                 .to_string()
         })
         .unwrap_or_default();
-    let with_schema = q.get("with_schema").map(String::as_str) == Some("true");
+    let with_schema = q.get("schema").map(String::as_str) == Some("true");
     let tail_text = tail.to_string();
     let mut body = json!({
         "data": {
@@ -722,7 +722,7 @@ pub struct SiteNewQuery {
     pub kind: Option<String>,
 }
 
-/// `GET /ui/v1/pages/sites-new`：新建站点页骨架。
+/// `GET /ui/v1/sites/new`：新建站点页骨架。
 ///
 /// 运行环境下拉按当前用户的可见范围给出：非管理员拿不到运行环境列表
 /// （与 `/runtimes` 同权限），此时只留静态/反代两类可选项，不伪造数据。
@@ -762,7 +762,7 @@ pub async fn site_new_page(
 pub(super) fn router() -> Router<Arc<AppState>> {
     Router::new()
         .route("/ui/v1/sites", get(sites).post(site_create))
-        .route("/ui/v1/pages/sites-new", get(site_new_page))
+        .route("/ui/v1/sites/new", get(site_new_page))
         .route("/ui/v1/sites/batch", post(site_batch))
         .route("/ui/v1/sites/{id}", get(site_detail))
         .route("/ui/v1/sites/{id}/default", post(site_set_default))
@@ -770,7 +770,7 @@ pub(super) fn router() -> Router<Arc<AppState>> {
         .route("/ui/v1/sites/{id}/config", post(site_save_config))
         .route("/ui/v1/sites/{id}/policy", post(site_policy))
         .route("/ui/v1/sites/{id}/ssl", post(site_ssl))
-        .route("/ui/v1/sites/{id}/backup", post(site_backup))
+        .route("/ui/v1/sites/{id}/backups/schedule", post(site_backup))
         .route("/ui/v1/sites/{id}/backups/restore", post(site_restore))
         .route("/ui/v1/sites/{id}/delete", post(site_delete))
         .route("/ui/v1/sites/{id}/logs", get(site_logs))

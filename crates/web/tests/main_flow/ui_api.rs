@@ -25,7 +25,7 @@ async fn task_audit_group_collects_tasks_jobs_and_audit() {
         .collect();
     assert_eq!(
         hrefs,
-        vec!["/p/tasks/scheduled", "/p/tasks/jobs", "/p/tasks/audit"],
+        vec!["/p/tasks/schedules", "/p/tasks/jobs", "/p/tasks/audit"],
         "{body}"
     );
 
@@ -39,7 +39,7 @@ async fn task_audit_group_collects_tasks_jobs_and_audit() {
         .iter()
         .filter_map(|i| i["href"].as_str())
         .collect();
-    assert!(!tool_hrefs.contains(&"/p/tasks/scheduled"), "{body}");
+    assert!(!tool_hrefs.contains(&"/p/tasks/schedules"), "{body}");
     assert!(!tool_hrefs.contains(&"/p/tasks/jobs"), "{body}");
 
     let viewer = login(&h.app, "viewer", "pw-test-123").await;
@@ -59,7 +59,7 @@ async fn task_audit_group_collects_tasks_jobs_and_audit() {
         .collect();
     assert_eq!(
         hrefs,
-        vec!["/p/tasks/scheduled", "/p/tasks/jobs"],
+        vec!["/p/tasks/schedules", "/p/tasks/jobs"],
         "viewer 不得看到审计日志"
     );
 }
@@ -113,16 +113,76 @@ async fn ui_menu_projects_kernel_menu_without_plugin_pages() {
 #[tokio::test]
 async fn ui_namespace_other_shapes_are_404() {
     let h = harness();
-    for uri in [
-        "/ui",
-        "/ui/",
-        "/ui/v1",
-        "/ui/v2/session",
-        "/ui/v1/session/unknown",
-    ] {
+    for uri in ["/ui", "/ui/", "/ui/v2/session"] {
         let (status, _, _) = get_ui(&h.app, uri, None, None).await;
         assert_eq!(status, StatusCode::NOT_FOUND, "{uri} 应 404");
     }
+    for uri in ["/ui/v1", "/ui/v1/session/unknown", "/api/v1/unknown"] {
+        let (status, ct, body) = get_ui(&h.app, uri, None, None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{uri}: {body}");
+        assert!(ct.starts_with("application/json"), "{uri}: {ct}");
+        let v: serde_json::Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(v["error"]["code"], "lookup.not_found", "{uri}: {body}");
+    }
+
+    let (status, ct, body) = get_ui(&h.app, "/api/v1/plugins", None, None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
+    assert!(ct.starts_with("application/json"), "{ct}");
+    let v: serde_json::Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(v["error"]["code"], "auth.unauthenticated");
+}
+
+/// `/ui/v1` 的 405 与提取器拒绝也必须是统一 JSON 信封，不能掉成纯文本/HTML。
+#[tokio::test]
+async fn ui_api_method_and_extractor_rejections_use_json_envelope() {
+    let h = harness();
+    let token = login(&h.app, "admin", "pw-test-123").await;
+
+    let resp = h
+        .app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("DELETE")
+                .uri("/ui/v1/session")
+                .header(
+                    header::COOKIE,
+                    format!("{}={token}", skiff_identity::session_cookie_name(true)),
+                )
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::METHOD_NOT_ALLOWED);
+    assert!(resp.headers()[header::CONTENT_TYPE]
+        .to_str()
+        .unwrap()
+        .starts_with("application/json"));
+    let v: serde_json::Value = serde_json::from_str(&body_text(resp).await).unwrap();
+    assert_eq!(v["error"]["code"], "shape.method_not_allowed", "{v}");
+    assert_eq!(v["error"]["status"], 405);
+
+    // 非 JSON Content-Type：axum 的 JSON 提取器在 handler 前返回 415 纯文本。
+    let resp = h
+        .app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/ui/v1/auth/login")
+                .header(header::CONTENT_TYPE, "text/plain")
+                .body(Body::from("not-json"))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::UNSUPPORTED_MEDIA_TYPE);
+    let ct = resp.headers()[header::CONTENT_TYPE].to_str().unwrap();
+    assert!(ct.starts_with("application/json"), "{ct}");
+    let v: serde_json::Value = serde_json::from_str(&body_text(resp).await).unwrap();
+    assert_eq!(v["error"]["code"], "shape.invalid", "{v}");
+    assert_eq!(v["error"]["status"], 415);
 }
 
 /// 白名单深链回落壳页：只给挂载点、占位提示与产物引用。
@@ -527,22 +587,33 @@ async fn ui_audit_filters_and_walks_signed_cursor() {
     assert_eq!(items[0]["action"], "site.delete", "按时间倒序");
 
     // 分类过滤：站点分类下仍是 6 条，Docker 分类下该关键字为 0。
-    let (status, body) = get_page(&h.app, "/ui/v1/audit?q=audit-needle&cat=site", &admin).await;
+    let (status, body) =
+        get_page(&h.app, "/ui/v1/audit?q=audit-needle&category=site", &admin).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let v: serde_json::Value = serde_json::from_str(&body).unwrap();
     assert_eq!(v["data"]["items"].as_array().unwrap().len(), 6, "{body}");
     assert_eq!(v["data"]["category"], "site", "{body}");
-    let (status, body) = get_page(&h.app, "/ui/v1/audit?q=audit-needle&cat=docker", &admin).await;
+    let (status, body) = get_page(
+        &h.app,
+        "/ui/v1/audit?q=audit-needle&category=docker",
+        &admin,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let v: serde_json::Value = serde_json::from_str(&body).unwrap();
     assert!(v["data"]["items"].as_array().unwrap().is_empty(), "{body}");
-    let (status, body) = get_page(&h.app, "/ui/v1/audit?q=docker-needle&cat=docker", &admin).await;
+    let (status, body) = get_page(
+        &h.app,
+        "/ui/v1/audit?q=docker-needle&category=docker",
+        &admin,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let v: serde_json::Value = serde_json::from_str(&body).unwrap();
     let item = &v["data"]["items"][0];
     assert_eq!(item["category_label"], "容器与镜像", "{body}");
     // 未知分类按「全部分类」处理，不报错。
-    let (status, body) = get_page(&h.app, "/ui/v1/audit?cat=nope", &admin).await;
+    let (status, body) = get_page(&h.app, "/ui/v1/audit?category=nope", &admin).await;
     assert_eq!(status, StatusCode::OK, "{body}");
 
     // 首页只取 1 条，用返回的签名游标取下一页。
@@ -579,7 +650,7 @@ async fn ui_audit_filters_and_walks_signed_cursor() {
     // 换分类沿用旧游标：同样因筛选指纹不匹配被拒。
     let (status, body) = get_page(
         &h.app,
-        &format!("/ui/v1/audit?q=audit-needle&cat=site&limit=1&cursor={cursor}"),
+        &format!("/ui/v1/audit?q=audit-needle&category=site&limit=1&cursor={cursor}"),
         &admin,
     )
     .await;
@@ -1131,7 +1202,7 @@ async fn ui_v1_key_response_shapes_are_frozen() {
             "can_install",
             "scope",
             "q",
-            "cat",
+            "category",
             "categories",
             "page",
             "pages",
@@ -1186,13 +1257,13 @@ async fn ui_v1_key_response_shapes_are_frozen() {
         }
     }
 
-    let (status, _, body) = get_ui(&h.app, "/ui/v1/settings", Some(&token), None).await;
+    let (status, _, body) = get_ui(&h.app, "/ui/v1/settings/security", Some(&token), None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let v: serde_json::Value = serde_json::from_str(&body).unwrap();
     assert_key_set(
         &v["data"],
         &["panel", "account", "keys", "can_admin", "flash"],
-        "GET /ui/v1/settings",
+        "GET /ui/v1/settings/security",
     );
     assert_key_set(
         &v["data"]["panel"],
@@ -1440,9 +1511,13 @@ async fn ui_routes_project_menu_with_hidden_details() {
     let mut all = Vec::new();
     collect(routes, &mut all);
     let paths: Vec<&str> = all.iter().filter_map(|r| r["path"].as_str()).collect();
+    let mut unique = paths.clone();
+    unique.sort_unstable();
+    unique.dedup();
+    assert_eq!(unique.len(), paths.len(), "路由 path 不得重复: {paths:?}");
     // 菜单投影：一级分组路径带入口前缀，子项是绝对路径。
     assert!(paths.contains(&"/p/__menu/sites"), "{paths:?}");
-    assert!(paths.contains(&"/p/sites/list"), "{paths:?}");
+    assert!(paths.contains(&"/p/sites"), "{paths:?}");
     // 详情与子视图隐藏路由：地址栏直达与行内跳转都靠它们。
     for expected in [
         "/p/sites/:id",
@@ -1478,14 +1553,14 @@ async fn ui_page_answers_where_the_schema_lives() {
     let token = login(&h.app, "admin", "pw-test-123").await;
     let cases = [
         (
-            "/ui/v1/page?path=%2Fsites%2Flist",
-            "/ui/v1/sites?limit=1&with_schema=true",
+            "/ui/v1/page?path=%2Fsites",
+            "/ui/v1/sites?limit=1&schema=true",
         ),
         ("/ui/v1/page?path=%2Fsites%2F1", "/ui/v1/sites/1"),
-        ("/ui/v1/page?path=", "/ui/v1/overview?with_schema=true"),
+        ("/ui/v1/page?path=", "/ui/v1/overview?schema=true"),
         (
             "/ui/v1/page?path=%2Fsites%2Fweb%2Flogs&search=type%3Derror",
-            "/ui/v1/web?view=logs&with_schema=true&kind=error&lines=200&level=all&auto=0",
+            "/ui/v1/web?view=logs&schema=true&kind=error&lines=200&level=all&auto=0",
         ),
         (
             "/ui/v1/page?path=%2Fdocker%2Fimages",
@@ -1540,13 +1615,7 @@ async fn ui_page_answers_where_the_schema_lives() {
     );
 
     // 列表页没有三级菜单。
-    let (status, _, body) = get_ui(
-        &h.app,
-        "/ui/v1/page?path=%2Fsites%2Flist",
-        Some(&token),
-        None,
-    )
-    .await;
+    let (status, _, body) = get_ui(&h.app, "/ui/v1/page?path=%2Fsites", Some(&token), None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let v: serde_json::Value = serde_json::from_str(&body).unwrap();
     assert!(v["data"]["subnav"].is_null(), "{body}");

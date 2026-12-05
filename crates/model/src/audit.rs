@@ -33,7 +33,7 @@ impl AuditCategory {
         AuditCategory::Other,
     ];
 
-    /// 稳定键：用于 `?cat=` 与接口返回。
+    /// 稳定键：用于 `?category=` 与接口返回。
     pub fn key(self) -> &'static str {
         match self {
             AuditCategory::Auth => "auth",
@@ -88,7 +88,7 @@ impl AuditCategory {
             .unwrap_or(Self::Other)
     }
 
-    /// `?cat=` 解析；未知值返回 `None`（按「全部分类」处理）。
+    /// `?category=` 解析；未知值返回 `None`（按「全部分类」处理）。
     pub fn parse(raw: &str) -> Option<Self> {
         let raw = raw.trim();
         Self::ALL.into_iter().find(|c| c.key() == raw)

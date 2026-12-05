@@ -47,7 +47,7 @@
 
 **渲染映射**
 
-- 页面骨架由服务端产出：`GET /ui/v1/tasks?with_schema=true`、`/tasks/{id}?with_schema=true` 由 `handlers/ui/tasks_page.rs` 拼装，作业侧对应 `handlers/ui/jobs_page.rs`；壳脚本只 fetch + `prepareServerSchema`，不再保留 `tasksSchema` / `taskDetailSchema` / `jobsSchema` / `jobDetailSchema`。
+- 页面骨架由服务端产出：`GET /ui/v1/tasks?schema=true`、`/tasks/{id}?schema=true` 由 `handlers/ui/tasks_page.rs` 拼装，作业侧对应 `handlers/ui/jobs_page.rs`；壳脚本只 fetch + `prepareServerSchema`，不再保留 `tasksSchema` / `taskDetailSchema` / `jobsSchema` / `jobDetailSchema`。
 - 任务列表：表格（任务/方式/目标/调度/下次运行/状态/最近结果），行点击进详情；`can_admin` 时行内提供「切换启停 / 立即运行」（删除放详情页，便于按内置任务显隐）。
 - 任务详情：信息、参数、最近执行表格三块；页头右侧为任务操作（启停 / 立即运行 / 删除）。
 - 作业列表：表格（作业/标题/类型/目标/状态/耗时/提交人/创建时间），行点击进详情。
@@ -57,14 +57,14 @@
 
 - `GET /{p}/tasks/audit` 交付 budding 壳页（菜单归属「任务审计」一级），页面为原生只读审计列表；旧 SSR 已随 `/{p}/m/core/*` 深链删除（2026-11-18）；权限口径不变（viewer 403）。
 - 权限两处同源：页面与 `GET /ui/v1/audit` 都按 `Permission::AuditRead` 判定（viewer 403，菜单不可见），不新增权限来源。
-- 查询：`GET /ui/v1/audit?q=&cat=&limit=&cursor=`，落 `{ items, keyword, category, has_more, next_cursor }`。
+- 查询：`GET /ui/v1/audit?q=&category=&limit=&cursor=`，落 `{ items, keyword, category, has_more, next_cursor }`。
   - 关键字非空时对 actor / ip / action / target / detail 做 ASCII 不区分大小写的子串匹配（`instr(lower(...))`，`%`/`_` 按字面量处理）。
-  - `cat` 按动作命名空间分类过滤，口径唯一来源 `skiff_model::AuditCategory`（auth / site / docker / files / plugin / task / system / other）；未知值按全部分类，存量数据不迁移。
+  - `category` 按动作命名空间分类过滤，口径唯一来源 `skiff_model::AuditCategory`（auth / site / docker / files / plugin / task / system / other）；未知值按全部分类，存量数据不迁移。
   - 排序 `(ts DESC, id DESC)`，走既有 `idx_audit_ts(ts DESC, id DESC)`（schema v19），**未改表、未加索引**；关键字与分类都只做行内过滤。
   - 游标是 `app::cursor::CursorCodec<AuditScope>` 签名游标（HMAC，密钥复用持久化 CSRF 派生密钥，签名域 `cursor:audit:` 隔离），载荷为上一页末项 `(ts,id)` 并与「关键字 + 分类」指纹绑定：换关键字/分类沿用旧游标 400、篡改 400、旧版本 400。`limit` 默认 50、上限 200。
   - 字段冻结：`id` / `ts`（RFC3339 UTC，D9）/ `ts_label`（本地时间文案，服务端 `fmt_local_time`，时区不可判定时给 `—`）/ `category`（分类键）/ `category_label`（分类文案）/ `actor` / `ip` / `action` / `target` / `result` / `detail`（截断 200 字符）。
 - 前端：关键字输入 + 分类下拉 + 重置（同时清空两者）+ `table` 列表 + 「下一页（更早记录）」按钮；翻页是向更早的 keyset 前进，不提供随机跳页。
-- 页面骨架由 `handlers/ui/audit_page.rs` 在 `?with_schema=true` 时产出；壳脚本只 fetch，不再保留 `auditSchema`。搜索、重置与翻页统一走宿主动作 `skiffSearch`（读表单 `q`/`cat` 或显式 `q`/`cat`/`cursor`，`URLSearchParams` 编码，整页跳转）。
+- 页面骨架由 `handlers/ui/audit_page.rs` 在 `?schema=true` 时产出；壳脚本只 fetch，不再保留 `auditSchema`。搜索、重置与翻页统一走宿主动作 `skiffSearch`（读表单 `q`/`category` 或显式 `q`/`category`/`cursor`，`URLSearchParams` 编码，整页跳转）。
 - 列表渲染：`table` 固定 `perPage: -1`，把宿主给出的本页全部行渲染出来；审计页再加 `virtual` + `height: 420` 定高内部滚动。服务端游标取本页第 `limit` 条的 `(ts,id)`，与本页最后一条实际渲染行一致，不再出现「本页 50 条只显示 10 条、翻页跳过 40 条」。其余本地列表（运行环境配置/扩展、站点解绑、Compose 项目、菜单、回收站、配额、商店）同规则，不与组件默认每页 10 条错位。
 - 本地验证：`main_flow` 覆盖 viewer 403、关键字命中、翻页游标、换关键字与篡改 400；无头浏览器实测页面渲染、`?q=` 过滤与接口层游标翻页（10 条验收数据内，后翻 id 递减、换关键字 400）。
 
@@ -79,7 +79,7 @@
 - 强改密期间中间件只放行入口页 `/login`、`/settings/security` 与 `/static/`、`/ui/`、`/api/`；新前端失败一律按 JSON 信封回显，不 PRG。
 - 口令框直接声明原生 `type: 'password'`（`autocomplete`：当前口令 `current-password`，新口令 `new-password`）。
 - `GET /ui/v1/settings` 返回 `panel` / `account` / `keys` / `can_admin` / `flash`；公钥仅对管理员返回，非管理员为空数组。
-- 四页骨架（安全 / 菜单 / 界面 / Docker）都在 `handlers/ui/settings_page.rs`，各 GET 带 `?with_schema=true` 时多返回顶层 `schema`；壳脚本只 fetch，`settingsSchema` / `menuSettingsSchema` / `uiSettingsSchema` / `dockerSettingsSchema` 已删。写操作仍走宿主动作（`skiffSettingsSave` / `skiffMenuWrite` / `skiffUiThemeWrite` / `skiffUiPreset` / `skiffDockerSettingsWrite`）：菜单与配色由壳页 HTML 下发，保存后必须整页重载；其余写操作只刷新页面内容。
+- 四页骨架（安全 / 菜单 / 界面 / Docker）都在 `handlers/ui/settings_page.rs`，各 GET 带 `?schema=true` 时多返回顶层 `schema`；壳脚本只 fetch，`settingsSchema` / `menuSettingsSchema` / `uiSettingsSchema` / `dockerSettingsSchema` 已删。写操作仍走宿主动作（`skiffSettingsSave` / `skiffMenuWrite` / `skiffUiThemeWrite` / `skiffUiPreset` / `skiffDockerSettingsWrite`）：菜单与配色由壳页 HTML 下发，保存后必须整页重载；其余写操作只刷新页面内容。
 - TOTP 备份码是**一次性响应**（服务端不存），页面上不落库；壳侧改为提交后当场弹宿主图层展示，不经 `sessionStorage` 中转。
 
 **字段表（冻结，只增不改）**
@@ -141,7 +141,7 @@
 - 模块视图（2026-12-03）：版本 / 模块数 / 编译参数数三块指标卡；编译参数逐行 `code` 块；静态模块表按 HTTP / Stream / 其他分类，标注「静态模块，只读」。下方「动态模块」区（2026-12-03 第二轮）支持在线启用 / 停用镜像自带的 `.so`（geoip / image_filter / xslt），并为第三方模块（vts / brotli）提供「构建 → 启用 → 停用 → 删除产物」闭环；构建进度按 3s 轮询 `GET /ui/v1/web/modules/build`。
 - 写操作：`POST /ui/v1/web/config`（主配置，`nginx -t` + reload）与 `POST /ui/v1/web/params`（性能参数）；模块 `POST /ui/v1/web/modules/action/toggle|build|remove`（审计 `web.module_toggle` / `web.module_build` / `web.module_remove`）。HTML 表单路径已删除，写入统一经 `nginx::apply_main` / `apply_params`，审计事件 `nginx.config.save` / `nginx.params.save` 不变。失败返回 400 并保留错误文本，不伪装成功。
 - 动态模块落盘（2026-12-03）：启用状态只由内核托管的 `<web_root>/nginx/modules.conf` 表达（`load_module` 清单，写经 `AdminFs::write_kernel`），主配置用 `include /www/nginx/modules.conf;` 引入；每次改写先 `nginx -t`，失败回滚并返回原因。构建产物落在 `<web_root>/nginx/modules`（随 `/www` 挂进容器），构建用一次性同镜像容器执行，作业类型 `web.module.build`。
-- 骨架：`GET /ui/v1/web?view=status|config|logs|modules&with_schema=true` 由 `handlers/ui/web_page.rs` 产出，壳脚本只 fetch + `prepareServerSchema`；`webSchema` / `webEnvButton` / `webStepState` / 安装轮询已删。
+- 骨架：`GET /ui/v1/web?view=status|config|logs|modules&schema=true` 由 `handlers/ui/web_page.rs` 产出，壳脚本只 fetch + `prepareServerSchema`；`webSchema` / `webEnvButton` / `webStepState` / 安装轮询已删。
 - 安装进度是表格 `source.autoRefresh = 2000`，由框架轮询；离开页面或节点隐藏自动停止。原先脚本里的 `setTimeout` + `document.querySelector` 改写 DOM 的路径已移除。
 - 运维按钮（2026-11-24 调整）：**安装 / 启停 / 重启**进页头 `content.actions`；**重新安装 / 删除容器**留在正文「重新安装与删除」卡片（破坏性动作不占页头）。显隐由服务端按 `container_state` 与安装是否进行中决定，动作 `skiffWebEnv` 留在脚本。
 - 安装告警只在**进行中 / 失败 / 中断**时出现，正文一行结论（状态或失败原因），明细走步骤表（进行中轮询 2s，失败态快照）；**已完成收敛为页尾「最近一次安装」摘要卡**（一行 + 「查看任务详情」→ `/tasks/jobs/<id>`）。
@@ -149,12 +149,12 @@
 ### 5.15 商店（第八批）
 
 - `GET /{p}/plugins/store` 与 `GET /{p}/docker/store` 交付 budding 壳页；旧 SSR 商店页已删除（2026-11-18）。插件页只展示插件 + 内核升级通道，Docker 页只展示应用模板；两端各自读 `/ui/v1/store` 渲染。
-- `GET /ui/v1/store?scope=plugins|docker_apps&q=&cat=&page=&refresh=1` 与旧页面共用 `store::load_view`：同一目录快照、同一可安装版本判定与升级提示；插件页按 `plugins`（+`kernel_upgrades`）取数，Docker 页只取 `docker_apps`。
+- `GET /ui/v1/store?scope=plugins|docker_apps&q=&category=&page=&refresh=1` 与旧页面共用 `store::load_view`：同一目录快照、同一可安装版本判定与升级提示；插件页按 `plugins`（+`kernel_upgrades`）取数，Docker 页只取 `docker_apps`。
 - 安装分两段任务（任务中心作业，`target_type=plugin`）：
   1. `POST /ui/v1/store/plugins/{id}/install` → 提交 `plugin.prepare` 作业并立即返回 `{job_id}`；作业内调用 `store::prepare`（下载、摘要/大小、验签、版本与降级校验），成功结果带权限确认数据；审计动作与旧链路一致（`store.install`）。
   2. `POST /ui/v1/plugins/confirm` → 同步校验令牌/信任/兼容性后提交 `plugin.install` 作业并返回 `{job_id}`；作业内执行安装、授权落库与暂存包清理（`plugin.install` 审计）。
 - 进度：页面提交后轮询 `GET /ui/v1/plugins/install/{job_id}`（准备/安装两段共用），按 `status` 展示进行中/失败原因；成功时准备段读 `result.confirmation` 渲染确认页，安装段读 `result.id` 并跳转 `redirect_to`。
-- 骨架：`GET /ui/v1/store?with_schema=true` 由 `handlers/ui/store_page.rs` 产出（单分区表格 + 搜索/分类/分页 + 插件页升级通道），壳脚本只 fetch；`storeSchema` / `storeItemTable` 已删。安装动作留在脚本（`skiffStoreInstall` → `skiffStoreConfirm` 两步串行，第二步依赖第一步回传的一次性 token）。
+- 骨架：`GET /ui/v1/store?schema=true` 由 `handlers/ui/store_page.rs` 产出（单分区表格 + 搜索/分类/分页 + 插件页升级通道），壳脚本只 fetch；`storeSchema` / `storeItemTable` 已删。安装动作留在脚本（`skiffStoreInstall` → `skiffStoreConfirm` 两步串行，第二步依赖第一步回传的一次性 token）。
 - 升级包下载（第二十五批）：`POST /ui/v1/store/upgrades/{version}/download`（Admin + `x-csrf-token`）走 `store::apply_upgrade_download`——同一目录启用/公钥判定、同一暂存与 sha256 校验、同一 `upgrade.download` 审计；成功返回 `{version,arch,channel,source,sha256,size,path,reused}`。商店页在 `upgrade.can_download` 时给出原生下载按钮，不再跳旧页。
 
 **字段表（冻结，只增不改）**
@@ -169,7 +169,7 @@
 | `allow_unsigned` / `key_configured` | bool | 开发态放行 / 固定公钥已配置 |
 | `can_install` | bool | 插件分区是否给安装入口 |
 | `scope` | string | `plugins` / `docker_apps`，决定页面分区与筛选表单 base |
-| `q` / `cat` | string | 当前关键字与分类筛选（原样回填表单） |
+| `q` / `category` | string | 当前关键字与分类筛选（原样回填表单） |
 | `categories[]` | array | 当前分区的分类选项（服务端从条目去重收集） |
 | `page` / `pages` | number | 当前页与总页数（每页 20 条） |
 | `total` | number | 当前过滤条件下的条目数 |
@@ -189,13 +189,13 @@
 
 ### 5.16 插件（第九批）
 
-- `GET /{p}/plugins/installed`、`GET /{p}/plugins/{id}` 交付 budding 壳页；旧 SSR 列表与信息页已随 `/{p}/m/core/*` 删除（2026-11-18）；数据走 `/ui/v1/plugins`。
-- 菜单键 `core/plugins/discover`、`core/plugins/updates` 映射为原生路由 `/{p}/plugins/discover`、`/{p}/plugins/updates`，页内以「发现 / 可更新」标签呈现；页内标签链接同路径，旧 `?tab=` 继续兼容（第二十五批）。
+- `GET /{p}/plugins/installed`、`GET /{p}/plugin/{id}` 交付 budding 壳页；旧 SSR 列表与信息页已随 `/{p}/m/core/*` 删除（2026-11-18）；数据走 `/ui/v1/plugins`。
+- 插件中心只有一个侧栏入口 `core/plugins/installed`；`/{p}/plugins/installed` 与 `/{p}/plugins/updates` 由 `SUBVIEWS` 输出三级菜单「已安装 / 可更新」。发现页已下线；旧 `?tab=` 仍只认 `installed` / `updates`（2026-12-05 调整）。
 - **插件功能页原生化**：`api = "1.3"` 起视图可声明随包 schema（`ui/schema/<name>.json`，安装期静态校验）；`/{p}/plugins/{id}/{view}` 由壳页加载 `GET /{p}/plugins/{id}/schema/{view}` 后原生渲染，数据与写操作经 `skiffPluginRpc` 走既有 `POST /rpc`（CSRF + 权限 + 审计）。未声明 schema 的旧视图仍走旧 SSR 工作台（显式 `?legacy=1`）。功能页、schema 与 RPC 权限统一为 `PluginManage`（§4.4）。
 - 插件详情页把声明的功能页以纯文本列出，并说明原生 schema 渲染与旧 SSR 兼容关系。
 - 启停 / 卸载分别复用 `plugins::apply_toggle`、`plugins::apply_remove`（停进程、审计、任务回收、菜单偏好清理语义不变）。
 - 上传安装包（发现页）与 RPC 桥仍未原生渲染，也不从新页面跳旧页；商店安装已原生可用。
-- 骨架：`GET /ui/v1/plugins?tab=&with_schema=true` 与 `/ui/v1/plugins/{id}?with_schema=true` 由 `handlers/ui/plugins_page.rs` 产出（三个页签的内容块 + 信息页卡片），壳脚本只 fetch；`pluginsSchema` / `pluginCard` / `pluginInfoSchema` 已删。启停 / 卸载 / RPC 仍是宿主动作。
+- 骨架：`GET /ui/v1/plugins?tab=&schema=true` 与 `/ui/v1/plugins/{id}?schema=true` 由 `handlers/ui/plugins_page.rs` 产出（三个页签的内容块 + 信息页卡片），壳脚本只 fetch；`pluginsSchema` / `pluginCard` / `pluginInfoSchema` 已删。启停 / 卸载 / RPC 仍是宿主动作。
 
 **字段表（冻结，只增不改）**
 
@@ -222,7 +222,7 @@
   刷新 / 回收站 / 配额）收进「位置」卡。下载仍走既有 `GET /{p}/files/download`。
 - 上传走宿主 `PlatformAdapter.upload`：前端按服务端下发的 `upload_chunk_bytes`（256 KiB）切片，逐片 POST 既有 `/{p}/files/upload?path=&offset=`（同一授权、同一审计），按字节上报进度，组件负责进度、取消与重试。**宿主必须同时注入 `platform.request`**：上游 `createPlatformAdapter` 只在提供 `request` 时保留 `upload`。
 - 终端不在本批：仍待 WS 契约与 terminal Pack（待第 4 组）。
-- 骨架：`GET /ui/v1/files?path=&with_schema=true`（目录）、`/ui/v1/files/read?path=`（查看）、`/ui/v1/files/trash`、`/ui/v1/files/quotas` 均由 `handlers/ui/files_page.rs` 产出；壳脚本只 fetch，`filesSchema` / `fileRowSchema` / `fileViewSchema` / `filesTrashSchema` / `filesQuotasSchema` 已删。
+- 骨架：`GET /ui/v1/files?path=&schema=true`（目录）、`/ui/v1/files/read?path=`（查看）、`/ui/v1/files/trash`、`/ui/v1/files/quotas` 均由 `handlers/ui/files_page.rs` 产出；壳脚本只 fetch，`filesSchema` / `fileRowSchema` / `fileViewSchema` / `filesTrashSchema` / `filesQuotasSchema` 已删。
 - 行操作模板落静态资产 `static/budding/pages/_file-row.json`（6 个 dialog，用 JSON 写比在 Rust 里拼更可读），
   由 `files_page.rs` 用 `include_str!` 内联后按按钮文案分流：`下载 / 重命名 / 删除` 进表格操作列，其余进展开区。
   模板使用表格的**扁平行字段**（`${path}` / `${name}` 等），不再有 virtual-list 的 `item.` 前缀。该文件不是页面，不经路由加载。

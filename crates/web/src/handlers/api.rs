@@ -16,7 +16,7 @@ use skiff_model::Scope;
 
 use crate::error::{ApiError, AppError};
 use crate::handlers;
-use crate::middleware::AuthUser;
+use crate::middleware::ApiAuthUser;
 use skiff_app::auth::{LoginError, LoginRequest};
 use skiff_app::AppState;
 
@@ -74,7 +74,7 @@ pub async fn login(
 
 pub async fn containers(
     State(state): State<Arc<AppState>>,
-    AuthUser(user): AuthUser,
+    ApiAuthUser(user): ApiAuthUser,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     handlers::require_scope(&user, Scope::DockerRead)?;
     let list = state
@@ -87,7 +87,7 @@ pub async fn containers(
 
 pub async fn container(
     State(state): State<Arc<AppState>>,
-    AuthUser(user): AuthUser,
+    ApiAuthUser(user): ApiAuthUser,
     Path(id): Path<String>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     handlers::require_scope(&user, Scope::DockerRead)?;
@@ -111,7 +111,7 @@ pub async fn container(
 
 pub async fn restart_container(
     State(state): State<Arc<AppState>>,
-    AuthUser(user): AuthUser,
+    ApiAuthUser(user): ApiAuthUser,
     Path(id): Path<String>,
     parts: Parts,
 ) -> Result<Json<serde_json::Value>, ApiError> {
@@ -144,7 +144,7 @@ pub async fn restart_container(
 
 pub async fn plugins(
     State(state): State<Arc<AppState>>,
-    AuthUser(user): AuthUser,
+    ApiAuthUser(user): ApiAuthUser,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     handlers::require_scope(&user, Scope::PluginsRead)?;
     let list = state
@@ -172,7 +172,7 @@ pub async fn plugins(
 /// 插件菜单注册项（§4.1 `ui`）：前端据此以沙箱 iframe 加载。
 pub async fn plugin_ui_index(
     State(state): State<Arc<AppState>>,
-    AuthUser(user): AuthUser,
+    ApiAuthUser(user): ApiAuthUser,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     handlers::require_scope(&user, Scope::PluginsRead)?;
     let mut items = Vec::new();

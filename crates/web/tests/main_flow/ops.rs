@@ -342,11 +342,11 @@ async fn ui_docker_writes_require_csrf_and_permission() {
             json!({ "cpu_shares": "512" }),
         ),
         ("/ui/v1/images/pull", json!({ "image": "nginx:1.27" })),
-        ("/ui/v1/images/sha256:abc/remove", json!({})),
+        ("/ui/v1/images/sha256:abc/delete", json!({})),
         ("/ui/v1/networks", json!({ "name": "app-net" })),
-        ("/ui/v1/networks/app-net/remove", json!({})),
+        ("/ui/v1/networks/app-net/delete", json!({})),
         ("/ui/v1/volumes", json!({ "name": "app-data" })),
-        ("/ui/v1/volumes/app-data/remove", json!({})),
+        ("/ui/v1/volumes/app-data/delete", json!({})),
     ];
 
     for (uri, body) in &cases {
@@ -606,13 +606,13 @@ async fn settings_canonical_path_serves_shell() {
 #[tokio::test]
 async fn ui_settings_returns_frozen_fields_and_scopes_keys() {
     let h = harness();
-    let (status, _, body) = get_ui(&h.app, "/ui/v1/settings", None, None).await;
+    let (status, _, body) = get_ui(&h.app, "/ui/v1/settings/security", None, None).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
     let v: serde_json::Value = serde_json::from_str(&body).unwrap();
     assert_eq!(v["error"]["code"], "auth.unauthenticated");
 
     let admin = login(&h.app, "admin", "pw-test-123").await;
-    let (status, _, body) = get_ui(&h.app, "/ui/v1/settings", Some(&admin), None).await;
+    let (status, _, body) = get_ui(&h.app, "/ui/v1/settings/security", Some(&admin), None).await;
     assert_eq!(status, StatusCode::OK);
     let v: serde_json::Value = serde_json::from_str(&body).unwrap();
     let data = &v["data"];
@@ -631,7 +631,7 @@ async fn ui_settings_returns_frozen_fields_and_scopes_keys() {
     assert!(data["flash"]["error"].is_string());
 
     let viewer = login(&h.app, "viewer", "pw-test-123").await;
-    let (status, _, body) = get_ui(&h.app, "/ui/v1/settings", Some(&viewer), None).await;
+    let (status, _, body) = get_ui(&h.app, "/ui/v1/settings/security", Some(&viewer), None).await;
     assert_eq!(status, StatusCode::OK);
     let v: serde_json::Value = serde_json::from_str(&body).unwrap();
     let data = &v["data"];
@@ -934,7 +934,7 @@ async fn ui_files_mkdir_rename_remove_roundtrip() {
 
     let (status, text) = post_ui_json(
         &h.app,
-        "/ui/v1/files/remove",
+        "/ui/v1/files/delete",
         &admin,
         Some(&csrf),
         &serde_json::json!({ "path": renamed.display().to_string() }),
@@ -1153,7 +1153,7 @@ async fn files_canonical_path_serves_shell() {
         );
     }
     // 数据端点对 viewer 一律 403：回收站读 / 配额读都只对管理员开放。
-    for uri in ["/ui/v1/files/trash/list", "/ui/v1/files/quotas/list"] {
+    for uri in ["/ui/v1/files/trash", "/ui/v1/files/quotas"] {
         let (status, _, body) = get_ui(&h.app, uri, Some(&viewer), None).await;
         assert_eq!(
             status,
@@ -1172,8 +1172,8 @@ async fn files_routes_are_forbidden_in_docker_restricted_form() {
     // 文件管理读端点：管理员也被形态门禁拒绝（先于 RBAC 与业务）。
     for uri in [
         "/ui/v1/files",
-        "/ui/v1/files/trash/list",
-        "/ui/v1/files/quotas/list",
+        "/ui/v1/files/trash",
+        "/ui/v1/files/quotas",
         "/ui/v1/files/download",
     ] {
         let (status, _, body) = get_ui(&h.app, uri, Some(&admin), None).await;
@@ -1600,8 +1600,8 @@ async fn tasks_and_jobs_canonical_paths_serve_shell() {
     let h = harness();
     let token = login(&h.app, "admin", "pw-test-123").await;
     for uri in [
-        "/p/tasks/scheduled",
-        "/p/tasks/scheduled/builtin:db-vacuum",
+        "/p/tasks/schedules",
+        "/p/tasks/schedules/builtin:db-vacuum",
         "/p/tasks/jobs",
         "/p/tasks/jobs/abc",
     ] {

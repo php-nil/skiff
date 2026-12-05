@@ -224,6 +224,32 @@ mod tests {
         AppState::new(db, docker, sup, cfg, "csrf-test".into(), "test")
     }
 
+    #[tokio::test]
+    async fn legacy_prefix_redirect_preserves_encoded_query() {
+        let mut state = test_state();
+        Arc::get_mut(&mut state)
+            .expect("测试状态应独占")
+            .cfg
+            .entry_prefix_previous = Some("old".into());
+        let app = router(state);
+        for (uri, location) in [
+            ("/old?next=%2Fp%2Fsites", "/p?next=%2Fp%2Fsites"),
+            ("/old/sites?tab=ssl&q=a%26b", "/p/sites?tab=ssl&q=a%26b"),
+        ] {
+            let resp = app
+                .clone()
+                .oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap())
+                .await
+                .unwrap();
+            assert_eq!(resp.status(), StatusCode::FOUND, "{uri}");
+            assert_eq!(
+                resp.headers().get("location").unwrap().to_str().unwrap(),
+                location,
+                "{uri}"
+            );
+        }
+    }
+
     /// 安全响应头由 `entry_guard` 统一注入，必须出现在每一个响应上（含探针）。
     #[tokio::test]
     async fn security_headers_on_every_response() {

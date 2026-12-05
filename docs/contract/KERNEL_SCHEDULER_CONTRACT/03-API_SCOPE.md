@@ -53,7 +53,7 @@ trait Scheduler {
 | `/ui/v1/tasks/{id}` | POST | Admin + CSRF | 修改 schedule/payload/开关 |
 | `/ui/v1/tasks/{id}/delete` | POST | Admin + CSRF | 删除 |
 
-- 深链：`/{p}/tasks/scheduled`、`/{p}/tasks/scheduled/{id}`；超管菜单归属「任务审计」一级（内核页，不占插件槽位）。
+- 深链：`/{p}/tasks/schedules`、`/{p}/tasks/schedules/{id}`；超管菜单归属「任务审计」一级（内核页，不占插件槽位）。
 - 插件 UI 深链 `/{p}/plugins/com.skiff.cron/jobs`（cron 若仍无 schema，则由壳页补 `?legacy=1` 打开 iframe），数据来自 scheduler API。
 - 所有写操作带 CSRF、审计；错误内联返回，不吞异常。
 

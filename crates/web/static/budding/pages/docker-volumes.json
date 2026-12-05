@@ -102,7 +102,7 @@
                   {
                     "type": "request",
                     "props": {
-                      "api": { "method": "POST", "url": "/ui/v1/volumes/${id}/remove" },
+                      "api": { "method": "POST", "url": "/ui/v1/volumes/${id}/delete" },
                       "messages": { "success": "已删除" }
                     }
                   },

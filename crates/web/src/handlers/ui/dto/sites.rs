@@ -119,7 +119,7 @@ pub struct SiteDetailData {
 
 /// `GET /ui/v1/sites` 的查询参数：列表参数 + 是否附带服务端 Schema。
 ///
-/// `with_schema` 只在页面加载时由前端传 `true`；表格自身的游标分页不带该参数，
+/// `schema` 只在页面加载时由前端传 `true`；表格自身的游标分页不带该参数，
 /// 避免每次翻页都重建页面骨架（其中包含运行环境选项查询）。
 /// 注意这里不复用 `ListQuery` 的 `flatten`：`serde_urlencoded` 对 flatten 支持不可靠。
 #[derive(Debug, Default, Deserialize)]
@@ -127,7 +127,7 @@ pub struct SitesQuery {
     pub limit: Option<usize>,
     pub cursor: Option<String>,
     pub q: Option<String>,
-    #[serde(default)]
+    #[serde(default, rename = "schema")]
     pub with_schema: bool,
 }
 
@@ -198,7 +198,7 @@ pub struct SitePolicyBody {
     pub limit_rate_kbps: u32,
 }
 
-/// `POST /ui/v1/sites/{id}/backup`：备份开关与计划。
+/// `POST /ui/v1/sites/{id}/backups/schedule`：备份开关与计划。
 #[derive(Debug, Default, Deserialize)]
 pub struct SiteBackupBody {
     #[serde(default)]

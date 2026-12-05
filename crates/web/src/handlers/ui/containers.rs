@@ -295,7 +295,7 @@ pub async fn container_logs(
         .logs(&row.id, tail)
         .await
         .map_err(|e| ApiError(AppError::Unavailable(e.to_string())))?;
-    let schema = (q.get("with_schema").map(String::as_str) == Some("true")).then(|| {
+    let schema = (q.get("schema").map(String::as_str) == Some("true")).then(|| {
         super::containers_page::container_logs_schema(&row.id, &row.name, &row.state, tail, &text)
     });
     let mut body = json!({
@@ -502,7 +502,7 @@ pub async fn container_limits_update(
     Ok(resp)
 }
 
-/// `GET /ui/v1/pages/containers-new`：新建容器页骨架（深链落点）。
+/// `GET /ui/v1/containers/new`：新建容器页骨架（深链落点）。
 ///
 /// 字段与列表「新建容器」弹窗共用 `containers_page::container_create_fields`，
 /// 权限与创建动作一致：需要 Docker 生命周期权限。
@@ -524,7 +524,7 @@ pub async fn container_new_page(UiAuthUser(user): UiAuthUser) -> Result<Response
 pub(super) fn router() -> Router<Arc<AppState>> {
     Router::new()
         .route("/ui/v1/containers", get(containers).post(container_create))
-        .route("/ui/v1/pages/containers-new", get(container_new_page))
+        .route("/ui/v1/containers/new", get(container_new_page))
         .route("/ui/v1/containers/{id}", get(container_detail))
         .route("/ui/v1/containers/{id}/logs", get(container_logs))
         .route(

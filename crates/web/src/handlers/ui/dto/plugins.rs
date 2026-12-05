@@ -8,7 +8,7 @@ use super::super::*;
 pub struct PluginListQuery {
     #[serde(default)]
     pub tab: Option<String>,
-    #[serde(default)]
+    #[serde(default, rename = "schema")]
     pub with_schema: bool,
 }
 

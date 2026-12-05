@@ -150,7 +150,7 @@ pub async fn plugin_delete(
     let mut resp = Json(json!({
         "data": {
             "id": id,
-            "redirect_to": format!("/{}/plugins/installed", state.cfg.entry_prefix),
+            "redirect_to": format!("/{}/plugins", state.cfg.entry_prefix),
         }
     }))
     .into_response();
@@ -159,7 +159,7 @@ pub async fn plugin_delete(
     Ok(resp)
 }
 
-/// `POST /ui/v1/plugins/confirm`：权限确认后提交安装作业。
+/// `POST /ui/v1/plugins/install/confirm`：权限确认后提交安装作业。
 ///
 /// 令牌/信任/兼容性仍在请求内同步校验（非法输入立即 400，不产生作业）；
 /// 校验通过后只提交 `plugin.install` 作业并返回 `job_id`，由任务中心执行与留痕。
@@ -248,7 +248,7 @@ pub async fn plugin_install_status(
         .ok_or_else(|| ApiError(AppError::NotFound(format!("安装作业不存在：{job_id}"))))?;
     let redirect_to = (job.kind == skiff_app::jobs::KIND_PLUGIN_INSTALL
         && job.status == skiff_app::jobs::JobStatus::Succeeded)
-        .then(|| format!("/{}/plugins/installed", state.cfg.entry_prefix));
+        .then(|| format!("/{}/plugins", state.cfg.entry_prefix));
     write_done(json!({
         "job_id": job.id,
         "kind": job.kind,
@@ -265,7 +265,7 @@ pub async fn plugin_install_status(
 pub(super) fn router() -> Router<Arc<AppState>> {
     Router::new()
         .route("/ui/v1/plugins", get(plugins))
-        .route("/ui/v1/plugins/confirm", post(plugin_confirm))
+        .route("/ui/v1/plugins/install/confirm", post(plugin_confirm))
         .route(
             "/ui/v1/plugins/install/{job_id}",
             get(plugin_install_status),

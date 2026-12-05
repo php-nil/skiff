@@ -99,7 +99,7 @@ pub struct Manifest {
 
 现有 `Manifest` 使用 `#[serde(deny_unknown_fields)]`；实现本契约时必须同步扩展结构体，否则 `[[menu]]` / `[[mount]]` 会在解析阶段被拒。菜单声明要求 `api = "1.2"`（`[[mount]]` 自 `1.1` 起可用）；`api = "1.0"` / `1.1` 的老包继续走 `[[ui]]` 降级。
 >
-> **路由与视图分工**见 [`docs/contract/PLUGIN_UI_CONTRACT.md`](../PLUGIN_UI_CONTRACT.md)：`/{p}/plugins/{id}` 是内核信息与管理页，插件功能页固定为 `/{p}/plugins/{id}/<view>`；本文只负责菜单树、深链与偏好。
+> **路由与视图分工**见 [`docs/contract/PLUGIN_UI_CONTRACT.md`](../PLUGIN_UI_CONTRACT.md)：`/{p}/plugin/{id}` 是内核信息与管理页，插件功能页固定为 `/{p}/plugins/{id}/<view>`；本文只负责菜单树、深链与偏好。
 
 ### 2.2 字段表
 

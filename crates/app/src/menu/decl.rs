@@ -322,7 +322,7 @@ pub(super) fn declarations(state: &AppState, user: &CurrentUser) -> Vec<Decl> {
                     "网站列表",
                     "globe",
                     10,
-                    href("sites/list"),
+                    href("sites"),
                 ),
                 builtin(
                     "core/sites/env",
@@ -400,7 +400,7 @@ pub(super) fn declarations(state: &AppState, user: &CurrentUser) -> Vec<Decl> {
                     "应用商店",
                     "archive",
                     48,
-                    href("docker/store"),
+                    href("docker/apps"),
                 ),
                 builtin(
                     "core/docker/settings",
@@ -424,40 +424,22 @@ pub(super) fn declarations(state: &AppState, user: &CurrentUser) -> Vec<Decl> {
             default_visible: true,
             roles: None,
             children: {
-                let mut items = vec![
-                    builtin(
-                        "core/plugins/installed",
-                        L1_PLUGINS,
-                        "已安装",
-                        "list",
-                        10,
-                        href("plugins/installed"),
-                    ),
-                    builtin(
-                        "core/plugins/discover",
-                        L1_PLUGINS,
-                        "发现",
-                        "activity",
-                        20,
-                        href("plugins/discover"),
-                    ),
-                    builtin(
-                        "core/plugins/updates",
-                        L1_PLUGINS,
-                        "可更新",
-                        "archive",
-                        30,
-                        href("plugins/updates"),
-                    ),
-                ];
-                // 商店默认关闭：只有显式启用目录接入后才出现入口。
+                let mut items = vec![builtin(
+                    "core/plugins/installed",
+                    L1_PLUGINS,
+                    "已安装",
+                    "list",
+                    10,
+                    href("plugins"),
+                )];
+                // 市场（目录接入）默认关闭：只有显式启用目录后才出现入口。
                 if state.cfg.catalog.enabled {
                     items.push(builtin(
                         "core/plugins/store",
                         L1_PLUGINS,
-                        "商店",
+                        "插件市场",
                         "archive",
-                        40,
+                        20,
                         href("plugins/store"),
                     ));
                 }
@@ -482,7 +464,7 @@ pub(super) fn declarations(state: &AppState, user: &CurrentUser) -> Vec<Decl> {
                     "计划任务",
                     "clock",
                     10,
-                    href("tasks/scheduled"),
+                    href("tasks/schedules"),
                 ),
                 builtin(
                     "core/tasks/jobs",

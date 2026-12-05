@@ -367,7 +367,7 @@ async fn plugin_confirm_rejects_incompatible_kernel_api() {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/ui/v1/plugins/confirm")
+                .uri("/ui/v1/plugins/install/confirm")
                 .header(header::COOKIE, format!("skiff_dev_session={token}"))
                 .header("x-csrf-token", csrf.as_str())
                 .header(header::CONTENT_TYPE, "application/json")
@@ -398,7 +398,7 @@ async fn plugin_confirm_runs_install_as_job_and_reports_success() {
 
     let (status, text) = post_ui_json(
         &h.app,
-        "/ui/v1/plugins/confirm",
+        "/ui/v1/plugins/install/confirm",
         &admin,
         Some(&csrf),
         &serde_json::json!({ "token": token, "grant": [], "resource": [] }),
@@ -435,10 +435,7 @@ async fn plugin_confirm_runs_install_as_job_and_reports_success() {
     assert_eq!(poll["data"]["status"], "succeeded", "{body}");
     assert_eq!(poll["data"]["kind"], "plugin.install", "{body}");
     assert_eq!(poll["data"]["result"]["id"], "com.example.demo", "{body}");
-    assert_eq!(
-        poll["data"]["redirect_to"], "/p/plugins/installed",
-        "{body}"
-    );
+    assert_eq!(poll["data"]["redirect_to"], "/p/plugins", "{body}");
 }
 
 /// 插件功能页的两条 UI 约定（跨插件跳转 + 顶栏插件菜单）：
@@ -446,7 +443,7 @@ async fn plugin_confirm_runs_install_as_job_and_reports_success() {
 /// 2. `data-plugins` 白名单只含「已启用且有 UI 入口」的插件——iframe 的
 ///    `skiff.open` 只能往这些目标跳，跳转本身不授予任何能力。
 ///
-/// 信息页与功能页的拆分见 `docs/contract/PLUGIN_UI_CONTRACT.md`：`/plugins/{id}` 只由
+/// 信息页与功能页的拆分见 `docs/contract/PLUGIN_UI_CONTRACT.md`：`/plugin/{id}` 只由
 /// 内核渲染信息与管理，功能界面固定落在 `/plugins/{id}/<view>`。
 #[tokio::test]
 async fn plugin_info_and_view_split_passes_open_hint_and_whitelists_enabled_plugins() {
@@ -1359,7 +1356,7 @@ async fn store_canonical_path_serves_shell() {
     for uri in [
         "/p/plugins/store",
         "/p/plugins/store/confirm",
-        "/p/docker/store",
+        "/p/docker/apps",
     ] {
         let (status, html) = get_html(&h.app, uri, &token).await;
         assert_eq!(status, StatusCode::OK, "{uri}");
@@ -1522,7 +1519,7 @@ async fn ui_store_install_and_confirm_keep_csrf_and_permission_semantics() {
     // 确认接口：令牌非法时 400，且绝不触碰暂存目录。
     let (status, text) = post_ui_json(
         &h.app,
-        "/ui/v1/plugins/confirm",
+        "/ui/v1/plugins/install/confirm",
         &admin,
         Some(&csrf),
         &serde_json::json!({ "token": "bad-token" }),
@@ -1539,7 +1536,7 @@ async fn plugins_canonical_paths_serve_shell() {
     let h = harness();
     seed_plugin(h.state.db(), "com.example.ui", "示例界面", "示例", true);
     let token = login(&h.app, "admin", "pw-test-123").await;
-    for uri in ["/p/plugins/installed", "/p/plugins/com.example.ui"] {
+    for uri in ["/p/plugins", "/p/plugin/com.example.ui"] {
         let (status, html) = get_html(&h.app, uri, &token).await;
         assert_eq!(status, StatusCode::OK, "{uri}");
         assert!(html.contains(r#"id="skiff-root""#), "{uri}: {html}");

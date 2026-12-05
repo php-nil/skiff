@@ -8,7 +8,7 @@ use super::*;
 
 /// `GET /ui/v1/tasks`：定时任务列表（只读）。
 ///
-/// `with_schema=true` 时额外带回页面骨架（页面加载用），表格翻页不带该参数。
+/// `schema=true` 时额外带回页面骨架（页面加载用），表格翻页不带该参数。
 pub async fn tasks(
     State(state): State<Arc<AppState>>,
     UiAuthUser(user): UiAuthUser,

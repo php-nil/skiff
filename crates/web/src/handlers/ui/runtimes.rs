@@ -114,7 +114,7 @@ pub async fn runtime_logs(
         .runtime_logs(&id, tail)
         .await
         .map_err(|e| ApiError(e.into()))?;
-    let with_schema = q.get("with_schema").map(String::as_str) == Some("true");
+    let with_schema = q.get("schema").map(String::as_str) == Some("true");
     let data = json!({
         "runtime_id": id,
         "tail": tail,
@@ -459,7 +459,7 @@ pub async fn runtime_create(
     }))
 }
 
-/// `POST /ui/v1/runtimes/{id}/action/{action}`：启停/重启/重建/同步/删除/安装。
+/// `POST /ui/v1/runtimes/{id}/{action}`：启停/重启/重建/同步/删除/安装。
 pub async fn runtime_action(
     State(state): State<Arc<AppState>>,
     UiAuthUser(user): UiAuthUser,
@@ -987,7 +987,7 @@ pub(super) fn router() -> Router<Arc<AppState>> {
         )
         .route("/ui/v1/runtimes/{id}", get(runtime_detail))
         .route("/ui/v1/runtimes/{id}/logs", get(runtime_logs))
-        .route("/ui/v1/runtimes/{id}/action/{action}", post(runtime_action))
+        .route("/ui/v1/runtimes/{id}/{action}", post(runtime_action))
         .route("/ui/v1/runtimes/{id}/config", post(runtime_config_save))
         .route(
             "/ui/v1/runtimes/{id}/node-config",

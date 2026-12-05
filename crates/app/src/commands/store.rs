@@ -1,7 +1,7 @@
 //! 商店安装命令（Skiff-server P2）：目录条目 → 下载 → 摘要/大小 → 验签 → 权限确认。
 //!
 //! 只做「把已验证目录里的插件包安全地落到 `.incoming`，并给出确认步骤所需事实」；
-//! 最终安装由 `POST /ui/v1/plugins/confirm` 调 `skiff_plugin::install_package` 完成
+//! 最终安装由 `POST /ui/v1/plugins/install/confirm` 调 `skiff_plugin::install_package` 完成
 //! （同一套安装、授权与审计口径）。本模块不写库、不做权限判定，也不改变现有信任判定。
 //!
 //! 拒绝语义按原因分开（下载 / 摘要 / 验签 / 兼容性 / 吊销 / 未启用 / 缺公钥），
@@ -420,7 +420,7 @@ fn check_compatibility(
 }
 
 /// 确认令牌：24 位字母数字，与上传安装的 `.incoming/<token>.wbpkg` 同一格式，
-/// 安装确认 `POST /ui/v1/plugins/confirm` 时由同一段校验接受。
+/// 安装确认 `POST /ui/v1/plugins/install/confirm` 时由同一段校验接受。
 fn new_token() -> String {
     skiff_identity::new_token()
         .replace(['-', '_'], "")

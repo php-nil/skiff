@@ -16,11 +16,11 @@ pub struct ListQuery {
 /// 单页请求只要页面骨架时的开关（详情类端点用）。
 #[derive(Debug, Default, Deserialize)]
 pub struct PageFlagQuery {
-    #[serde(default)]
+    #[serde(default, rename = "schema")]
     pub with_schema: bool,
 }
 
-/// 需要页面骨架的列表查询（任务 / 作业）：通用分页字段 + `with_schema`。
+/// 需要页面骨架的列表查询（任务 / 作业）：通用分页字段 + `schema`。
 ///
 /// 不复用 `ListQuery`：资源页与运行环境页不产页面骨架，加一个它们永远忽略的
 /// 开关只会让「这个端点会不会下发布局」变得不可判定。
@@ -29,7 +29,7 @@ pub struct PageListQuery {
     pub limit: Option<usize>,
     pub cursor: Option<String>,
     pub q: Option<String>,
-    #[serde(default)]
+    #[serde(default, rename = "schema")]
     pub with_schema: bool,
 }
 

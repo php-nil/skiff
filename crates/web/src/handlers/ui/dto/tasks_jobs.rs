@@ -3,11 +3,11 @@
 #[allow(unused_imports)]
 use super::super::*;
 
-/// 作业日志页查询：`after` 为续读游标（缺省从头），`with_schema` 要页面骨架。
+/// 作业日志页查询：`after` 为续读游标（缺省从头），`schema` 要页面骨架。
 #[derive(Debug, Default, Deserialize)]
 pub struct JobLogsQuery {
     pub after: Option<i64>,
-    #[serde(default)]
+    #[serde(default, rename = "schema")]
     pub with_schema: bool,
 }
 
@@ -57,17 +57,18 @@ pub struct JobItem {
     pub active: bool,
 }
 
-/// 审计列表查询参数：关键字 `q`、分类 `cat`、`limit`（默认 50 / 上限 200）与签名游标。
+/// 审计列表查询参数：关键字 `q`、分类 `category`、`limit`（默认 50 / 上限 200）与签名游标。
 ///
-/// `with_schema` 只在页面加载时由前端传 `true`；翻页跳转不带该参数。
+/// `schema` 只在页面加载时由前端传 `true`；翻页跳转不带该参数。
 #[derive(Debug, Default, Deserialize)]
 pub struct AuditQuery {
     pub q: Option<String>,
     /// 分类键（`skiff_model::AuditCategory::key`）；缺省或未知值表示全部分类。
+    #[serde(rename = "category")]
     pub cat: Option<String>,
     pub limit: Option<usize>,
     pub cursor: Option<String>,
-    #[serde(default)]
+    #[serde(default, rename = "schema")]
     pub with_schema: bool,
 }
 

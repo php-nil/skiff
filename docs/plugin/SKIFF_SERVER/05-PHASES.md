@@ -135,7 +135,7 @@ P2 只补「插件」这一类：已验证目录条目可在商店页直接进�
   → 写 `<data_dir>/plugins/.incoming/<token>.wbpkg`（0600，`.part` 原子 rename）
   → `resolve_trust` 验签 → 作业结果带权限确认数据
   → 页面轮询 `GET /ui/v1/plugins/install/{job_id}` 取确认数据 → 确认页
-  → POST /plugins/confirm 提交 `plugin.install` 作业 → install_package
+  → POST /ui/v1/plugins/install/confirm 提交 `plugin.install` 作业 → install_package
 ```
 
 - 两段都是任务中心作业（`plugin.prepare` / `plugin.install`，`target_type=plugin`），

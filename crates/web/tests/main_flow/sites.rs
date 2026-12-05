@@ -204,12 +204,12 @@ async fn ui_sites_and_runtimes_lists_use_frozen_fields_and_keyset_cursor() {
     assert!(created.ends_with('Z'), "{created}");
     assert!(chrono::DateTime::parse_from_rfc3339(created).is_ok());
     let cursor = data["next_cursor"].as_str().unwrap().to_string();
-    // 默认不带页面骨架；只有页面加载显式要 `with_schema=true` 时才生成。
+    // 默认不带页面骨架；只有页面加载显式要 `schema=true` 时才生成。
     assert!(v.get("schema").is_none(), "列表接口不应默认生成 Schema");
 
     let (status, _, body) = get_ui(
         &h.app,
-        "/ui/v1/sites?limit=1&with_schema=true",
+        "/ui/v1/sites?limit=1&schema=true",
         Some(&token),
         None,
     )
@@ -444,7 +444,7 @@ async fn ui_site_writes_require_csrf_and_permission() {
             json!({ "action": "generate" }),
         ),
         (
-            format!("/ui/v1/sites/{site_id}/backup"),
+            format!("/ui/v1/sites/{site_id}/backups/schedule"),
             json!({ "enabled": true, "interval": "daily", "time": "03:00" }),
         ),
         (
@@ -722,7 +722,7 @@ async fn ui_runtime_writes_require_csrf_and_permission() {
             json!({ "kind": "php", "version": "8.5", "name": "new-php" }),
         ),
         (
-            "/ui/v1/runtimes/php-8.5-test/action/restart",
+            "/ui/v1/runtimes/php-8.5-test/restart",
             json!({ "confirm": true }),
         ),
         (
@@ -797,7 +797,7 @@ async fn sites_and_runtimes_canonical_paths_serve_shell() {
     let h = harness();
     let token = login(&h.app, "admin", "pw-test-123").await;
     for uri in [
-        "/p/sites/list",
+        "/p/sites",
         "/p/sites/a.local",
         "/p/sites/runtimes",
         "/p/sites/runtimes/php-8.5",

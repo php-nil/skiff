@@ -33,6 +33,7 @@ pub enum AppError {
     /// 说人话的文案，而不是让浏览器看到一个空 408。
     Timeout(String),
     Internal(String),
+    MethodNotAllowed(String),
     Redirect(String),
 }
 
@@ -50,6 +51,7 @@ impl AppError {
             AppError::NoSpace(_) => StatusCode::INSUFFICIENT_STORAGE,
             AppError::Unavailable(_) => StatusCode::SERVICE_UNAVAILABLE,
             AppError::Timeout(_) => StatusCode::GATEWAY_TIMEOUT,
+            AppError::MethodNotAllowed(_) => StatusCode::METHOD_NOT_ALLOWED,
             AppError::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
             AppError::Redirect(_) => StatusCode::SEE_OTHER,
         }
@@ -72,6 +74,7 @@ impl AppError {
             AppError::NoSpace(_) => ErrorCode::NoSpace,
             AppError::Unavailable(_) => ErrorCode::Unavailable,
             AppError::Timeout(_) => ErrorCode::Timeout,
+            AppError::MethodNotAllowed(_) => ErrorCode::MethodNotAllowed,
             AppError::Internal(_) | AppError::Redirect(_) => ErrorCode::Internal,
         }
     }
@@ -112,6 +115,7 @@ impl AppError {
             | AppError::Unavailable(m)
             | AppError::Timeout(m)
             | AppError::Internal(m)
+            | AppError::MethodNotAllowed(m)
             | AppError::Redirect(m) => m,
             AppError::InvalidField { message, .. } => message,
         }
@@ -201,6 +205,36 @@ impl IntoResponse for ApiError {
         }
         (self.0.status(), Json(self.0.envelope())).into_response()
     }
+}
+
+/// axum 提取器在进入 handler 前产生的纯文本 4xx 拒绝，统一成 API 信封。
+///
+/// 状态码保持框架原判（400 / 413 / 415 / 422 等），只替换载荷；已有 JSON 或
+/// 页面响应不动，避免误处理业务错误、重定向与流式响应。
+pub fn normalize_api_rejection(path: &str, response: Response) -> Response {
+    if !crate::util::is_json_namespace(path) || !response.status().is_client_error() {
+        return response;
+    }
+    let is_plain_text = response
+        .headers()
+        .get(axum::http::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.starts_with("text/plain"));
+    if !is_plain_text {
+        return response;
+    }
+    let status = response.status();
+    let mut error = match status {
+        StatusCode::UNAUTHORIZED => AppError::Unauthorized("需要登录".into()),
+        StatusCode::FORBIDDEN => AppError::Forbidden("无权访问".into()),
+        StatusCode::NOT_FOUND => AppError::NotFound("接口不存在".into()),
+        StatusCode::METHOD_NOT_ALLOWED => AppError::MethodNotAllowed("请求方法不允许".into()),
+        StatusCode::CONFLICT => AppError::Conflict("请求与当前状态冲突".into()),
+        _ => AppError::BadRequest("请求参数或 JSON 正文不合法".into()),
+    }
+    .envelope();
+    error.error.status = status.as_u16();
+    (status, Json(error)).into_response()
 }
 
 impl From<skiff_store::StoreError> for AppError {

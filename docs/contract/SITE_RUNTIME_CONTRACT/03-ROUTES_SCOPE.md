@@ -16,7 +16,7 @@ nginx/PHP 镜像标签归运行环境页的「镜像参数」。
 
 | 页面 | 规范 URL |
 | --- | --- |
-| 网站列表 | `/{p}/sites/list` |
+| 网站列表 | `/{p}/sites` |
 | 新建网站 | `/{p}/sites/new`（可带 `?type=runtime|static|proxy`；壳页原生表单） |
 | 站点详情 | `/{p}/sites/<id>`（站点主键，不复用主域名） |
 | 运行环境列表 | `/{p}/sites/runtimes` |

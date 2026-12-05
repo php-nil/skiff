@@ -1,6 +1,6 @@
 //! 商店页 Schema：目录快照、分区条目与内核升级通道。
 //!
-//! 插件商店与 Docker 应用商店共用本模块，由 `scope` 决定标题、筛选表单与分区：
+//! 插件市场与 Docker 应用目录共用本模块，由 `scope` 决定标题、筛选表单与分区：
 //! - `plugins`：插件条目（可安装）+ 内核升级通道；
 //! - `docker_apps`：Docker 应用模板（只读清单）。
 //!
@@ -31,7 +31,7 @@ fn filter_form(
                 "type": "input-text",
                 "props": { "name": "q", "label": "关键字（名称 / id / 说明 / 分类）", "defaultValue": keyword }
             },
-            kit::select("cat", "分类", category, items)
+            kit::select("category", "分类", category, items)
         ],
         "content": {
             "actions": [
@@ -41,7 +41,7 @@ fn filter_form(
                     "action": {
                         "type": "skiffSearch",
                         "props": {
-                            "base": base, "scope": scope, "q": keyword, "cat": category,
+                            "base": base, "scope": scope, "q": keyword, "category": category,
                             "page": page.to_string(), "refresh": "1"
                         }
                     }
@@ -51,7 +51,7 @@ fn filter_form(
                     "props": { "text": "重置", "variant": "text" },
                     "action": {
                         "type": "skiffSearch",
-                        "props": { "base": base, "scope": scope, "q": "", "cat": "", "page": "1" }
+                        "props": { "base": base, "scope": scope, "q": "", "category": "", "page": "1" }
                     }
                 },
                 {
@@ -131,12 +131,12 @@ pub fn store_schema(data: &Value, prefix: &str, scope: &str) -> Value {
     ));
 
     let base = if is_docker {
-        format!("{prefix}/docker/store")
+        format!("{prefix}/docker/apps")
     } else {
         format!("{prefix}/plugins/store")
     };
     let keyword = text(data, "/q");
-    let category = text(data, "/cat");
+    let category = text(data, "/category");
     let page = num(data, "/page").max(1);
     let categories = data
         .get("categories")
@@ -188,7 +188,7 @@ pub fn store_schema(data: &Value, prefix: &str, scope: &str) -> Value {
                         "清除筛选",
                         vec![json!({
                             "type": "skiffSearch",
-                            "props": { "base": base, "scope": scope, "q": "", "cat": "", "page": "1" }
+                            "props": { "base": base, "scope": scope, "q": "", "category": "", "page": "1" }
                         })],
                         "tonal",
                     ));
@@ -252,7 +252,7 @@ pub fn store_schema(data: &Value, prefix: &str, scope: &str) -> Value {
                 "type": "button",
                 "props": { "text": "上一页", "variant": "tonal" },
                 "action": { "type": "skiffSearch", "props": {
-                    "base": base, "scope": scope, "q": keyword, "cat": category,
+                    "base": base, "scope": scope, "q": keyword, "category": category,
                     "page": (page - 1).to_string()
                 } }
             }));
@@ -263,7 +263,7 @@ pub fn store_schema(data: &Value, prefix: &str, scope: &str) -> Value {
                 "type": "button",
                 "props": { "text": "下一页", "variant": "tonal" },
                 "action": { "type": "skiffSearch", "props": {
-                    "base": base, "scope": scope, "q": keyword, "cat": category,
+                    "base": base, "scope": scope, "q": keyword, "category": category,
                     "page": (page + 1).to_string()
                 } }
             }));
@@ -330,12 +330,12 @@ pub fn store_schema(data: &Value, prefix: &str, scope: &str) -> Value {
         if is_docker {
             "Docker 应用"
         } else {
-            "插件商店"
+            "插件市场"
         },
         if is_docker {
             "目录里的 Docker 应用模板"
         } else {
-            "目录快照与插件安装"
+            "已验证插件目录与内核升级"
         },
         Vec::new(),
         body,
@@ -387,7 +387,7 @@ mod tests {
         assert!(text.contains("\"text\":\"${action}\""), "{text}");
     }
 
-    /// 分页必须把目标页码显式下传：`skiffSearch` 之前只读 q/cat，点「下一页」会
+    /// 分页必须把目标页码显式下传：`skiffSearch` 之前只读 q/category，点「下一页」会
     /// 丢掉 page 回到第 1 页。刷新按钮则要带 `refresh=1` 并保留当前筛选。
     #[test]
     fn pagination_and_refresh_pass_page_and_refresh() {
@@ -397,7 +397,7 @@ mod tests {
             "seq": 3,
             "can_install": false,
             "q": "demo",
-            "cat": "tool",
+            "category": "tool",
             "page": 2,
             "pages": 3,
             "total": 60,
@@ -410,7 +410,7 @@ mod tests {
         assert!(text.contains("\"page\":\"1\""), "{text}");
         assert!(text.contains("\"refresh\":\"1\""), "{text}");
         assert!(text.contains("\"q\":\"demo\""), "{text}");
-        assert!(text.contains("\"cat\":\"tool\""), "{text}");
+        assert!(text.contains("\"category\":\"tool\""), "{text}");
     }
 
     /// 筛选无结果时不能只说「暂无条目」，要提示是筛选造成的并给一键清除。
@@ -420,7 +420,7 @@ mod tests {
             "state": { "code": "fresh", "label": "最新" },
             "channel": "stable",
             "q": "zzz",
-            "cat": "tool",
+            "category": "tool",
             "page": 1,
             "pages": 1,
             "total": 0,

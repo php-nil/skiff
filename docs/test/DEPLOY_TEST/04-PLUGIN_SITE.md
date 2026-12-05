@@ -84,7 +84,7 @@ manifest 升到 `api = "1.2"` 后，路由契约变为：
 
 | 路由 | 用途 | 2026-11-05 实测（`/swn4nbhe` 前缀） |
 | --- | --- | --- |
-| `GET /{p}/plugins/{id}` | 内核渲染的信息 + 管理页 | 5 个插件均 200；版本/API、签名与指纹、沙箱、授权、启停、卸载、关联菜单、日志入口齐全 |
+| `GET /{p}/plugin/{id}` | 内核渲染的信息 + 管理页 | 5 个插件均 200；版本/API、签名与指纹、沙箱、授权、启停、卸载、关联菜单、日志入口齐全 |
 | `GET /{p}/plugins/{id}/main` | 默认功能页（`ui/main.html`） | 该行原以 files 插件实测；插件已删除，待随 `sources`（单视图 `main`）复验 |
 | `GET /{p}/plugins/{id}/<view>` | 声明的 L3 视图 | cron `list`/`new`、guard `containers`/`events`、monitor `overview`/`history` 200，标签栏 2 项；testkit `main`/`check`/`group` 200，标签栏 3 项 |
 | `GET /{p}/plugins/{id}/<未知>` | 未知视图 | 404，文案「插件 com.skiff.monitor 不存在视图 nope，或该视图对当前角色不可见」 |

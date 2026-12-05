@@ -12,7 +12,7 @@ use axum::extract::{ConnectInfo, FromRequestParts, Request, State};
 use axum::http::header::{
     CONTENT_SECURITY_POLICY, COOKIE, REFERRER_POLICY, X_CONTENT_TYPE_OPTIONS, X_FRAME_OPTIONS,
 };
-use axum::http::HeaderValue;
+use axum::http::{HeaderValue, Method};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 
@@ -118,15 +118,13 @@ pub async fn entry_guard(State(state): State<Arc<AppState>>, req: Request, next:
         let first = path.trim_start_matches('/').split('/').next().unwrap_or("");
         let prefix_ok = first == state.cfg.entry_prefix
             || state.cfg.entry_prefix_previous.as_deref() == Some(first)
-            || (first == "api" && path.starts_with("/api/v1/"))
-            // `/ui/v1` 是 budding 前端的 JSON 命名空间，与 `/api/v1` 并列放行；
-            // `/ui/` 下其它形态仍一律 404（URL 契约 §2）。
-            || (first == "ui" && path.starts_with("/ui/v1/"));
+            || crate::util::is_json_namespace(&path);
         if !prefix_ok {
             return AppError::NotFound("404 Not Found".into()).into_response();
         }
     }
     let mut resp = next.run(req).await;
+    resp = crate::error::normalize_api_rejection(&path, resp);
     let headers = resp.headers_mut();
     headers.insert(X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
     headers.insert(REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
@@ -288,26 +286,54 @@ pub async fn load_session(
                 req.extensions_mut().insert(current.clone());
 
                 if needs_change {
-                    let path = req.uri().path().to_string();
-                    let prefix = &state.cfg.entry_prefix;
-                    let allowed = path.starts_with(&format!("/{prefix}/static/"))
-                        || path.starts_with("/api/")
-                        // JSON 命名空间只出状态码与信封，不能 303 到页面。
-                        || path.starts_with("/ui/")
-                        || path == format!("/{prefix}/login")
-                        // 壳页设置页承载强改密入口（`?force=1`），必须可达；
-                        // 改密与登出本身走 `/ui/v1/settings/password`、
-                        // `/ui/v1/session/logout`（上面 `/ui/` 已放行）。
-                        || path == format!("/{prefix}/settings/security");
-                    if !allowed {
-                        return AppError::Redirect(format!("/{prefix}/settings/security?force=1"))
-                            .into_response();
+                    let path = req.uri().path();
+                    if let Some(error) =
+                        password_change_gate_error(&state.cfg.entry_prefix, req.method(), path)
+                    {
+                        return if crate::util::is_json_namespace(path) {
+                            crate::error::ApiError(error).into_response()
+                        } else {
+                            error.into_response()
+                        };
                     }
                 }
             }
         }
     }
     next.run(req).await
+}
+
+/// 强制改密是会话阶段约束，不是角色权限：除完成改密、读取本页骨架和登出外，
+/// 即使账号是 Admin 也不能调用其它数据或写接口。
+///
+/// 返回 `Some` 表示拒绝；`None` 表示放行。独立 API Token 在 `AuthUser` 中带有
+/// scope 且没有 `must_change_password` 会话状态，不经过这里，避免影响自动化。
+fn password_change_gate_error(prefix: &str, method: &Method, path: &str) -> Option<AppError> {
+    let static_prefix = format!("/{prefix}/static/");
+    let security_page = format!("/{prefix}/settings/security");
+    let login_page = format!("/{prefix}/login");
+    let allowed = path.starts_with(&static_prefix)
+        || path == login_page
+        || path == security_page
+        || matches!(
+            (method.as_str(), path),
+            ("GET", "/ui/v1/session")
+                | ("GET", "/ui/v1/routes")
+                | ("GET", "/ui/v1/page")
+                | ("GET", "/ui/v1/settings/security")
+                | ("POST", "/ui/v1/account/password")
+                | ("POST", "/ui/v1/session/logout")
+        );
+    if allowed {
+        return None;
+    }
+    if crate::util::is_json_namespace(path) {
+        Some(AppError::Forbidden("首次登录必须先修改口令".into()))
+    } else {
+        Some(AppError::Redirect(format!(
+            "/{prefix}/settings/security?force=1"
+        )))
+    }
 }
 
 /// 已登录用户提取器。未登录时：页面请求 303 到登录页，API 请求 401。
@@ -418,12 +444,23 @@ impl FromRequestParts<Arc<AppState>> for AuthUser {
                         };
                         match user {
                             Ok(Ok(Some(user))) => {
-                                return Ok(AuthUser(CurrentUser {
+                                let must_change = user.must_change_password;
+                                let current = CurrentUser {
                                     user,
                                     session_id: session.id,
                                     session_token: token,
                                     scopes: None,
-                                }))
+                                };
+                                if must_change {
+                                    if let Some(error) = password_change_gate_error(
+                                        &state.cfg.entry_prefix,
+                                        &parts.method,
+                                        parts.uri.path(),
+                                    ) {
+                                        return Err(error);
+                                    }
+                                }
+                                return Ok(AuthUser(current));
                             }
                             // 令牌有效但用户已删除：按未登录处理。
                             Ok(Ok(None)) => {}
@@ -484,6 +521,27 @@ impl FromRequestParts<Arc<AppState>> for UiAuthUser {
     ) -> Result<Self, Self::Rejection> {
         match AuthUser::from_request_parts(parts, state).await {
             Ok(AuthUser(user)) => Ok(UiAuthUser(user)),
+            Err(e) => Err(crate::error::ApiError(e)),
+        }
+    }
+}
+
+/// `/api/v1/*` 的认证提取器：复用同一套 Cookie / Bearer 会话与改密闸门，
+/// 但认证拒绝必须是 JSON，不能退回页面 303/HTML 错误页。
+pub struct ApiAuthUser(pub CurrentUser);
+
+impl FromRequestParts<Arc<AppState>> for ApiAuthUser {
+    type Rejection = crate::error::ApiError;
+
+    async fn from_request_parts(
+        parts: &mut axum::http::request::Parts,
+        state: &Arc<AppState>,
+    ) -> Result<Self, Self::Rejection> {
+        match AuthUser::from_request_parts(parts, state).await {
+            Ok(AuthUser(user)) => Ok(ApiAuthUser(user)),
+            Err(AppError::Redirect(_)) => Err(crate::error::ApiError(AppError::Unauthorized(
+                "需要登录".into(),
+            ))),
             Err(e) => Err(crate::error::ApiError(e)),
         }
     }
@@ -612,6 +670,43 @@ mod tests {
     fn global_csp_header_matches_constant() {
         assert_eq!(CSP, EXPECTED_GLOBAL_CSP);
         assert_eq!(csp_header().to_str().unwrap(), EXPECTED_GLOBAL_CSP);
+    }
+
+    #[test]
+    fn password_change_gate_allows_only_recovery_and_session_routes() {
+        let allowed = [
+            (Method::GET, "/p/settings/security"),
+            (Method::GET, "/p/static/budding/budding.js"),
+            (Method::GET, "/ui/v1/session"),
+            (Method::GET, "/ui/v1/routes"),
+            (Method::GET, "/ui/v1/page"),
+            (Method::GET, "/ui/v1/settings/security"),
+            (Method::POST, "/ui/v1/account/password"),
+            (Method::POST, "/ui/v1/session/logout"),
+        ];
+        for (method, path) in allowed {
+            assert!(
+                password_change_gate_error("p", &method, path).is_none(),
+                "{method} {path} 应放行"
+            );
+        }
+        for (method, path) in [
+            (Method::GET, "/ui/v1/sites"),
+            (Method::GET, "/ui/v1/settings/menu"),
+            (Method::POST, "/ui/v1/account/totp/setup"),
+            (Method::POST, "/ui/v1/settings/panel"),
+            (Method::POST, "/ui/v1/settings/keys"),
+            (Method::GET, "/api/v1/plugins"),
+            (Method::GET, "/p/sites"),
+        ] {
+            let error = password_change_gate_error("p", &method, path)
+                .unwrap_or_else(|| panic!("{method} {path} 应拒绝"));
+            if path.starts_with("/ui/v1/") || path.starts_with("/api/v1/") {
+                assert_eq!(error.status(), axum::http::StatusCode::FORBIDDEN);
+            } else {
+                assert_eq!(error.status(), axum::http::StatusCode::SEE_OTHER);
+            }
+        }
     }
 
     /// 逐条比对现有指令集：数量、名称、来源都不许变。

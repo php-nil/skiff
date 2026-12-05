@@ -95,11 +95,8 @@ pub(super) fn find_decl<'a>(decls: &'a [Decl], key: &str) -> Option<&'a Decl> {
 }
 
 fn empty_state(state: &AppState, l1: &str) -> Option<MenuEmpty> {
-    let (text, action) = match l1 {
-        super::decl::L1_TOOLS => (
-            "还没有工具插件提供菜单。",
-            "去插件中心启用文件/任务/监控等插件",
-        ),
+    let text = match l1 {
+        super::decl::L1_TOOLS => "还没有工具插件提供菜单。",
         _ => return None,
     };
     // 已安装但停用的同类插件：空态直接指向「已安装」，减少一次跳转。
@@ -125,7 +122,7 @@ fn empty_state(state: &AppState, l1: &str) -> Option<MenuEmpty> {
     let (text, tab, action) = if installed {
         ("已安装同类插件，但当前未启用。", "installed", "去启用")
     } else {
-        (text, "discover", action)
+        (text, "store", "去插件市场安装文件 / 任务 / 监控等插件")
     };
     let href = format!("/{}/plugins/{tab}", state.cfg.entry_prefix);
     Some(MenuEmpty {

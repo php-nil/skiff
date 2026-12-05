@@ -245,7 +245,7 @@ pub async fn web_params_save(
     }
 }
 
-/// `POST /ui/v1/web/modules/action/toggle`：启用/停用动态模块。
+/// `POST /ui/v1/web/modules/toggle`：启用/停用动态模块。
 pub async fn web_module_toggle(
     State(state): State<Arc<AppState>>,
     UiAuthUser(user): UiAuthUser,
@@ -263,7 +263,7 @@ pub async fn web_module_toggle(
     }
 }
 
-/// `POST /ui/v1/web/modules/action/build`：启动动态模块构建作业。
+/// `POST /ui/v1/web/modules/build`：启动动态模块构建作业。
 pub async fn web_module_build(
     State(state): State<Arc<AppState>>,
     UiAuthUser(user): UiAuthUser,
@@ -278,7 +278,7 @@ pub async fn web_module_build(
     }
 }
 
-/// `POST /ui/v1/web/modules/action/remove`：删除现场构建的模块产物。
+/// `POST /ui/v1/web/modules/delete`：删除现场构建的模块产物。
 pub async fn web_module_remove(
     State(state): State<Arc<AppState>>,
     UiAuthUser(user): UiAuthUser,
@@ -313,8 +313,8 @@ pub(super) fn router() -> Router<Arc<AppState>> {
         .route("/ui/v1/web/logs", get(web_logs))
         .route("/ui/v1/web/config", post(web_config_save))
         .route("/ui/v1/web/params", post(web_params_save))
-        .route("/ui/v1/web/modules/action/toggle", post(web_module_toggle))
-        .route("/ui/v1/web/modules/action/build", post(web_module_build))
-        .route("/ui/v1/web/modules/action/remove", post(web_module_remove))
+        .route("/ui/v1/web/modules/toggle", post(web_module_toggle))
+        .route("/ui/v1/web/modules/build", post(web_module_build))
+        .route("/ui/v1/web/modules/delete", post(web_module_remove))
         .route("/ui/v1/web/modules/build", get(web_module_build_progress))
 }

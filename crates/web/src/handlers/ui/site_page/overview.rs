@@ -193,7 +193,7 @@ pub fn header_actions(data: &SiteDetailData, prefix: &str) -> Vec<Value> {
                 "站点已删除",
                 "删除站点失败"
             ),
-            { "type": "navigate", "props": { "url": format!("{prefix}/sites/list") } }
+            { "type": "navigate", "props": { "url": format!("{prefix}/sites") } }
         ] } }
     }));
     actions

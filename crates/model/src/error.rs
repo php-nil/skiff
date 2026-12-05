@@ -89,6 +89,8 @@ pub enum ErrorCode {
     NoSpace,
     /// 内核内部错误。
     Internal,
+    /// 路径存在，但 HTTP 方法不受支持（传输层 405）。
+    MethodNotAllowed,
 }
 
 impl ErrorCode {
@@ -111,6 +113,7 @@ impl ErrorCode {
             Timeout,
             NoSpace,
             Internal,
+            MethodNotAllowed,
         ]
     }
 
@@ -125,6 +128,7 @@ impl ErrorCode {
             NotFound => ErrorCategory::NotFound,
             Unavailable | Timeout | NoSpace => ErrorCategory::Unavailable,
             Internal => ErrorCategory::Internal,
+            MethodNotAllowed => ErrorCategory::Shape,
         }
     }
 
@@ -147,6 +151,7 @@ impl ErrorCode {
             Timeout => "dependency.timeout",
             NoSpace => "dependency.no_space",
             Internal => "internal",
+            MethodNotAllowed => "shape.method_not_allowed",
         }
     }
 
@@ -159,6 +164,7 @@ impl ErrorCode {
             Forbidden | ScopeMissing | CsrfInvalid => 403,
             NotFound => 404,
             Conflict | InvalidState => 409,
+            MethodNotAllowed => 405,
             Internal => 500,
             Unavailable => 503,
             Timeout => 504,

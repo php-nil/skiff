@@ -74,7 +74,7 @@ pub async fn files(
         upload_chunk_bytes: CHUNK_BYTES,
         can_admin,
     };
-    let with_schema = q.get("with_schema").map(String::as_str) == Some("true");
+    let with_schema = q.get("schema").map(String::as_str) == Some("true");
     let mut body = json!({ "data": data });
     if with_schema {
         body["schema"] = super::files_page::files_schema(&body["data"], can_admin);
@@ -136,7 +136,7 @@ pub async fn files_rename(
     Ok(Json(json!({ "data": { "message": "已重命名" } })))
 }
 
-/// `POST /ui/v1/files/remove`：删除（进回收站，`trash_id` 非空即可恢复）。
+/// `POST /ui/v1/files/delete`：删除（进回收站，`trash_id` 非空即可恢复）。
 pub async fn files_remove(
     State(state): State<Arc<AppState>>,
     UiAuthUser(user): UiAuthUser,
@@ -182,7 +182,7 @@ pub async fn files_read(
         .await
         .map_err(ApiError)?
         .map_err(fs_api_error)?;
-    let with_schema = q.get("with_schema").map(String::as_str) == Some("true");
+    let with_schema = q.get("schema").map(String::as_str) == Some("true");
     let mut body = json!({
         "data": {
             "path": file.path,
@@ -636,7 +636,7 @@ fn content_disposition(name: &str) -> String {
     format!("attachment; filename*=UTF-8''{enc}")
 }
 
-/// `GET /ui/v1/files/trash/list`：回收站列表（`with_schema` 附带页面骨架）。
+/// `GET /ui/v1/files/trash`：回收站列表（`schema=true` 附带页面骨架）。
 pub async fn files_trash_list(
     State(state): State<Arc<AppState>>,
     UiAuthUser(user): UiAuthUser,
@@ -649,7 +649,7 @@ pub async fn files_trash_list(
         .await
         .map_err(ApiError)?
         .map_err(fs_api_error)?;
-    let with_schema = q.get("with_schema").map(String::as_str) == Some("true");
+    let with_schema = q.get("schema").map(String::as_str) == Some("true");
     let mut body = json!({
         "data": {
             "items": items,
@@ -730,7 +730,7 @@ pub async fn files_trash_clear(
     })))
 }
 
-/// `GET /ui/v1/files/quotas/list`：配额列表（`with_schema` 附带页面骨架）。
+/// `GET /ui/v1/files/quotas`：配额列表（`schema=true` 附带页面骨架）。
 pub async fn files_quota_list(
     State(state): State<Arc<AppState>>,
     UiAuthUser(user): UiAuthUser,
@@ -743,7 +743,7 @@ pub async fn files_quota_list(
         .await
         .map_err(ApiError)?
         .map_err(fs_api_error)?;
-    let with_schema = q.get("with_schema").map(String::as_str) == Some("true");
+    let with_schema = q.get("schema").map(String::as_str) == Some("true");
     let mut body = json!({ "data": { "quotas": quotas } });
     if with_schema {
         body["schema"] = super::files_page::quotas_schema(&body["data"]);
@@ -826,7 +826,7 @@ pub(super) fn router(state: Arc<AppState>) -> Router<Arc<AppState>> {
         .route("/ui/v1/files/write", post(files_write))
         .route("/ui/v1/files/mkdir", post(files_mkdir))
         .route("/ui/v1/files/rename", post(files_rename))
-        .route("/ui/v1/files/remove", post(files_remove))
+        .route("/ui/v1/files/delete", post(files_remove))
         .route("/ui/v1/files/copy", post(files_copy))
         .route("/ui/v1/files/chmod", post(files_chmod))
         .route("/ui/v1/files/chown", post(files_chown))
@@ -834,11 +834,11 @@ pub(super) fn router(state: Arc<AppState>) -> Router<Arc<AppState>> {
         .route("/ui/v1/files/extract", post(files_extract))
         .route("/ui/v1/files/upload", post(files_upload))
         .route("/ui/v1/files/download", get(files_download))
-        .route("/ui/v1/files/trash/list", get(files_trash_list))
+        .route("/ui/v1/files/trash", get(files_trash_list))
         .route("/ui/v1/files/trash/restore", post(files_trash_restore))
         .route("/ui/v1/files/trash/purge", post(files_trash_purge))
         .route("/ui/v1/files/trash/clear", post(files_trash_clear))
-        .route("/ui/v1/files/quotas/list", get(files_quota_list))
+        .route("/ui/v1/files/quotas", get(files_quota_list))
         .route("/ui/v1/files/quotas/set", post(files_quota_set))
         .route("/ui/v1/files/quotas/cancel", post(files_quota_cancel))
         .route("/ui/v1/files/quotas/scan", post(files_quota_scan))

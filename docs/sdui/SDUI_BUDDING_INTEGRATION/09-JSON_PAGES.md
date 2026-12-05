@@ -23,7 +23,7 @@
 | 产出端 | 适用 | 现有页面 |
 | --- | --- | --- |
 | 静态资产 `pages/*.json` | 布局不随主体、数据、页签变化 | 镜像 / 网络 / 卷 / 新建容器 |
-| 服务端 UI 端点（`crates/web` 的 `/ui/v1`，`with_schema=true`） | 布局要按权限、页签、记录本身变化 | 其余全部页面（见 §9.6） |
+| 服务端 UI 端点（`crates/web` 的 `/ui/v1`，`schema=true`） | 布局要按权限、页签、记录本身变化 | 其余全部页面（见 §9.6） |
 
 **术语边界（关键）**：本仓说的「内核」特指**核心调用层**——领域服务与命令层（`skiff-app` 及下层、`policy` / `wire` / `model`），与 UI 无关。[SDUI_HANDBOOK §2.9](../SDUI_HANDBOOK/02-LAYERS.md) 禁的是**命令层感知布局**（在业务代码里写卡片标题、列宽、空态文案），不是「服务端不许产 UI JSON」。站点这类**项目内置 UI** 由 `crates/web` 的 UI 端点产出 JSON 是正当形态；真正的错是把这些布局字面量堆进 `budding-boot.js`。
 
@@ -42,7 +42,7 @@ crates/web/static/budding/
 两条链路，终点都是「壳脚本拿到 JSON 文本交给 SDK 编译」，区别只在 JSON 从哪来：
 
 - **资产路**：菜单 → 路由表里该页的 `schema` 是资产 URL → SDK 调 `platform.loadJson(url)` 直接取 JSON。
-- **服务端路**：菜单 → 路由表里该页的 `schema` 是 `skiff:page` → 壳脚本问 `GET /ui/v1/page?path=&search=`「这个地址的页面结构去哪取」→ 服务端回答端点 URL（含 `?tab=` / `?with_schema=true` 等归一口径）→ 取回 `body.schema` → `prepareServerSchema()` → SDK 编译。
+- **服务端路**：菜单 → 路由表里该页的 `schema` 是 `skiff:page` → 壳脚本问 `GET /ui/v1/page?path=&search=`「这个地址的页面结构去哪取」→ 服务端回答端点 URL（含 `?tab=` / `?schema=true` 等归一口径）→ 取回 `body.schema` → `prepareServerSchema()` → SDK 编译。
 
 **路由表在服务端**（`handlers/ui/routes.rs`，`GET /ui/v1/routes`）：菜单树是路由的投影，服务端一次算出「路径 / 标题 / 图标 / 隐藏标记 / 侧栏高亮落点 / 页面来源」，壳脚本只消费。判据是**布局是否随请求上下文变化**：不随变用资产，随变用服务端。不要把服务端路的页面搬回资产——那等于把 `can_manage`、页签、记录字段从服务端搬回脚本；也不要把路径映射搬回脚本——那份表与内核菜单是同一份事实，写两遍必然漂移，且脚本那份无法在 CI 里验证。
 
@@ -153,18 +153,18 @@ crates/web/static/budding/
 | --- | --- | --- |
 | 镜像 / 网络 / 卷 | `pages/docker-*.json` | 资产 |
 | 新建容器 | `handlers/ui/containers_page.rs` | 列表弹窗 + `GET /ui/v1/pages/containers-new`（深链 `/docker/containers/new`） |
-| 容器列表 / 详情 / 日志 | `handlers/ui/containers_page.rs` | `?with_schema=true` |
-| compose | `handlers/ui/compose_page.rs` | `?with_schema=true` |
-| 运行环境列表 / 详情 / 日志 | `handlers/ui/runtimes_page.rs` | `?limit=&with_schema=true`、`?tab=&file=&with_schema=true` |
-| 新建站点 / 站点日志 | `handlers/ui/sites_extra_page.rs` | `GET /ui/v1/pages/sites-new`、`?with_schema=true` |
-| 站点列表 / 详情 | `handlers/ui/sites.rs` / `site_page.rs` | 列表加载 `?with_schema=true`；详情端点始终回 `{data, schema}`，概览写操作走 `request` + `refreshPage`，页面根不挂 `source` / `data`（2026-12-02 切换） |
-| 概览 | `handlers/ui/overview_page.rs` | `?with_schema=true` |
-| Web 服务（状态 / 配置 / 日志 / 模块） | `handlers/ui/web_page.rs` | `?view=&with_schema=true` |
-| 安全 / 菜单 / 界面 / Docker 设置 | `handlers/ui/settings_page.rs` | 四个 GET 各带 `?with_schema=true` |
-| 插件列表 / 插件详情 | `handlers/ui/plugins_page.rs` | `?tab=&with_schema=true` |
-| 文件管理（目录 / 查看 / 回收站 / 配额） | `handlers/ui/files_page.rs` | `?with_schema=true`（`trash_schema` / `quotas_schema` 由 `handlers/ui/files.rs` 调用，挂响应顶层） |
-| 商店 | `handlers/ui/store_page.rs` | `?with_schema=true` |
-| 任务 / 作业 / 审计 | `handlers/ui/tasks_page.rs` / `jobs_page.rs` / `audit_page.rs` | `?with_schema=true`；作业日志走 `GET /ui/v1/jobs/{id}/logs`（服务端聚合最多 10 页） |
+| 容器列表 / 详情 / 日志 | `handlers/ui/containers_page.rs` | `?schema=true` |
+| compose | `handlers/ui/compose_page.rs` | `?schema=true` |
+| 运行环境列表 / 详情 / 日志 | `handlers/ui/runtimes_page.rs` | `?limit=&schema=true`、`?tab=&file=&schema=true` |
+| 新建站点 / 站点日志 | `handlers/ui/sites_extra_page.rs` | `GET /ui/v1/pages/sites-new`、`?schema=true` |
+| 站点列表 / 详情 | `handlers/ui/sites.rs` / `site_page.rs` | 列表加载 `?schema=true`；详情端点始终回 `{data, schema}`，概览写操作走 `request` + `refreshPage`，页面根不挂 `source` / `data`（2026-12-02 切换） |
+| 概览 | `handlers/ui/overview_page.rs` | `?schema=true` |
+| Web 服务（状态 / 配置 / 日志 / 模块） | `handlers/ui/web_page.rs` | `?view=&schema=true` |
+| 安全 / 菜单 / 界面 / Docker 设置 | `handlers/ui/settings_page.rs` | 四个 GET 各带 `?schema=true` |
+| 插件列表 / 插件详情 | `handlers/ui/plugins_page.rs` | `?tab=&schema=true` |
+| 文件管理（目录 / 查看 / 回收站 / 配额） | `handlers/ui/files_page.rs` | `?schema=true`（`trash_schema` / `quotas_schema` 由 `handlers/ui/files.rs` 调用，挂响应顶层） |
+| 商店 | `handlers/ui/store_page.rs` | `?schema=true` |
+| 任务 / 作业 / 审计 | `handlers/ui/tasks_page.rs` / `jobs_page.rs` / `audit_page.rs` | `?schema=true`；作业日志走 `GET /ui/v1/jobs/{id}/logs`（服务端聚合最多 10 页） |
 
 两条产出路由的判断标准不是「服务端产还是资产产」，而是**布局是否随请求上下文变化**：随变（权限、页签、记录状态）留服务端，不随变进资产。两者都不许回到脚本里拼。
 

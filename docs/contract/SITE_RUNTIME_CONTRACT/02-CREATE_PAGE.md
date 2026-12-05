@@ -187,7 +187,7 @@
     并排到最后，`default` 决定预选项。
   - 接口：`GET /ui/v1/runtimes/versions?kind=php[&refresh=true]`（`kind` 另支持 `node` / `rust`；Admin，未知类型 400）。
     页面右上角「刷新版本清单」依次刷三类，成功后整页重载让弹窗拿到新选项。
-  - **列表页不预热**：`GET /ui/v1/runtimes?with_schema=true` 只读本地缓存、不触网，也不会
+  - **列表页不预热**：`GET /ui/v1/runtimes?schema=true` 只读本地缓存、不触网，也不会
     按类型 fan-out 请求——清单类型再多，打开列表页始终只有一次页面请求。缓存过期不自动拉，
     由用户显式点「刷新版本清单」同步取三类。
 - **软件源（apk，仅 PHP 生效）**：弹窗提供源下拉（默认「自动」= 容器内实测后择快；其余为

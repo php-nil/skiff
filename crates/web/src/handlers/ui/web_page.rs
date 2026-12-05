@@ -735,7 +735,7 @@ fn build_dynamic_modules(dynamic: &Value) -> Value {
             if !built && !is_builtin {
                 actions.push(dynamic_request_button(
                     "构建",
-                    "/ui/v1/web/modules/action/build",
+                    "/ui/v1/web/modules/build",
                     json!({ "id": id }),
                     "已开始构建，进度见下方",
                     false,
@@ -743,7 +743,7 @@ fn build_dynamic_modules(dynamic: &Value) -> Value {
             } else if built {
                 actions.push(dynamic_request_button(
                     if enabled { "停用" } else { "启用" },
-                    "/ui/v1/web/modules/action/toggle",
+                    "/ui/v1/web/modules/toggle",
                     json!({ "id": id, "enabled": !enabled }),
                     if enabled { "已停用" } else { "已启用" },
                     true,
@@ -753,7 +753,7 @@ fn build_dynamic_modules(dynamic: &Value) -> Value {
             if !is_builtin && built && !enabled {
                 actions.push(dynamic_request_button(
                     "删除",
-                    "/ui/v1/web/modules/action/remove",
+                    "/ui/v1/web/modules/delete",
                     json!({ "id": id }),
                     "已删除模块产物",
                     true,
@@ -1155,15 +1155,15 @@ mod tests {
         let body = page["body"].to_string();
         assert!(body.contains("动态模块（在线启用 / 构建）"));
         assert!(
-            body.contains("/ui/v1/web/modules/action/build"),
+            body.contains("/ui/v1/web/modules/build"),
             "未构建模块必须能触发构建"
         );
         assert!(
-            body.contains("/ui/v1/web/modules/action/toggle"),
+            body.contains("/ui/v1/web/modules/toggle"),
             "内置/已构建模块必须能启停"
         );
         assert!(
-            body.contains("/ui/v1/web/modules/action/remove"),
+            body.contains("/ui/v1/web/modules/delete"),
             "已构建且停用的第三方模块必须能删除产物"
         );
         assert!(

@@ -6,7 +6,7 @@ use axum::Router;
 #[allow(unused_imports)]
 use super::*;
 
-/// `GET /ui/v1/store?scope=plugins|docker_apps&q=&cat=&page=&refresh=1`：
+/// `GET /ui/v1/store?scope=plugins|docker_apps&q=&category=&page=&refresh=1`：
 /// 商店目录只读快照。插件页与 Docker 页共用这一个端点，用 `scope` 决定分区。
 pub async fn store(
     State(state): State<Arc<AppState>>,
@@ -25,7 +25,7 @@ pub async fn store(
     let snap = view.snapshot;
     let keyword = q.get("q").map(|v| v.trim().to_string()).unwrap_or_default();
     let active_cat = q
-        .get("cat")
+        .get("category")
         .map(|v| v.trim().to_string())
         .unwrap_or_default();
     let is_docker = matches!(scope, skiff_app::catalog::CatalogScope::DockerApps);
@@ -99,7 +99,7 @@ pub async fn store(
         note: u.note,
         can_download: u.can_download,
     });
-    let with_schema = q.get("with_schema").map(String::as_str) == Some("true");
+    let with_schema = q.get("schema").map(String::as_str) == Some("true");
     let mut body = json!({
         "data": {
             "state": StatusDto {
@@ -116,7 +116,7 @@ pub async fn store(
             "can_install": view.can_install,
             "scope": if is_docker { "docker_apps" } else { "plugins" },
             "q": keyword,
-            "cat": active_cat,
+            "category": active_cat,
             "categories": categories,
             "page": page,
             "pages": pages,

@@ -8,7 +8,7 @@ use super::*;
 
 /// `GET /ui/v1/jobs`：作业列表（只读，最近 200 条）。
 ///
-/// `with_schema=true` 时额外带回页面骨架（页面加载用），表格翻页不带该参数。
+/// `schema=true` 时额外带回页面骨架（页面加载用），表格翻页不带该参数。
 pub async fn jobs(
     State(state): State<Arc<AppState>>,
     UiAuthUser(user): UiAuthUser,
