@@ -20,8 +20,8 @@ use super::mirror::{self, Bodies};
 use super::model::{Index, SignatureFile};
 use super::sync::Failure;
 use super::view::{
-    entries_of, installable_version_in, takedown_note, version_cmp, CatalogScope, CatalogSnapshot,
-    CatalogState,
+    entries_of, installable_version_in, installable_versions, takedown_note, version_cmp,
+    CatalogScope, CatalogSnapshot, CatalogState,
 };
 use super::{
     CatalogSettings, DownloadError, PluginPackage, UpgradePackage, DEFAULT_TTL, FAILURE_TTL,
@@ -266,7 +266,7 @@ impl CatalogService {
             return None;
         }
         let index = index?;
-        let version = super::view::installable_versions(&snapshot.entries.plugins).remove(id)?;
+        let version = installable_versions(&snapshot.entries.plugins).remove(id)?;
         let entry = index
             .plugins
             .iter()

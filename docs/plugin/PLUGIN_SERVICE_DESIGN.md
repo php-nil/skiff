@@ -59,17 +59,17 @@
 
 | 项目 | 现状 | 证据 |
 |---|---|---|
-| 插件进程谁拉起 | supervisor（内核），唯一入口 `Supervisor::ensure` | `crates/plugin/src/supervisor.rs:498` |
-| 进程权限 | `setgid`/`setuid` 到插件独立 UID + `PR_SET_NO_NEW_PRIVS` + `PR_SET_PDEATHSIG(SIGTERM)` | `crates/plugin/src/supervisor.rs:820-837` |
-| 拉起文件名固定 | 固定 exec `bin/<arch>/plugin`，不存在其他入口名（M2 的壳必须叫 `plugin`）| `crates/plugin/src/supervisor.rs:744-747` |
+| 插件进程谁拉起 | supervisor（内核），唯一入口 `Supervisor::ensure` | `crates/plugin/src/supervisor.rs` |
+| 进程权限 | `setgid`/`setuid` 到插件独立 UID + `PR_SET_NO_NEW_PRIVS` + `PR_SET_PDEATHSIG(SIGTERM)` | `crates/plugin/src/supervisor/spawn.rs`（pre_exec）|
+| 拉起文件名固定 | 固定 exec `bin/<arch>/plugin`，不存在其他入口名（M2 的壳必须叫 `plugin`）| `crates/plugin/src/supervisor/spawn.rs` |
 | 生命周期 | `resident`（常驻）或 `on-demand`（RPC 触发拉起 + idle 回收）| manifest `run` 字段 |
-| 数据目录 | `data/plugins/<id>/{data,cache,run}`，supervisor 拉起时确保存在，进程独占 | `crates/plugin/src/supervisor.rs:777-784` |
-| 环境变量 | `SKIFF_PLUGIN_ID` / `SKIFF_PLUGIN_SOCKET` / `SKIFF_PLUGIN_DATA_DIR` / `SKIFF_PLUGIN_CACHE_DIR` / `SKIFF_PLUGIN_RUN_DIR` / `SKIFF_KERNEL_SOCKET` / `SKIFF_PLUGIN_API` / `SKIFF_GRANTED_PERMS` | `crates/plugin/src/supervisor.rs:798-807` |
+| 数据目录 | `data/plugins/<id>/{data,cache,run}`，supervisor 拉起时确保存在，进程独占 | `crates/plugin/src/supervisor/spawn.rs` |
+| 环境变量 | `SKIFF_PLUGIN_ID` / `SKIFF_PLUGIN_SOCKET` / `SKIFF_PLUGIN_DATA_DIR` / `SKIFF_PLUGIN_CACHE_DIR` / `SKIFF_PLUGIN_RUN_DIR` / `SKIFF_KERNEL_SOCKET` / `SKIFF_PLUGIN_API` / `SKIFF_GRANTED_PERMS` | `crates/plugin/src/supervisor/spawn.rs` |
 | 配置 schema | manifest `[config_schema]` 声明字段，内核 schema 原生渲染表单；**类型仅 `string/text/number/bool/password/url`，无 array/enum** | `crates/pkgfmt/src/manifest.rs:301` |
-| 进程数限制 | manifest `pids_limit`（默认 128）| `crates/plugin/src/supervisor.rs:816` |
-| 地址空间限制 | `RLIMIT_AS` 固定 256MB，注释明示托管运行时（Go/JVM）需实测后放开 | `crates/plugin/src/supervisor.rs:817,838-840` |
-| 内存上限字段 | manifest `memory_limit_mb` 已声明但 supervisor 未消费 | `crates/pkgfmt/src/manifest.rs:408` |
-| CAP_NET_BIND_SERVICE | **缺失** —— 当前进程 `setuid` 后只能 bind ≥ 1024 | `crates/plugin/src/supervisor.rs:820-857`（无 capability 处理）|
+| 进程数限制 | manifest `pids_limit`（默认 128）| `crates/plugin/src/supervisor/spawn.rs` |
+| 地址空间限制 | `RLIMIT_AS` 默认 256MB；manifest `memory_limit_mb` 显式放开（P5 落地，见 §5）| `crates/plugin/src/supervisor/spawn.rs` |
+| 内存上限字段 | manifest `memory_limit_mb`（P5 起被 supervisor 消费）| `crates/pkgfmt/src/manifest.rs` |
+| CAP_NET_BIND_SERVICE | manifest `requires_cap_net_bind_service` + ambient raise（P5 落地，见 §5）| `crates/plugin/src/supervisor/spawn.rs` |
 
 **硬约束**：没有 CAP_NET_BIND_SERVICE 时，插件进程只能 bind ≥ 1024 的端口。这是 Linux 内核的安全边界，不能绕过，也不应该绕过。
 
@@ -81,7 +81,7 @@ P1-P4 已存在，本设计唯一新增的内核能力是 P5 —— 让进程能
 
 ### 3.1 为什么是 ambient capability，而不是 setcap
 
-`setcap cap_net_bind_service=ep <binary>`（文件 capability）方案**不可行**：spawn 的 `pre_exec` 在 execve 前已置 `PR_SET_NO_NEW_PRIVS`（`supervisor.rs:832`），而 **NNP 置位后 execve 会忽略文件 capability**（`man prctl PR_SET_NO_NEW_PRIVS`，Linux 3.5+ 起与 setuid 位同等待遇）。setcap 写进 xattr 的能力在 execve 时被丢弃，插件仍然 bind 不了特权端口。
+`setcap cap_net_bind_service=ep <binary>`（文件 capability）方案**不可行**：spawn 的 `pre_exec` 在 execve 前已置 `PR_SET_NO_NEW_PRIVS`（`supervisor/spawn.rs`），而 **NNP 置位后 execve 会忽略文件 capability**（`man prctl PR_SET_NO_NEW_PRIVS`，Linux 3.5+ 起与 setuid 位同等待遇）。setcap 写进 xattr 的能力在 execve 时被丢弃，插件仍然 bind 不了特权端口。
 
 **ambient capability**（Linux ≥ 4.3，systemd `AmbientCapabilities=` 同机制）绕开这条限制：ambient 是进程自有状态，跨 setuid 与 execve 保留，不受 NNP 影响（NNP 只拦「文件授予」路径）。且纯 syscall 实现，附带消灭 setcap 方案的全部附属品：
 
@@ -115,7 +115,7 @@ requires_cap_net_bind_service = true   # 显式声明需要特权端口；默认
 
 ### 3.3 底层实现
 
-**位置**：`plugin/src/supervisor.rs` 的 `pre_exec` 闭包，`setuid` 之前插一段。
+**位置**：`plugin/src/supervisor/spawn.rs` 的 `pre_exec` 闭包，`setuid` 之前插一段。
 
 ```rust
 // 伪代码：pre_exec 内，必须在 setgid/setuid 之前（此时仍是 root）
@@ -267,10 +267,8 @@ skiff plugin config com.skiff.realm endpoints '[{"listen":"0.0.0.0:10022","remot
 | 位置 | 改动内容 |
 |---|---|
 | `pkgfmt/manifest.rs` | 新增 `exec_replace` / `requires_cap_net_bind_service` 字段（默认 false）+ 校验（true → 强制 resident）+ 用例 |
-| `plugin/supervisor.rs` | pre_exec 条件 capset + `PR_CAP_AMBIENT_RAISE`（setuid 之前，EINVAL 报错注明内核 < 4.3）|
-| `plugin/supervisor.rs` | 消费 `manifest.memory_limit_mb` 覆盖默认 `RLIMIT_AS=256MB`（Go/JVM 类的运行前提）|
-| `plugin/supervisor.rs` | `exec_replace` 跳过 `/healthz`，1s 静置窗口判定（§3.5）|
-| `plugin/supervisor.rs` | spawn 落盘内核代管配置到 `<data>/config.json` + 配置指纹记录；`ensure_residents_with` 看门狗（resident 拉起 / 崩溃自愈 / 配置漂移重启，不绕熔断）+ unix 用例 |
+| `plugin/supervisor/spawn.rs` | pre_exec 条件 capset + `PR_CAP_AMBIENT_RAISE`（setuid 之前，EINVAL 报错注明内核 < 4.3）；消费 `manifest.memory_limit_mb` 覆盖默认 `RLIMIT_AS=256MB`；`exec_replace` 跳过 `/healthz`（1s 静置窗口，§3.5）；spawn 落盘内核代管配置到 `<data>/config.json` + 配置指纹记录 |
+| `plugin/supervisor.rs` | `ensure_residents_with` 看门狗（resident 拉起 / 崩溃自愈 / 配置漂移重启，不绕熔断）+ unix 用例 |
 | `core/server.rs` + `core/main.rs` | `spawn_resident_watchdog`（5s tick，首轮即启动等于开机拉起 resident 插件）|
 | `plugins/realm/` | 官方插件：壳（零 SDK 依赖）+ manifest + 静态说明页 + vendor realm v2.9.6 musl 二进制（amd64/arm64，MIT）|
 | `plugins/pack.sh` | PLUGINS 纳入 realm；`vendor/<arch>/` 拷入包的 `bin/<arch>/` |

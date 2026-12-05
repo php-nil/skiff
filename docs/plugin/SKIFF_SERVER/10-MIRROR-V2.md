@@ -247,7 +247,7 @@
 | 路径 | 内容 |
 |---|---|
 | `crates/app/src/catalog/mirror.rs` | 根/组件模型、字段校验、URL 解析、转换为内部 `Index` |
-| `crates/app/src/catalog/mod.rs` | 按地址形态分派、根文档拉取/验签/防回滚、组件拉取 |
+| `crates/app/src/catalog/sync.rs` | 按地址形态分派、根文档拉取/验签/防回滚、组件拉取 |
 | `crates/app/src/catalog/cache.rs` | `mirrors/<key>/` 缓存布局与原子写入 |
 | `crates/app/src/catalog/verify.rs` | 根文档 detached 验签 |
 | `crates/app/src/runtime_index.rs` | 从 `runtime_images` 组件读取版本清单 |

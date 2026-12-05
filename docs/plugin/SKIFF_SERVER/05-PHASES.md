@@ -90,8 +90,8 @@ sha256(公钥)`），启动或载入缓存时与当前配置不一致即丢弃�
 | `crates/app/src/catalog/model.rs` | 清单/索引模型与字段校验 |
 | `crates/app/src/catalog/fetch.rs` | `Transport` 抽象 + ureq（HTTP/HTTPS）实现 + 测试假传输层 |
 | `crates/app/src/catalog/verify.rs` | Ed25519 验签、公钥解析与 `key_id` |
-| `crates/app/src/catalog/store.rs` | 缓存原子读写与 `meta.json` |
-| `crates/app/src/catalog/mod.rs` | `CatalogService`：按镜像回退、条件请求、状态机 |
+| `crates/app/src/catalog/cache.rs` | 缓存原子读写与 `meta.json` |
+| `crates/app/src/catalog/service.rs` | `CatalogService`：TTL 记忆、镜像退避与回退编排（联网同步/验签/下载在 `catalog/sync.rs`）|
 | `crates/web/src/handlers/store.rs` + `crates/web/src/handlers/ui/store.rs` | 只读商店数据（`/ui/v1/store`，登录即可访问），页面由 budding 壳渲染 |
 | `crates/app/src/menu.rs` | 仅 `enabled` 时追加「插件 → 商店」菜单项 |
 
@@ -180,7 +180,7 @@ P2 只补「插件」这一类：已验证目录条目可在商店页直接进�
 
 | 路径 | 内容 |
 |---|---|
-| `crates/app/src/catalog/mod.rs` | `plugin_package`（已验证索引取条目）与 `download_blob`（大小/摘要校验、原子落盘、失败清理） |
+| `crates/app/src/catalog/service.rs` + `sync.rs` | `plugin_package`（已验证索引取条目）与 `download_blob` 入口；`download_entry`/`store_blob`（大小/摘要校验、原子落盘、失败清理）在 `sync.rs` |
 | `crates/app/src/catalog/fetch.rs` | `Transport::get_blob`（二进制放宽到 128MiB，目录 JSON 仍 8MiB） |
 | `crates/app/src/commands/store.rs` | `prepare`：兼容性预检、下载、验签、暂存；`StoreInstallError` 原因码 |
 | `crates/web/src/handlers/store.rs` | 插件分区的安装入口、权限判定与 `store.install` 审计、确认页渲染 |

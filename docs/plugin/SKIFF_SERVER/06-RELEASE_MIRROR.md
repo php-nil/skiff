@@ -62,8 +62,9 @@ P3 只做「提示 + 下载 + 摘要校验」，**不执行升级**：不停服�
 
 ### 13.4 代码落点
 
-- `crates/app/src/catalog/mod.rs`：`UpgradePackage`、`latest_upgrade` / `upgrade_package`
-  （只从 `Fresh` 或可用缓存快照取条目）、`download_upgrade`（与插件包共用 `download_entry`）。
+- `crates/app/src/catalog/mod.rs`：`UpgradePackage`（门面再导出）；
+  `crates/app/src/catalog/service.rs`：`latest_upgrade` / `upgrade_package`
+  （只从 `Fresh` 或可用缓存快照取条目）、`download_upgrade`（与插件包共用 `download_entry`，执行体在 `catalog/sync.rs`）。
 - `crates/app/src/commands/upgrade.rs`：`KERNEL_VERSION`、`host_arch`、拒绝分类、
   暂存路径、已有文件复核、失败清理与 `INCOMING_TTL` 过期清扫。
 - `crates/core/src/bootstrap.rs`：启动时清理 `<data_dir>/upgrade/incoming`。
