@@ -4,9 +4,19 @@
 
 ---
 
-## 8. 最近一次验收结论（截至 2026-12-05 07:14：插件安装两段式任务化）
+## 8. 最近一次验收结论（截至 2026-12-05 08:40：商店 UI 交互修正）
 
-**2026-12-05 就地升级（当前包 head `5689f25` / 16,297,654 B / `5a9c265c…0981`）：安装任务化 PASS（部署级）**
+**2026-12-05 就地升级（当前包 head `777d7f2` / 16,302,305 B / `51c32cc5…964e`）：商店交互 PASS**
+
+- **升级（通过）**：测试机直连 GitHub Release → 侧车 `sha256sum -c` OK → `sh install.sh --no-start` exit 0 → `systemctl restart skiff`；服务 `active`、`/healthz` 200；前缀 `3h33qphq`、`config.toml` 逐字节保留（`e37b056b…85023`）；登录页引用 `?v=67`。
+- **商店 Schema（通过）**：`GET /ui/v1/store?scope=plugins&with_schema=true` 含「刷新目录」按钮、「匹配条目」与 `page` 字段；`q=zzzz-nomatch` 出「没有匹配关键字…」+「清除筛选」；`refresh=1` 304 复用缓存；`page=2` 被服务端钳回 1（`pages=1`）。
+- **分区入口（通过）**：`scope=docker_apps` 出「前往 Docker 编排（新建项目）」；插件中心三个页签均含「插件商店」，发现页空态出「前往插件商店」。
+- **安装链路（通过）**：`POST /ui/v1/store/plugins/com.skiff.cron/install` 返回 `{job_id}` → 准备作业 succeeded（下载并验签）→ `POST /ui/v1/plugins/confirm` → 安装作业 succeeded，`redirect_to=/3h33qphq/plugins/installed`；安装后列表含 `com.skiff.cron`。
+- **边界（通过）**：过期令牌 400「安装包已过期，请重新上传或返回商店重新发起」；同一插件并发提交第二次 409。
+- **静态资源（通过）**：`/{p}/static/budding/budding-boot.js?v=67` 含 `skiffStoreCancel` / `storeBusy` / `storeEpoch` / `refresh` 透传。
+- **未做**：浏览器内真实点按（翻页/取消按钮/弹窗）未逐项人工复核，以上为同源 HTTP + Schema 断言。
+
+**2026-12-05 就地升级（上一包 head `5689f25` / 16,297,654 B / `5a9c265c…0981`）：安装任务化 PASS（部署级）**
 
 - **升级（通过）**：测试机直连 GitHub Release → 侧车 `sha256sum -c` OK → `sh install.sh --no-start` exit 0 → `systemctl restart skiff`；服务 `active`、`/healthz` 200；前缀 `3h33qphq`、`config.toml` 逐字节保留（`e37b056b…85023`）。
 - **入口（通过）**：`POST /ui/v1/store/plugins/{id}/install` 与 `POST /ui/v1/plugins/confirm` 均返回 `{job_id}`；新增 `GET /ui/v1/plugins/install/{job_id}` 返回 `kind/status/phase/progress/error/result/redirect_to`，仅 `PluginManage` 可读。

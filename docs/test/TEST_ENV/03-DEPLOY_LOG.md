@@ -13,6 +13,7 @@
 
 | 日期 | 场景 | 版本 / 坐标 | 结论 |
 | --- | --- | --- | --- |
+| 2026-12-05 08:40 | **商店 UI 交互修正**（`5689f25` → `777d7f2`） | CI `47453840287`、Release `47454944103`（head `777d7f2`）amd64 16,302,305 B `51c32cc5…964e`（测试机侧车校验 OK）；前缀仍 `3h33qphq`，`config.toml` 逐字节保留（`e37b056b…85023`） | ✅ exit 0、active、`/healthz` 200；登录页 `?v=67`；商店 schema 含「刷新目录」「匹配条目」、空筛选「没有匹配…/清除筛选」、Docker 分区「前往 Docker 编排（新建项目）」、插件中心「插件商店/前往插件商店」；准备→确认安装作业两段均 succeeded（`redirect_to=/3h33qphq/plugins/installed`）；过期令牌 400 新文案、重复提交 409 |
 | 2026-12-05 07:14 | **插件安装两段式任务化**（`b8b8d72` → `5689f25`） | CI `47442269570`、Release `47443401550`（head `5689f25`）amd64 16,297,654 B `5a9c265c…0981`；前缀仍 `3h33qphq`，`config.toml` 逐字节保留（`e37b056b…85023`） | ✅ exit 0、active、`/healthz` 200；新脚本含 `pollPluginJob`；`/ui/v1/plugins/install/{job_id}` 未登录 401（路由已注册）；CI 覆盖准备失败作业、确认安装成功作业与轮询权限 |
 | 2026-12-05 01:40 | **修复商店安装下载抖动**（`b791c4f` → `b8b8d72`） | CI `47436763081`、Release `47437684105`（head `b8b8d72`）amd64 16,280,353 B `93feb5ad…8f56`；前缀仍 `3h33qphq`，`config.toml` 逐字节保留 | ✅ 下载超时 10s→180s + 传输错误重试一次；上机连续对 cron/guard/monitor 调安装准备接口均 200 |
 | 2026-12-05 01:10 | **就地升级：商店页拆分 + v2 客户端加固**（`40c7960` → `b791c4f`） | CI `47380801554`、Release `47382439933`（dispatch head `b791c4f`，`publish=true`）amd64 16,279,638 B `8b91816d…7b35`（测试机侧车校验 OK）；前缀仍 `3h33qphq`；`config.toml` 逐字节保留 | ✅ exit 0、`/healthz` 200；插件页 `cached`/304、`seq=3`、`total=8`（8 官方插件，移除占位 hello）、`q=guard&cat=系统` 命中 1；Docker 页 `scope=docker_apps`、`total=1`；两页壳页 200；首轮分类校验 bug（「分类 id 非法: 系统」）由 `b791c4f` 修复后重发 |
