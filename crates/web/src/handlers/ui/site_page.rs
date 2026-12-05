@@ -107,7 +107,8 @@ pub fn sites_page_schema(
             "itemsPath": "data.items",
             "totalPath": "data.total",
             "cursorPath": "data.next_cursor",
-            "loadMoreText": "加载更多"
+            "loadMoreText": "加载更多",
+            "showLoadMoreEnd": false
         },
         "onEvent": { "rowClick": { "actions": [
             { "type": "navigate", "props": { "url": row_url } }

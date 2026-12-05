@@ -87,6 +87,7 @@
         "totalPath": "data.total",
         "cursorPath": "data.next_cursor",
         "loadMoreText": "加载更多",
+        "showLoadMoreEnd": false,
         "emptyText": "${!(data && data.docker_available) ? 'Docker 不可用，网络列表为空' : '还没有自定义网络，需要隔离或固定子网时创建'}",
         "rowActions": [
           {

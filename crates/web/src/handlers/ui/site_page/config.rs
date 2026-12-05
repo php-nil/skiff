@@ -90,7 +90,9 @@ pub fn section(data: &SiteDetailData) -> Vec<Value> {
         };
         let code_props = json!({
             "language": "nginx",
-            "modelValue": data.config.content
+            "modelValue": data.config.content,
+            // 无语言语义的 nginx 配置不需要底部状态条（1.9.1 原生字段）。
+            "status": false
         });
         if data.can_manage {
             let mut props = code_props;
@@ -121,7 +123,6 @@ pub fn section(data: &SiteDetailData) -> Vec<Value> {
                     ),
                     vec![json!({
                         "type": "code",
-                        "className": "skiff-code-no-lang",
                         "props": props
                     })],
                     "保存配置",
@@ -134,7 +135,6 @@ pub fn section(data: &SiteDetailData) -> Vec<Value> {
                 &format!("{path}（只读）"),
                 json!({
                     "type": "code",
-                    "className": "skiff-code-no-lang",
                     "props": code_props
                 }),
             ));

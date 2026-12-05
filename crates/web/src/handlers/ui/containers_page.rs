@@ -29,8 +29,9 @@ pub fn containers_schema(
         ));
     }
 
-    // 「全部 / 仅异常」是同 path 只换 query 的页内跳转：SDK 的页面加载键是
-    // `path#name`，query 变化不会重载，必须走 `skiffQueryNav` 显式 refresh。
+    // 「全部 / 仅异常」是同 path 只换 query 的页内跳转：SDK 的页面加载键不含 query，
+    // 先用内置 `navigate` 更新地址栏，再用内置 `refreshPage` 重建当前页（1.9.1 起
+    // 不再需要壳侧自定义动作）。
     let filter_button = |text: &str, active: bool, query: Value| {
         let mut props = json!({
             "text": text,
@@ -44,7 +45,8 @@ pub fn containers_schema(
             "type": "button",
             "props": props,
             "onEvent": { "click": { "actions": [
-                { "type": "skiffQueryNav", "props": { "path": "${prefix}/docker/containers", "query": query } }
+                { "type": "navigate", "props": { "path": "${prefix}/docker/containers", "query": query } },
+                { "type": "refreshPage" }
             ] } }
         })
     };

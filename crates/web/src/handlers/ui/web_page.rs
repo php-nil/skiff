@@ -196,7 +196,7 @@ fn build_status(data: &Value, status: &Value, body: &mut Vec<Value>, actions: &m
             if install_running && flag(data, "/can_admin") {
                 body.push(kit::action_button(
                     "刷新安装进度",
-                    vec![json!({ "type": "skiffQueryNav", "props": { "path": "${prefix}/sites/web", "query": {} } })],
+                    vec![json!({ "type": "refreshPage" })],
                     "tonal",
                 ));
             }
@@ -362,7 +362,7 @@ fn job_detail_button(install: &Value) -> Value {
     kit::action_button(
         "查看任务详情",
         vec![
-            json!({ "type": "skiffQueryNav", "props": { "path": format!("${{prefix}}/tasks/jobs/{job_id}"), "query": {} } }),
+            json!({ "type": "navigate", "props": { "path": format!("${{prefix}}/tasks/jobs/{job_id}") } }),
         ],
         "text",
     )

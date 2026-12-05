@@ -161,8 +161,8 @@
   /// 写操作成功后的内容刷新：只重取当前页面的骨架与数据，保留壳（侧栏、页签、
   /// 顶部操作区），不再整页 reload。
   ///
-  /// SDK 的 `refreshPage` 递增页面版本，按当前地址重跑路由加载器（与
-  /// `skiffQueryNav` 同一条机制）；运行时不可用时才退回整页刷新。
+  /// SDK 的 `refreshPage` 递增页面版本，按当前地址重跑路由加载器（与内置
+  /// `refreshPage` 动作同一条机制）；运行时不可用时才退回整页刷新。
   ///
   /// 同时清掉跨刷新提示缓存：toast 已经由运行时当场显示，缓存只服务真正的整页
   /// 加载，留着会让下一次手动刷新重播一条旧提示。
@@ -575,7 +575,6 @@
       },
       actions: {
         skiffDockerWrite: dockerWrite,
-        skiffQueryNav: queryNav,
         skiffSiteWrite: siteWrite,
         skiffSiteToggle: siteToggle,
         skiffQuotaWrite: quotaWrite,
@@ -643,7 +642,8 @@
       }
     };
     if (cssHref) options.css = cssHref;
-    registerPacks();
+    var packs = packOptions();
+    if (packs) options.packs = packs;
     window.BuddingSDK.embed(mount, schema, options)
       .then(function (app) {
         runtimeRef = (app && app.instance) || null;
@@ -675,12 +675,9 @@
   /// 独立 Pack：`code`（语法高亮）、`terminal`（xterm 终端）、`echarts`（图表）、
   /// `office`（docx/xlsx 预览）、`pdf`（PDF 预览）均由上游按需包提供。
   ///
-  /// 1.9.0 新增的内联 `packs` 选项在本项目的零构建形态下不可用：上游 bundled Pack
-  /// （`packs/*.mjs`）只导出 renderers，不导出 kernel 的 `runtimeId` Symbol，加载器会以
-  /// 「检测到重复的 runtime/SDK 实例」拒绝注册；`*.external.mjs` 变体又要求打包器解析
-  /// `@budding/kernel/renderer-sdk` / `vue` / `prismjs` 等裸模块，静态托管无法满足。
-  /// 因此保留 1.8.x 起稳定的 `registerPack(url)`：同样按类型懒加载，且无该 runtimeId 校验。
-  /// 待上游修复（bundled Pack 导出 runtimeId，或内联 Pack 跳过该校验）后切回 `packs`。
+  /// 1.9.1 修复了官方 Pack 的 `runtimeId` 导出与内联 Pack 类型路由，原先因
+  /// 「检测到重复的 runtime/SDK 实例」被迫使用的 `registerPack(url)` 全量预加载
+  /// 可以退回 `packs` 选项：按类型懒加载，未进入对应页面时不请求分包。
   function packUrl(name) {
     return (
       prefix +
@@ -693,12 +690,26 @@
     );
   }
 
-  function registerPacks() {
-    if (!buddingVersion || !window.BuddingSDK) return;
-    if (typeof window.BuddingSDK.registerPack !== 'function') return;
-    ['code', 'terminal', 'echarts', 'office', 'pdf'].forEach(function (name) {
-      window.BuddingSDK.registerPack(name, packUrl(name));
+  /// 官方 Pack 的裸类型 → 渲染器类型映射；`namespace` 固定 `budding`。
+  var PACK_TYPES = {
+    code: 'code',
+    terminal: 'terminal',
+    echarts: 'chart',
+    office: 'office',
+    pdf: 'pdf'
+  };
+
+  function packOptions() {
+    if (!buddingVersion || !window.BuddingSDK) return null;
+    var packs = {};
+    Object.keys(PACK_TYPES).forEach(function (name) {
+      packs[name] = {
+        url: packUrl(name),
+        namespace: 'budding',
+        types: [PACK_TYPES[name]]
+      };
     });
+    return packs;
   }
 
   /// 把当前地址拆成入口前缀之后的路径段（已解码）。
@@ -2832,33 +2843,9 @@
     );
   }
 
-  /// 同 path 仅 query 变化的页内跳转：SDK 的页面加载键是 `path#name` + `pageVersion`，
-  /// 只换 query 不会重新拉取页面 schema。这里走宿主路由（history push 同步生效）
-  /// 后显式 refreshPage，触发且只触发一次内容重载。
-  function queryNav(args, ctx, runtime) {
-    var path = (args && args.path) || '';
-    var query = (args && args.query) || {};
-    if (!path) return Promise.resolve();
-    var search = new URLSearchParams(query).toString();
-    var target = path + (search ? '?' + search : '');
-    if (!runtime || typeof runtime.navigateTo !== 'function') {
-      window.location.assign(target);
-      return Promise.resolve();
-    }
-    // 已在目标地址时不再 push，避免重复历史项；内容仍刷新一次。
-    if (window.location.pathname + window.location.search !== target) {
-      runtime.navigateTo({ path: path, query: query });
-    }
-    if (typeof runtime.refreshPage === 'function') {
-      runtime.refreshPage();
-    } else {
-      window.location.reload();
-    }
-    return Promise.resolve();
-  }
-
   /// 浏览器前进/后退回到「同 path、仅 query 不同」的地址时，SDK 不会重载页面内容，
-  /// 这里整页刷新兜底；跨页前进/后退仍交给宿主路由，避免双次渲染与状态丢失。
+  /// 这里调用运行时 `refreshPage` 重建当前页（地址由浏览器管理，不再整页刷新）；
+  /// 跨页前进/后退仍交给宿主路由，避免双次渲染与状态丢失。
   function watchQueryOnlyHistory() {
     var renderedPath = window.location.pathname;
     ['pushState', 'replaceState'].forEach(function (name) {
@@ -2872,7 +2859,7 @@
     });
     window.addEventListener('popstate', function () {
       if (window.location.pathname === renderedPath) {
-        window.location.reload();
+        refreshContent();
       } else {
         renderedPath = window.location.pathname;
       }

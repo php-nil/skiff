@@ -713,9 +713,9 @@ fn budding_boot_json_pages_are_wired_and_parse() {
 }
 
 /// budding 的 `button` 只渲染 `<button type="button">`，不消费 `to`；
-/// 页面切换必须用显式动作。同 path 只换 query 的页内跳转（容器「仅异常」）
-/// 还要解决 SDK 页面加载键不含 query 的问题：走 `skiffQueryNav` 导航后显式
-/// `refreshPage`，并对浏览器前进/后退的同 path 情况做整页刷新兜底。
+/// 页面切换必须用显式动作。同 path 只换 query 的页内跳转（容器「全部 / 仅异常」）
+/// 用内置 `navigate` 更新地址栏、再跟一个内置 `refreshPage` 重建当前页；
+/// 壳侧不再维护 `skiffQueryNav` 自定义动作。
 #[test]
 fn budding_boot_buttons_navigate_explicitly() {
     let js = include_str!("../../static/budding/budding-boot.js");
@@ -723,38 +723,38 @@ fn budding_boot_buttons_navigate_explicitly() {
         !js.contains("to: prefix +"),
         "button.props.to 不会触发导航，必须改用 click → 导航动作"
     );
-    // query 变化不会改变 SDK 的页面加载键，必须注册并下发 skiffQueryNav。
     assert!(
-        js.contains("skiffQueryNav: queryNav,"),
-        "skiffQueryNav 必须注册到自定义动作表"
-    );
-    assert!(
-        js.contains("runtime.navigateTo({ path: path, query: query });"),
-        "skiffQueryNav 必须经宿主路由更新地址栏（含 query）"
+        !js.contains("skiffQueryNav"),
+        "同 path 换 query 已由内置 navigate + refreshPage 覆盖，不得再保留自定义动作"
     );
     assert!(
         js.contains("runtime.refreshPage();"),
-        "skiffQueryNav 必须在导航后显式刷新页面内容"
+        "内容刷新必须走运行时 refreshPage"
     );
     assert!(
         js.contains("window.addEventListener('popstate'"),
         "浏览器前进/后退的同 path query 变化必须有 popstate 兜底"
     );
-    // 容器过滤按钮的服务端 schema：两个页内跳转都走 skiffQueryNav。
+    assert!(
+        js.contains("refreshContent();"),
+        "popstate 兜底应调用 refreshPage 重建当前页，而不是整页刷新"
+    );
+    // 容器过滤按钮的服务端 schema：先 navigate 再 refreshPage，全部用内建动作。
     let containers_page = include_str!("../../src/handlers/ui/containers_page.rs");
     for needle in [
-        "{ \"type\": \"skiffQueryNav\", \"props\": { \"path\": \"${prefix}/docker/containers\", \"query\": query } }",
+        r#"{ "type": "navigate", "props": { "path": "${prefix}/docker/containers", "query": query } }"#,
+        r#"{ "type": "refreshPage" }"#,
         "filter_button(\"全部\", filter != \"error\", json!({}))",
         "filter_button(\"仅异常\", filter == \"error\", json!({ \"filter\": \"error\" }))",
     ] {
         assert!(
             containers_page.contains(needle),
-            "容器过滤按钮缺少 skiffQueryNav 动作：{needle}"
+            "容器过滤按钮缺少内建导航 / 刷新动作：{needle}"
         );
     }
     assert!(
         !js.contains("url: prefix + '/docker/containers?filter=error'"),
-        "只换 query 的跳转不能再用 navigate（只会 pushState，不会重载内容）"
+        "只换 query 的跳转不能只用 navigate（只会 pushState，不会重载内容）"
     );
     // 计数与列表共用同一 filter 口径的拼装已收进 `shell.rs::page_source`。
     let routes_src = include_str!("../../src/handlers/ui/shell.rs");
@@ -1815,20 +1815,31 @@ fn budding_boot_drops_pre_r3_workarounds() {
             "菜单图标映射缺失：{name}: '{glyph}'"
         );
     }
-    // T13：高亮包已改名 @budding/code。1.9.0 的内联 `packs` 对 bundled Pack 会因
-    // 缺少 runtimeId 而拒绝注册（上游缺陷），宿主继续用 registerPack(url) 懒加载；
-    // 五个包名是登记口径，不能被悄悄删掉。
-    assert!(js.contains("registerPacks();"), "Pack 必须在 embed 前注册");
+    // T13：高亮包已改名 @budding/code。1.9.1 修复了官方 Pack 的 runtimeId 导出与
+    // 内联 Pack 类型路由，宿主改用 `packs` 选项按类型懒加载，不再全量预注册。
     assert!(
-        !js.contains("options.packs"),
-        "bundled Pack 未导出 runtimeId，不得启用内联 packs（会以重复实例拒绝注册）"
+        js.contains("options.packs = packs;"),
+        "Pack 必须通过 embed 的 packs 选项内联注册"
     );
     assert!(
-        js.contains("BuddingSDK.registerPack("),
-        "Pack 必须经 registerPack(url) 注册"
+        !js.contains("BuddingSDK.registerPack("),
+        "1.9.1 起不得再用 registerPack 全量预加载"
     );
-    for pack in ["'code'", "'terminal'", "'echarts'", "'office'", "'pdf'"] {
-        assert!(js.contains(pack), "Pack 声明缺失：{pack}");
+    assert!(
+        js.contains("namespace: 'budding'"),
+        "官方 Pack 必须声明 budding 命名空间"
+    );
+    for (pack, ty) in [
+        ("code", "code"),
+        ("terminal", "terminal"),
+        ("echarts", "chart"),
+        ("office", "office"),
+        ("pdf", "pdf"),
+    ] {
+        assert!(
+            js.contains(&format!("{pack}: '{ty}'")),
+            "Pack 类型映射缺失：{pack} → {ty}"
+        );
     }
     assert!(
         !js.contains("budding-highlight-"),
@@ -1846,6 +1857,19 @@ fn budding_boot_drops_pre_r3_workarounds() {
             .contains(r#""source": { "url": "/ui/v1/images", "params": {} }"#),
         "镜像列表应有 source 路径"
     );
+    // 1.9.1 原生字段接管尾部提示与 code 状态条，壳层不再用 CSS 压。
+    assert!(
+        kit.contains(r#"props.insert("showLoadMoreEnd".into(), json!(false))"#),
+        "游标列表必须用原生 showLoadMoreEnd 关闭尾提示"
+    );
+    assert!(
+        include_str!("../../src/handlers/ui/site_page.rs").contains(r#""showLoadMoreEnd": false"#),
+        "站点列表必须用原生 showLoadMoreEnd 关闭尾提示"
+    );
+    assert!(
+        include_str!("../../src/handlers/ui/site_page/config.rs").contains(r#""status": false"#),
+        "无语言的 code 查看器必须用原生 status 关闭状态条"
+    );
     assert!(js.contains("'/sites'"), "站点列表应有 source 路径");
     assert!(
         !js.contains("翻页交互待后续批次接入"),
@@ -1862,6 +1886,8 @@ fn budding_boot_drops_pre_r3_workarounds() {
         "bud-form-actions",
         "bud-admin__aside",
         "bud-tooltip",
+        "bud-table-load-more-end",
+        "skiff-code-no-lang",
     ] {
         assert!(
             !css.contains(gone),

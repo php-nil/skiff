@@ -24,16 +24,15 @@ const CACHE_NO_CACHE: &str = "no-cache";
 /// 入库的 budding 产物版本：文件名与 `crates/web/static/budding/budding-<ver>.min.*` 一致，
 /// 壳页引用与别名映射共用这一个来源（升级时只改这里）。
 ///
-/// 上游 2026-12-04 发布 1.9.0：主包 1,058,636 B、CSS 586,829 B，图标子集 4,753 B /
-/// woff2 4,048 B；`admin` 新增 `theme` / `brandLogo` / 节点级 `className`，
-/// `tabs(direction: vertical)` 改为原生左右布局，`form.actionsSticky` 原生吸底，
-/// 内联 `packs` 声明取代 `registerPack` 逐包注册，`embed` 回传 `{ instance }`。
-/// 分包从 `packs/*.mjs` 复制并改名为 `.min.js`（ESM）；因 bundled Pack 未导出 kernel
-/// `runtimeId`，内联 `packs` 会拒绝注册，仍用 `registerPack(url)` 懒加载（见 v64）。
-pub const BUDDING_VERSION: &str = "1.9.0";
+/// 上游 2026-12-05 发布 1.9.1：主包 1,094,170 B、CSS 590,548 B，图标子集 4,753 B /
+/// woff2 4,048 B。修复官方 Pack 身份导出（`packs/*.mjs` 重新导出 kernel `runtimeId`）
+/// 与内联 `packs` 的类型路由；`table` 新增 `showLoadMoreEnd`、`code` 新增 `status`、
+/// `source` 新增 `reloadOn`，`admin.theme` 支持内容 / 导航全量令牌。
+/// 分包从 `packs/*.mjs` 复制并改名为 `.min.js`（ESM）。
+pub const BUDDING_VERSION: &str = "1.9.1";
 
 /// 入库的包内图标字体版本（`budding-icons-<ver>.min.css` / `.woff2`）。
-pub const BUDDING_ICONS_VERSION: &str = "1.9.0";
+pub const BUDDING_ICONS_VERSION: &str = "1.9.1";
 
 /// 壳页自有资产（`skiff-shell.css` / `budding-boot.js` / `form-enter-submit.js`）的缓存版本。
 ///
@@ -144,7 +143,10 @@ pub const BUDDING_ICONS_VERSION: &str = "1.9.0";
 /// v68：插件中心三级菜单改为「已安装 / 可更新」，商店更名插件市场。
 /// v69：插件信息与管理页改用单数段 `/{p}/plugin/{id}`。
 /// v70：UI 路由地址与查询参数规范化（页面深链、`/ui/v1` 动作、`schema` / `category` / `stream`）。
-pub const SHELL_VERSION: &str = "70";
+/// v71：上游升 1.9.1——Pack 改回内联 `packs` 按类型懒加载；列表用原生 `showLoadMoreEnd`、
+///   `code` 用原生 `status`；页内 query 跳转改内置 `navigate` + `refreshPage`，
+///   删除壳侧 `skiffQueryNav` 自定义动作。
+pub const SHELL_VERSION: &str = "71";
 
 /// 稳定别名 → 版本化真实文件名：别名不复制第二份字节，只做映射（SDUI D11）。
 fn resolve_alias(rel: &str) -> String {

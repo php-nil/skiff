@@ -388,6 +388,9 @@ pub fn list_table(
         props.insert("totalPath".into(), json!("data.total"));
         props.insert("cursorPath".into(), json!("data.next_cursor"));
         props.insert("loadMoreText".into(), json!("加载更多"));
+        // 本仓列表按需加载完即结束，不再用 CSS 压「没有更多了」提示；
+        // 该文案对一次性取齐的短列表只是尾部浮字（1.9.1 原生字段）。
+        props.insert("showLoadMoreEnd".into(), json!(false));
     }
     node
 }

@@ -83,6 +83,7 @@
         "totalPath": "data.total",
         "cursorPath": "data.next_cursor",
         "loadMoreText": "加载更多",
+        "showLoadMoreEnd": false,
         "emptyText": "${!(data && data.docker_available) ? 'Docker 不可用，卷列表为空' : '还没有命名卷，创建后可在新建容器时挂载'}",
         "rowActions": [
           {

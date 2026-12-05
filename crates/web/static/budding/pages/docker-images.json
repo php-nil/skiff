@@ -83,6 +83,7 @@
         "totalPath": "data.total",
         "cursorPath": "data.next_cursor",
         "loadMoreText": "加载更多",
+        "showLoadMoreEnd": false,
         "emptyText": "${!(data && data.docker_available) ? 'Docker 不可用，镜像列表为空' : '还没有拉取镜像，拉取后新建容器或运行环境可直接使用'}",
         "rowActions": [
           {

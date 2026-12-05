@@ -1,6 +1,6 @@
 # 上游 budding 需求与建议（处理台账）
 
-> 基线：`1.9.0`（上游 2026-12-04 升版；`embed().instance`、内联 `packs`、根节点 `className` / `brandLogo`、原生纵向 `tabs`、`form.actionsSticky`）。上游回执见 [`tests/BUDDING_UPSTREAM_BACKLOG_UP.md`](../../tests/BUDDING_UPSTREAM_BACKLOG_UP.md)——**逐条答复的原文在那里**，本文只记「还要不要做、我们怎么处置」，不复制回执正文。
+> 基线：`1.9.1`（上游 2026-12-05 升版；官方 Pack 身份导出 / 内联 `packs` 类型路由修复、`table.showLoadMoreEnd`、`code.status`、`source.reloadOn`、`admin.theme` 完整令牌）。上游回执见 [`tests/BUDDING_UPSTREAM_BACKLOG_UP.md`](../../tests/BUDDING_UPSTREAM_BACKLOG_UP.md)——**逐条答复的原文在那里**，本文只记「还要不要做、我们怎么处置」，不复制回执正文。
 > 口径：§一 是上游侧事项（有回执即标状态）；§二 是宿主自己该补的（K 编号）；§三 是仍然开放、下一轮该提的。编号不复用。
 > 用法摘录见 [BUDDING_INTERACTION_CAPABILITIES.md](BUDDING_INTERACTION_CAPABILITIES.md)；接入边界见 [SDUI_BUDDING_INTEGRATION.md](SDUI_BUDDING_INTEGRATION.md)。
 
@@ -45,25 +45,7 @@
    语义与外观都不是导航；`page-tabs` 表达「已访问路由的页签」，不是单页子视图。
    宿主当前用 `btn-toggle` 的 props 组合（`variant: text` / `color: primary` / `rounded: 0`）
    兜底，**不再写自定义 CSS**；上游出组件后替换节点类型即可。
-6. **表格「没有更多了」可配置**：cursor 分页到底后固定渲染该行；数据一次取齐时宿主只能
-   用 `.bud-table-load-more-end { display:none }` 压掉。希望提供 `loadMoreEndText: false`
-   或 `showLoadMoreEnd: false`。
-7. **`code` 状态条可关**：语言 / 行数状态条没有对应字段；不指定语言时宿主仍用
-   `.bud-code__status { display:none }`。希望提供 `status: false`（或在 `readonly` 且
-   `lineNumbers:false` 时自动收起）。
-8. **出口重载键纳入 query**：`outlet` 目前只监听 `path#name + pageVersion`，`?filter=`
-   这类只改 query 的跳转不会重载页面内容；宿主只能 patch `history.pushState` 兜底
-   （`watchQueryOnlyHistory`）。希望重载键改为 `fullPath`，或在 `navigateTo` 支持
-   `reload: true`。
-9. **完整主题令牌（可选）**：admin 的 `theme` 已覆盖主色与导航 chrome，但页面底色 /
-   卡片面仍走 `--v-theme-*`；若 `theme` 能接收 `background` / `surface` / `onSurface`
-   等完整令牌，宿主可不再内联主题 CSS。
-10. **内联 `packs` 与 bundled Pack 不兼容（1.9.0 实测，阻塞）**：静态托管用
-    `packs: { code: '.../code.mjs' }` 时，加载器校验 `module.runtimeId === kernel.runtimeId`，
-    而 `packs/*.mjs` 只导出 renderers，结果报「检测到重复的 runtime/SDK 实例」并拒绝注册；
-    `*.external.mjs` 又依赖打包器解析 `@budding/kernel/renderer-sdk` / `vue` / `prismjs` 裸模块，
-    零构建宿主无法使用。建议 bundled Pack 补导出 kernel 的 `runtimeId`，或对内联 Pack 跳过
-    该校验。本项目暂继续用 `registerPack(url)`（同源懒加载，无此校验）。
+6. **出口重载键纳入 query（部分解决）**：1.9.1 新增 `source.reloadOn`，能覆盖「配置不变、数据域变化」的取数重载；但 `outlet` 仍只监听 `path#name + pageVersion`，只改 query 不会重建页面 schema。宿主当前用内置 `navigate` + `refreshPage` 声明化处理（容器过滤），并对浏览器前进/后退的同 path 情况调 `refreshPage` 兜底（`watchQueryOnlyHistory`）。
 
 ## 四、已关闭（编号不复用）
 
@@ -75,4 +57,5 @@
 | 1.8.5 新增能力 | 页脚 `submit` / `reset` 解析本层唯一表单；`confirm` 支持 `warning` / `alertdialog`；`loop` 组件替代旧 `loop` 动作 |
 | 1.8.6 新增能力 | `submitMode: "event"`、`setErrors` 动作、`ApiError.payload`、`onError` 错误快照、`testId` / `data-bud-role`、`inspectLayers()`、`@budding/schema-lint`、改名提示 |
 | 1.8.7 新增能力 | `page` 的 `content.actions` 页头主操作区（稳定锚点 `page-header` / `page-actions`）、`query-table` 替代 `crud`、表头快速筛选 / 自定义筛选、`SYNC_URL_MODES` |
-| 1.9.0 新增能力 | `embed().instance`（宿主桥不再反查 provides）、内联 `packs` 声明（零构建形态尚不可用，见 §三-10，宿主仍用 `registerPack`）、根节点 `className` / `brandLogo`、`tabs(direction: vertical)` 原生左右布局、`form.actionsSticky`、字符串裸 `/` 不再误判为正则起始符 |
+| 1.9.0 新增能力 | `embed().instance`（宿主桥不再反查 provides）、根节点 `className` / `brandLogo`、`tabs(direction: vertical)` 原生左右布局、`form.actionsSticky`、字符串裸 `/` 不再误判为正则起始符 |
+| 1.9.1 新增能力 | 官方 Pack 补导出 kernel `runtimeId` 并修复内联 `packs` 类型路由（宿主恢复按类型懒加载，不再 `registerPack` 全量预加载）；`table.showLoadMoreEnd`、`code.status`、`source.reloadOn`；`admin.theme` 支持内容 / 导航全量令牌（宿主仍用内联主题 CSS 保证首帧与登录页一致，见 09-JSON_PAGES §9.4） |

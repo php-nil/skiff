@@ -1,8 +1,6 @@
 /* 壳层补丁：只保留上游暂时没有原生字段的少数规则。
-   品牌图标、面包屑、侧栏滚动、纵向标签布局、弹窗表单吸底都已切到 1.9.0 原生能力。 */
-
-/* 列表收尾：cursor 分页到底后上游会渲染「没有更多了」，数据一次取齐的列表不需要。 */
-.bud-table-load-more-end { display: none !important; }
+   品牌图标、面包屑、侧栏滚动、纵向标签布局、弹窗表单吸底、列表收尾提示、
+   code 状态条都已切到 1.9.x 原生能力。 */
 
 /* 界面设置预设色点：白色/奶油色在浅色卡片上需要描边才分得清。 */
 .skiff-swatch {
@@ -37,6 +35,3 @@
 .bud-table th:last-child {
   min-width: 90px;
 }
-
-/* 代码查看器：不指定语言时上游仍显示底部状态条，这里收起。 */
-.skiff-code-no-lang .bud-code__status { display: none !important; }
