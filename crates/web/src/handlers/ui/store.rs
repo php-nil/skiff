@@ -32,7 +32,7 @@ pub async fn store(
     let (title, hint, all_items) = if is_docker {
         (
             "应用模板",
-            "Docker 应用模板（Compose）；本页只展示清单，安装由 Docker 页接管。",
+            "Docker 应用模板（Compose）；部署入口在 Docker → 编排的新建项目页。",
             snap.entries.apps.clone(),
         )
     } else {

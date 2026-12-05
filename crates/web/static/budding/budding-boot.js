@@ -630,6 +630,7 @@
         },
         skiffStoreInstall: storeInstall,
         skiffStoreConfirm: storeConfirm,
+        skiffStoreCancel: storeCancel,
         skiffUpgradeDownload: storeUpgradeDownload,
         skiffFormErrors: applyFormErrors,
         skiffPluginRpc: pluginRpcAction,
@@ -831,6 +832,12 @@
     var category = String(cat == null ? '' : cat).trim();
     if (category) params.set('cat', category);
     if (args.cursor) params.set('cursor', String(args.cursor));
+    // 商店分页：只在显式给 `page` 时带上，普通查询/重置默认回到第 1 页。
+    if (args.page !== undefined && args.page !== null && String(args.page) !== '') {
+      params.set('page', String(args.page));
+    }
+    // 商店刷新：强制重拉目录快照，与关键字、分类、页码互不冲突。
+    if (args.refresh) params.set('refresh', '1');
     var query = params.toString();
     window.location.href = String(args.base || location.pathname) + (query ? '?' + query : '');
   }
@@ -1995,6 +2002,10 @@
   var pendingInstall = null;
   /// 暂存的安装确认页数据；确认路由按它渲染，刷新后失效（需回商店重选）。
   var pendingConfirm = null;
+  /// 当前进行中的安装（插件 id）：防止重复点击提交两个作业（第二个会被 409 拒绝）。
+  var storeBusy = '';
+  /// 安装代次：取消时递增，让仍在轮询的旧任务结果失效（不再跳确认页/上报成功）。
+  var storeEpoch = 0;
 
 
   /// 升级包下载：复用 `/ui/v1/store/upgrades/{version}/download`，
@@ -2093,7 +2104,16 @@
       toast((args && args.install_note) || row.install_note || '该条目当前不可安装', 'warning');
       return Promise.resolve();
     }
-    toast('已提交安装任务：下载并验签 ' + name + ' ' + version + '，请稍候…', 'info');
+    if (storeBusy) {
+      toast('已有安装任务在进行中（' + storeBusy + '），请等待完成后再试。', 'warning');
+      return Promise.resolve();
+    }
+    storeBusy = name;
+    var epoch = storeEpoch;
+    toast(
+      '已提交安装任务：下载并验签 ' + name + (version ? ' ' + version : '（最新版本）') + '，请稍候…',
+      'info'
+    );
     return fetch(apiBase + '/store/plugins/' + encodeURIComponent(name) + '/install', {
       method: 'POST',
       credentials: 'same-origin',
@@ -2111,10 +2131,14 @@
       })
       .then(function (res) {
         if (res.status !== 200 || !res.body || !res.body.data || !res.body.data.job_id) {
+          storeBusy = '';
           toast(errorMessage(res), 'error');
           return;
         }
         return pollPluginJob(res.body.data.job_id).then(function (data) {
+          storeBusy = '';
+          // 等待期间用户已取消或发起了新一轮安装：丢弃这次结果，不再跳转。
+          if (epoch !== storeEpoch) return;
           var confirmation = data.result && data.result.confirmation;
           if (!confirmation) {
             toast('安装准备完成但缺少确认数据，请返回商店重试。', 'error');
@@ -2131,8 +2155,29 @@
         });
       })
       .catch(function (error) {
+        storeBusy = '';
+        // 取消后旧任务的失败不再提示，避免打断用户的新操作。
+        if (epoch !== storeEpoch) return;
         toast('安装准备失败：' + (error && error.message ? error.message : String(error)), 'error');
       });
+  }
+
+  /// 取消安装确认：清掉内存里的暂存数据再回商店。
+  ///
+  /// 只做路由跳转是不够的——`pendingInstall` 留着会让「返回」再次进入确认页，
+  /// 提交早已过期的令牌只会得到 400。
+  function storeCancel(args, ctx, runtime) {
+    pendingInstall = null;
+    pendingConfirm = null;
+    storeBusy = '';
+    storeEpoch += 1;
+    var rt = runtime || buddingRuntime();
+    if (rt && typeof rt.navigateTo === 'function') {
+      rt.navigateTo({ path: prefix + '/plugins/store' });
+    } else {
+      window.location.href = prefix + '/plugins/store';
+    }
+    return Promise.resolve();
   }
 
   function storeConfirmSchema(data) {
@@ -2176,9 +2221,7 @@
           {
             type: 'button',
             props: { text: '取消', variant: 'tonal' },
-            onEvent: {
-              click: { actions: [{ type: 'navigate', props: { url: prefix + '/plugins/store' } }] }
-            }
+            onEvent: { click: { actions: [{ type: 'skiffStoreCancel' }] } }
           }
         ]
       }
@@ -2195,7 +2238,13 @@
       toast('待确认的安装已失效，请返回商店重新发起。', 'warning');
       return Promise.resolve();
     }
+    if (storeBusy) {
+      toast('安装任务已在进行中，请等待完成。', 'warning');
+      return Promise.resolve();
+    }
     var data = pendingInstall;
+    storeBusy = data.name || data.id || '插件';
+    var epoch = storeEpoch;
     toast('已提交安装任务，正在写入插件包…', 'info');
     return fetch(apiBase + '/plugins/confirm', {
       method: 'POST',
@@ -2219,17 +2268,35 @@
       })
       .then(function (res) {
         if (res.status !== 200 || !res.body || !res.body.data || !res.body.data.job_id) {
-          toast(errorMessage(res), 'error');
+          storeBusy = '';
+          var message = errorMessage(res);
+          // 暂存包过期后重试没有意义：清掉内存态并回商店重新发起，避免反复 400。
+          if (res.status === 400 && message.indexOf('过期') >= 0) {
+            pendingInstall = null;
+            pendingConfirm = null;
+            toast(message, 'error');
+            window.location.assign(prefix + '/plugins/store');
+            return;
+          }
+          toast(message, 'error');
           return;
         }
         return pollPluginJob(res.body.data.job_id).then(function (done) {
+          storeBusy = '';
           pendingInstall = null;
           pendingConfirm = null;
+          // 等待期间用户取消/离开了确认页：安装已提交无法撤回，但不强行改写地址。
+          if (epoch !== storeEpoch) {
+            toast('插件已在后台安装完成。', 'success');
+            return;
+          }
           toast('插件已安装', 'success');
           location.assign(done.redirect_to || prefix + '/plugins/installed');
         });
       })
       .catch(function (error) {
+        storeBusy = '';
+        if (epoch !== storeEpoch) return;
         toast('安装失败：' + (error && error.message ? error.message : String(error)), 'error');
       });
   }

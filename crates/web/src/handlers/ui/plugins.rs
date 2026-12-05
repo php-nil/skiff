@@ -179,7 +179,7 @@ pub async fn plugin_confirm(
     let path = incoming.join(format!("{token}.wbpkg"));
     if path.parent() != Some(incoming.as_path()) || !path.exists() {
         return Err(ApiError(AppError::BadRequest(
-            "上传文件已过期，请重新上传".into(),
+            "安装包已过期，请重新上传或返回商店重新发起".into(),
         )));
     }
     let trust = handlers::plugins::verify_for_confirm(&state, &path).map_err(ApiError)?;

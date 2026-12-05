@@ -141,7 +141,8 @@ pub const BUDDING_ICONS_VERSION: &str = "1.9.0";
 ///   修登录页「框内套框」与浮动标签落回框内压住输入值；不升版本旧 CSS 继续缓存一年。
 /// v66：插件安装改任务化后，行操作显式下传 `${name}` 等字段并兼容多种行作用域；
 ///   确认页对缺失数组做兜底，旧脚本缓存不再复用。
-pub const SHELL_VERSION: &str = "66";
+/// v67：商店分页透传 `page`、新增目录刷新与空筛重置、取消确认清理暂存并作废旧轮询。
+pub const SHELL_VERSION: &str = "67";
 
 /// 稳定别名 → 版本化真实文件名：别名不复制第二份字节，只做映射（SDUI D11）。
 fn resolve_alias(rel: &str) -> String {

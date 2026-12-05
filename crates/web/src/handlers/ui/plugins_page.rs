@@ -33,6 +33,7 @@ pub fn plugins_schema(data: &Value, tab: &str) -> Value {
                 kit::link(&installed, "${prefix}/plugins/installed"),
                 kit::link("发现", "${prefix}/plugins/discover"),
                 kit::link("可更新", "${prefix}/plugins/updates"),
+                kit::link("插件商店", "${prefix}/plugins/store"),
             ],
         ),
         json!({ "type": "card", "content": { "body": [kit::text_line(format!(
@@ -46,7 +47,12 @@ pub fn plugins_schema(data: &Value, tab: &str) -> Value {
         body.push(kit::alert(
             "info",
             "发现",
-            "上传已验签 .wbpkg 尚未原生渲染；商店安装已可用。旧版发现页不再作为入口。",
+            "已验证目录条目可直接从插件商店安装（下载 → 验签 → 权限确认）；上传 .wbpkg 尚未原生渲染。",
+        ));
+        body.push(kit::action_button(
+            "前往插件商店",
+            vec![json!({ "type": "navigate", "props": { "url": "${prefix}/plugins/store" } })],
+            "tonal",
         ));
         return kit::page("插件中心", "发现", body);
     }
@@ -66,9 +72,13 @@ pub fn plugins_schema(data: &Value, tab: &str) -> Value {
     }
 
     if plugins.is_empty() {
-        body.push(json!({ "type": "card", "content": { "body": [
-            kit::text_line("还没有安装插件；到「发现」上传已验签的 .wbpkg。")
-        ] } }));
+        body.push(kit::card(
+            "还没有插件",
+            vec![
+                kit::text_line("到插件商店选择已验证的插件安装。"),
+                kit::link("前往插件商店", "${prefix}/plugins/store"),
+            ],
+        ));
     } else {
         for p in &plugins {
             body.push(plugin_card(p, can_admin, can_admin));

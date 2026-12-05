@@ -13,6 +13,7 @@ use serde_json::{json, Value};
 fn filter_form(
     keyword: &str,
     category: &str,
+    page: i64,
     categories: &[Value],
     base: &str,
     scope: &str,
@@ -34,6 +35,17 @@ fn filter_form(
         ],
         "content": {
             "actions": [
+                {
+                    "type": "button",
+                    "props": { "text": "刷新目录", "variant": "text" },
+                    "action": {
+                        "type": "skiffSearch",
+                        "props": {
+                            "base": base, "scope": scope, "q": keyword, "cat": category,
+                            "page": page.to_string(), "refresh": "1"
+                        }
+                    }
+                },
                 {
                     "type": "button",
                     "props": { "text": "重置", "variant": "text" },
@@ -106,7 +118,7 @@ pub fn store_schema(data: &Value, prefix: &str, scope: &str) -> Value {
                     v
                 }
             }),
-            format!("条目总数：{}", num(data, "/total")),
+            format!("匹配条目：{}", num(data, "/total")),
             format!(
                 "公钥已配置：{}",
                 if flag(data, "/key_configured") {
@@ -125,12 +137,29 @@ pub fn store_schema(data: &Value, prefix: &str, scope: &str) -> Value {
     };
     let keyword = text(data, "/q");
     let category = text(data, "/cat");
+    let page = num(data, "/page").max(1);
     let categories = data
         .get("categories")
         .and_then(Value::as_array)
         .cloned()
         .unwrap_or_default();
-    body.push(filter_form(keyword, category, &categories, &base, scope));
+    body.push(filter_form(
+        keyword,
+        category,
+        page,
+        &categories,
+        &base,
+        scope,
+    ));
+    if is_docker {
+        body.push(kit::flex(
+            json!({ "gap": 12, "wrap": true, "align": "center" }),
+            vec![kit::link(
+                "前往 Docker 编排（新建项目）",
+                format!("{prefix}/docker/compose"),
+            )],
+        ));
+    }
 
     let can_install = !is_docker && flag(data, "/can_install");
     if let Some(sections) = data.get("sections").and_then(Value::as_array) {
@@ -142,10 +171,33 @@ pub fn store_schema(data: &Value, prefix: &str, scope: &str) -> Value {
                 .unwrap_or_default();
             let mut table_body = Vec::new();
             if items.is_empty() {
-                table_body.push(kit::text_line(format!(
-                    "{}暂无条目",
-                    text(section, "/title")
-                )));
+                let filtered = !keyword.is_empty() || !category.is_empty();
+                if filtered {
+                    let mut parts = Vec::new();
+                    if !keyword.is_empty() {
+                        parts.push(format!("关键字「{keyword}」"));
+                    }
+                    if !category.is_empty() {
+                        parts.push(format!("分类「{category}」"));
+                    }
+                    table_body.push(kit::text_line(format!(
+                        "没有匹配{}的条目。",
+                        parts.join(" + ")
+                    )));
+                    table_body.push(kit::action_button(
+                        "清除筛选",
+                        vec![json!({
+                            "type": "skiffSearch",
+                            "props": { "base": base, "scope": scope, "q": "", "cat": "", "page": "1" }
+                        })],
+                        "tonal",
+                    ));
+                } else {
+                    table_body.push(kit::text_line(format!(
+                        "{}暂无条目",
+                        text(section, "/title")
+                    )));
+                }
             } else {
                 let mut table = kit::table(
                     json!([
@@ -167,7 +219,7 @@ pub fn store_schema(data: &Value, prefix: &str, scope: &str) -> Value {
                     // 行操作拿不到整行数据，必须显式把安装需要的字段按 `${字段}` 传下去；
                     // 否则 `args.name` 是 undefined，请求会变成 `/store/plugins/undefined/install`。
                     table["props"]["rowActions"] = json!([kit::action_button(
-                        "安装 / 升级",
+                        "${action}",
                         vec![json!({
                             "type": "skiffStoreInstall",
                             "props": {
@@ -192,7 +244,6 @@ pub fn store_schema(data: &Value, prefix: &str, scope: &str) -> Value {
     }
 
     // 翻页：整页跳转，保留关键字、分类与 scope。
-    let page = num(data, "/page").max(1);
     let pages = num(data, "/pages").max(1);
     if pages > 1 {
         let mut actions = Vec::new();
@@ -332,5 +383,70 @@ mod tests {
         assert!(text.contains("\"name\":\"${name}\""), "{text}");
         assert!(text.contains("\"version\":\"${version}\""), "{text}");
         assert!(text.contains("\"type\":\"skiffStoreInstall\""), "{text}");
+        // 行按钮文案随条目状态在「安装 / 升级」之间切换。
+        assert!(text.contains("\"text\":\"${action}\""), "{text}");
+    }
+
+    /// 分页必须把目标页码显式下传：`skiffSearch` 之前只读 q/cat，点「下一页」会
+    /// 丢掉 page 回到第 1 页。刷新按钮则要带 `refresh=1` 并保留当前筛选。
+    #[test]
+    fn pagination_and_refresh_pass_page_and_refresh() {
+        let data = json!({
+            "state": { "code": "cached", "label": "缓存" },
+            "channel": "stable",
+            "seq": 3,
+            "can_install": false,
+            "q": "demo",
+            "cat": "tool",
+            "page": 2,
+            "pages": 3,
+            "total": 60,
+            "sections": [],
+            "upgrade": null
+        });
+        let schema = store_schema(&data, "/p", "plugins");
+        let text = serde_json::to_string(&schema).unwrap();
+        assert!(text.contains("\"page\":\"3\""), "{text}");
+        assert!(text.contains("\"page\":\"1\""), "{text}");
+        assert!(text.contains("\"refresh\":\"1\""), "{text}");
+        assert!(text.contains("\"q\":\"demo\""), "{text}");
+        assert!(text.contains("\"cat\":\"tool\""), "{text}");
+    }
+
+    /// 筛选无结果时不能只说「暂无条目」，要提示是筛选造成的并给一键清除。
+    #[test]
+    fn empty_filtered_section_offers_reset() {
+        let data = json!({
+            "state": { "code": "fresh", "label": "最新" },
+            "channel": "stable",
+            "q": "zzz",
+            "cat": "tool",
+            "page": 1,
+            "pages": 1,
+            "total": 0,
+            "sections": [{ "title": "插件", "hint": "", "installable": false, "items": [] }],
+            "upgrade": null
+        });
+        let schema = store_schema(&data, "/p", "plugins");
+        let text = serde_json::to_string(&schema).unwrap();
+        assert!(text.contains("没有匹配"), "{text}");
+        assert!(text.contains("清除筛选"), "{text}");
+    }
+
+    /// Docker 页是只读清单，必须给出去编排页的入口，避免用户停在空列表上。
+    #[test]
+    fn docker_scope_links_to_compose() {
+        let data = json!({
+            "state": { "code": "fresh", "label": "最新" },
+            "channel": "stable",
+            "page": 1,
+            "pages": 1,
+            "total": 0,
+            "sections": [],
+            "upgrade": null
+        });
+        let schema = store_schema(&data, "/p", "docker_apps");
+        let text = serde_json::to_string(&schema).unwrap();
+        assert!(text.contains("/p/docker/compose"), "{text}");
     }
 }
