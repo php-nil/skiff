@@ -86,7 +86,11 @@ pub fn sites_page_schema(
     let row_url = format!("{prefix}/sites/${{id}}");
     let mut table = json!({
         "type": "table",
-        "source": { "url": format!("{}/sites", kit::API_BASE), "params": {} },
+        "source": {
+            "url": format!("{}/sites", kit::API_BASE),
+            "params": {},
+            "dataPath": "data"
+        },
         "props": {
             "items": [],
             "columns": [
@@ -104,9 +108,6 @@ pub fn sites_page_schema(
             "emptyText": "还没有站点，创建后会生成整站目录、nginx vhost 与 PHP 探针",
             "paging": "cursor",
             "cursorParam": "cursor",
-            "itemsPath": "data.items",
-            "totalPath": "data.total",
-            "cursorPath": "data.next_cursor",
             "loadMoreText": "加载更多",
             "showLoadMoreEnd": false
         },

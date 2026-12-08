@@ -380,13 +380,17 @@ pub fn list_table(
     opts: TableOpts,
 ) -> Value {
     let mut node = table(columns, json!([]), row_key, opts);
-    node["source"] = json!({ "url": format!("{API_BASE}{path}"), "params": params });
+    // 1.9.4 起 table 远程模式只读节点数据域的约定键 `items` / `total` / `next_cursor`，
+    // 旧的 `props.itemsPath` / `totalPath` / `cursorPath` 已不再生效；用
+    // `source.dataPath = "data"` 把接口的 `data` 整段写进节点数据域。
+    node["source"] = json!({
+        "url": format!("{API_BASE}{path}"),
+        "params": params,
+        "dataPath": "data"
+    });
     if let Some(props) = node.get_mut("props").and_then(|p| p.as_object_mut()) {
         props.insert("paging".into(), json!("cursor"));
         props.insert("cursorParam".into(), json!("cursor"));
-        props.insert("itemsPath".into(), json!("data.items"));
-        props.insert("totalPath".into(), json!("data.total"));
-        props.insert("cursorPath".into(), json!("data.next_cursor"));
         props.insert("loadMoreText".into(), json!("加载更多"));
         // 本仓列表按需加载完即结束，不再用 CSS 压「没有更多了」提示；
         // 该文案对一次性取齐的短列表只是尾部浮字（1.9.1 原生字段）。

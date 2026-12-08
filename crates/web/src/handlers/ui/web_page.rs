@@ -349,7 +349,9 @@ fn install_steps_table(auto_refresh: bool) -> Value {
         // 进行中按 2 秒轮询：由框架统一驱动，节点隐藏或离开页面时自动停止。
         table["source"]["autoRefresh"] = json!(2000);
     }
-    table["props"]["itemsPath"] = json!("data.steps");
+    // 1.9.4 起 table 只读节点数据域的 `items`；安装步骤接口返回的是 `data.steps`，
+    // 先用 dataPath 取 `data`，再把 `steps` 改名为 `items`（旧的 props.itemsPath 已失效）。
+    table["source"]["write"] = json!({ "rename": { "steps": "items" } });
     table["props"]["pagination"] = json!(false);
     table["props"]["paging"] = json!(null);
     table
@@ -944,7 +946,8 @@ mod tests {
             .find(|n| n["type"] == "table")
             .expect("进行中必须给出步骤表");
         assert_eq!(table["source"]["autoRefresh"], json!(2000));
-        assert_eq!(table["props"]["itemsPath"], json!("data.steps"));
+        assert_eq!(table["source"]["dataPath"], json!("data"));
+        assert_eq!(table["source"]["write"]["rename"]["steps"], json!("items"));
         assert!(card_titles(&page).iter().all(|t| t != "最近一次安装"));
         assert!(
             action_labels(&page).is_empty(),

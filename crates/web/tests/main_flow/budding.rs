@@ -697,8 +697,8 @@ fn budding_boot_json_pages_are_wired_and_parse() {
         );
         assert_eq!(table["source"]["url"], api, "{name} 表格取数地址");
         assert_eq!(
-            table["props"]["itemsPath"], "data.items",
-            "{name} 表格行路径必须对齐 /ui/v1 信封"
+            table["source"]["dataPath"], "data",
+            "{name} 必须用 source.dataPath 对齐 /ui/v1 信封（1.9.4 的 table 只读数据域 items/total）"
         );
         let actions = table["props"]["rowActions"][0]["onEvent"]["click"]["actions"]
             .as_array()

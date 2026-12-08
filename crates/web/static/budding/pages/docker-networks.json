@@ -66,7 +66,7 @@
     {
       "type": "table",
       "id": "docker-networks-table",
-      "source": { "url": "/ui/v1/networks", "params": {} },
+      "source": { "url": "/ui/v1/networks", "params": {}, "dataPath": "data" },
       "props": {
         "columns": [
           { "key": "name", "label": "名称" },
@@ -83,9 +83,6 @@
         "density": "compact",
         "paging": "cursor",
         "cursorParam": "cursor",
-        "itemsPath": "data.items",
-        "totalPath": "data.total",
-        "cursorPath": "data.next_cursor",
         "loadMoreText": "加载更多",
         "showLoadMoreEnd": false,
         "emptyText": "${!(data && data.docker_available) ? 'Docker 不可用，网络列表为空' : '还没有自定义网络，需要隔离或固定子网时创建'}",
