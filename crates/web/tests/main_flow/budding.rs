@@ -1854,7 +1854,7 @@ fn budding_boot_drops_pre_r3_workarounds() {
     );
     assert!(
         include_str!("../../static/budding/pages/docker-images.json")
-            .contains(r#""source": { "url": "/ui/v1/images", "params": {} }"#),
+            .contains(r#""source": { "url": "/ui/v1/images", "params": {}, "dataPath": "data" }"#),
         "镜像列表应有 source 路径"
     );
     // 1.9.1 原生字段接管尾部提示与 code 状态条，壳层不再用 CSS 压。
