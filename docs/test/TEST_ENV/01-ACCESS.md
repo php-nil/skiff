@@ -19,8 +19,8 @@
 
 | 项 | 值 |
 | --- | --- |
-| URL | `http://10.10.15.4:18080/3h33qphq/login`（**形态三：直接明文 HTTP，仅限内网**） |
-| 入口前缀 | 随机 8 位，**每次重装可能变化**；当前 `3h33qphq`（2026-12-03 还原后干净重装生成，后续就地升级未变） |
+| URL | `http://10.10.15.4:18080/75ey899r/login`（**形态三：直接明文 HTTP，仅限内网**） |
+| 入口前缀 | 随机 8 位，**每次重装可能变化**；当前 `75ey899r`（2026-12-08 还原后干净重装生成） |
 | 前缀读取 | 测试机执行 `journalctl -u skiff -n 50 --no-pager \| grep 安全入口`，或登录后查看设置页；不要沿用旧记录直接试 |
 | 明文通道（形态三，当前） | `listen="0.0.0.0:18080"` + `tls_enabled=false` + `allow_insecure_http=true`（**安装后人工追加**：安装脚本只写 `listen` + `tls_enabled`，`allow_insecure_http` 与插件安装要用的 `allow_reduced_sandbox` 均需人工补，见 §6.2 裸奔防护）；**无转发层**，直连 18080。Cookie 名 `skiff_dev_session`（无 `Secure`）。**仅供内网验证，勿对外暴露**。安装**还需人工追加** `allow_reduced_sandbox = true`（必须在 `[catalog]` 段之前，追加到文件末尾会被 TOML 解析成 `[catalog]` 的未知字段而启动失败）——本机 landlock 检测未通过，7 个官方插件不放开就一律拒装 |
 | 证书 | 本轮全新安装未生成 TLS 证书（`tls_enabled=false`）；历史自签证书路径与 SAN 见 §2.1，需要 TLS 时按形态一/二重新生成或回切 |

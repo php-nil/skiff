@@ -11,7 +11,7 @@
 | 机器地址、面板 URL、入口前缀、TLS 形态、管理员账号与口令文件、SSH | [01-ACCESS.md](TEST_ENV/01-ACCESS.md) | **唯一坐标来源**，含三种 TLS 形态的回切路径 |
 | 当前生效部署（版本、二进制与资产摘要、现网保留现场） | [02-DEPLOY_STATE.md](TEST_ENV/02-DEPLOY_STATE.md) | 只保留当前一轮；旧轮次进部署流水 |
 | 历史部署流水 | [03-DEPLOY_LOG.md](TEST_ENV/03-DEPLOY_LOG.md) | 一行一轮：日期 / 场景 / 版本坐标 / 结论 |
-| 验收结论 | [04-ACCEPTANCE.md](TEST_ENV/04-ACCEPTANCE.md) | 当前轮 + 最近两轮完整结论 + 历史轮次台账 |
+| 验收结论 | [04-ACCEPTANCE.md](TEST_ENV/04-ACCEPTANCE.md) | 当前轮 + 最近两轮完整结论；更早轮次见 [04-ACCEPTANCE/01-ARCHIVE.md](TEST_ENV/04-ACCEPTANCE/01-ARCHIVE.md) |
 | 工具链验收、数据备份与清理 | [05-TOOLCHAIN-DATA.md](TEST_ENV/05-TOOLCHAIN-DATA.md) | `skiff-server` publish / sync、库与备份 |
 
 ## 维护规则

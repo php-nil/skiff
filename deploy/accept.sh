@@ -373,10 +373,10 @@ group_b() {
     code=$(curl -s -o /dev/null -b "$JAR" -w '%{http_code}' \
         -H 'content-type: application/json' -H 'x-csrf-token: bogus' \
         -d "{\"old_password\":\"$PW\",\"new_password\":\"whatever-123\",\"confirm_password\":\"whatever-123\"}" \
-        "$BASE/ui/v1/settings/password")
+        "$BASE/ui/v1/account/password")
     assert_eq B5 "改密缺/错 CSRF 被拒" "$code" "403"
 
-    code=$(curl -s -o "$TMP/settings.json" -b "$JAR" -c "$JAR" -w '%{http_code}' "$BASE/ui/v1/settings")
+    code=$(curl -s -o "$TMP/settings.json" -b "$JAR" -c "$JAR" -w '%{http_code}' "$BASE/ui/v1/settings/security")
     assert_eq B3a "GET 设置数据" "$code" "200"
     csrf2=$(curl -s -b "$JAR" "$BASE/ui/v1/session" \
         | sed -n 's/.*"csrf_token":"\([^"]*\)".*/\1/p' | head -1)
@@ -386,7 +386,7 @@ group_b() {
     code=$(curl -s -o "$TMP/b3.json" -b "$JAR" -c "$JAR" \
         -H 'content-type: application/json' -H "x-csrf-token: $csrf2" \
         -d "{\"old_password\":\"$PW\",\"new_password\":\"$NEW\",\"confirm_password\":\"$NEW\"}" \
-        -w '%{http_code}' "$BASE/ui/v1/settings/password")
+        -w '%{http_code}' "$BASE/ui/v1/account/password")
     assert_eq B3c "改密成功" "$code" "200"
     if [ -f "$DATA_DIR/initial-admin.txt" ]; then
         fail B3d "改密后 initial-admin.txt 删除" "文件仍在"
@@ -417,7 +417,7 @@ group_b() {
     code=$(curl -s -o "$TMP/b3g.json" -b "$JAR" -c "$JAR" \
         -H 'content-type: application/json' -H "x-csrf-token: $csrf4" \
         -d "{\"old_password\":\"$NEW\",\"new_password\":\"$PW\",\"confirm_password\":\"$PW\"}" \
-        -w '%{http_code}' "$BASE/ui/v1/settings/password")
+        -w '%{http_code}' "$BASE/ui/v1/account/password")
     assert_eq B3g "口令改回（不留无已知口令的机器）" "$code" "200"
 
     if [ "$WITH_RATE_LIMIT" -eq 1 ]; then

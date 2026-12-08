@@ -6,35 +6,38 @@
 
 ## 5. 当前部署
 
-> **2026-12-05 08:40 就地升级：商店 UI 交互修正（当前；包 head `777d7f2`）**
-> - 背景：修复商店翻页总回第 1 页、缺「刷新目录」、筛选空态无引导、确认页「取消」残留
->   暂存、重复点击重复提交、过期令牌无回收、Docker 分区无编排入口，以及插件中心缺商店
->   入口等交互缺陷。
-> - **包**：Release run `47454944103`（dispatch head `777d7f2`，`publish=true`、`release_tag=v0.1.0`）
->   amd64 **16,302,305 B** `51c32cc560b58223a3d3114934fdcaa84d0b3296e23c56492cb8d8390d58964e`（测试机侧车校验 OK）。
-> - **升级**：`sh install.sh --no-start` exit 0 → active；前缀 `3h33qphq`、`/etc/skiff/config.toml`
->   逐字节保留（`e37b056b…85023`）；`/healthz` 200；登录页引用 `?v=67`。
-> - **部署验收**：`GET /ui/v1/store?scope=plugins&with_schema=true` 含「刷新目录」「匹配条目」
->   与 `page`；空筛选出「没有匹配…」+「清除筛选」；Docker 分区出「前往 Docker 编排（新建项目）」；
->   插件中心页签含「插件商店」、发现页空态出「前往插件商店」；
->   `POST /store/plugins/com.skiff.cron/install` → 准备作业 succeeded → `POST /plugins/confirm`
->   → 安装作业 succeeded（`redirect_to=/3h33qphq/plugins/installed`）；过期令牌 400 新文案；
->   并发重复提交 409。
-> - **访问**：`http://10.10.15.4:18080/3h33qphq/login`，用户 `admin`，口令见测试机
->   `/root/iter/admin-pw.txt`（沿用）。
+> **2026-12-08 23:10 还原后干净首装：上游 budding 1.9.4 同步（当前；包 head `cb328f4`）**
+> - 背景：上游 `catalogVersion=1.9.4`（新增 `status` / `badge` 组件与 `redirect.to.replace`；
+>   `loop` 自 1.9.3 起弃用），同步主包 / CSS / Pack / 图标并升 `BUDDING_VERSION`。
+> - **包**：Release run `48086644923`（dispatch head `cb328f4`，`publish=true`、
+>   `release_tag=v0.1.0`）amd64 **16,343,163 B**
+>   `f1a167335c22d83b5fda32e595a2572b2398a13f68daa73869c1ef4f229d08c7`（测试机侧车校验 OK）。
+> - **安装**：测试机还原（无 `/www/skiff`、无 baseline，Docker 29.7.2 保留）→
+>   `sh install.sh --listen 0.0.0.0:18080 --tls off --no-start` exit 0 →
+>   手工补 `allow_insecure_http` / `allow_reduced_sandbox` 与 `[catalog]` → `systemctl start skiff`；
+>   前缀 `75ey899r`，`/etc/skiff/config.toml` `a0fefa8b…65ed`。
+> - **部署验收**：`/healthz` 200；登录页与壳页引用 `budding-1.9.4.min.{js,css}`、
+>   `data-budding-version="1.9.4"`；`accept.sh` **45 PASS / 0 FAIL / 5 SKIP**；
+>   28 个菜单页壳页与页面 schema 全 200，8 个插件视图 schema 全 200；
+>   5 个 Pack + 图标字体资产 200 且 Pack 均含 `runtimeId`。
+> - **未闭环**：浏览器自动化平台返回 “Browser guest is not ready”，本轮未做真实点按与截图；
+>   OpenResty 镜像 `docker.io` 连接超时，站点创建 / Web 运行环境未验；realm 无 `endpoints`
+>   配置会按设计启动失败，已 `plugin disable`。
+> - **访问**：`http://10.10.15.4:18080/75ey899r/login`，用户 `admin`，口令见测试机
+>   `/root/iter/admin-pw.txt`。
 > - 更早的部署轮次见 [03-DEPLOY_LOG.md](03-DEPLOY_LOG.md)。
 
 ## 6. Release 资产台账（当前资产；历史坐标见 03-DEPLOY_LOG.md）
 
 测试期只有 `v0.1.0` 一个 tag，**每次 dispatch 都用 `--clobber` 覆盖同一 Release 的同名资产**，因此「某轮的资产 sha」只在该轮有效；对比历史请查 [03-DEPLOY_LOG.md](03-DEPLOY_LOG.md) 的坐标表。
 
-- **当前资产来源**：Release run `47454944103`（dispatch `ref=main`，head `777d7f2`，`publish=true`、`release_tag=v0.1.0`），success；资产覆盖于 2026-12-05 00:38（UTC）左右。
-- **tag 与资产不同源**：tag `v0.1.0` 仍指向 `ef7058b2cdc622f300cdc97c4466e482d105740c`，与资产构建提交（`777d7f2`）不同——这是「不移动 tag + dispatch 覆盖资产」的约定结果。
-- 上一轮 head `5689f25` 的资产已被当前 run 覆盖，历史坐标见 03-DEPLOY_LOG.md。
+- **当前资产来源**：Release run `48086644923`（dispatch `ref=main`，head `cb328f4`，`publish=true`、`release_tag=v0.1.0`），success；资产覆盖于 2026-12-08 15:05（UTC）左右。
+- **tag 与资产不同源**：tag `v0.1.0` 仍指向 `ef7058b2cdc622f300cdc97c4466e482d105740c`，与资产构建提交（`cb328f4`）不同——这是「不移动 tag + dispatch 覆盖资产」的约定结果。
+- 上一轮 head `777d7f2` 的资产已被当前 run 覆盖，历史坐标见 03-DEPLOY_LOG.md。
 
 | 资产 | 大小 | sha256 |
 | --- | --- | --- |
-| `skiff-0.1.0-x86_64-unknown-linux-musl.tar.gz` | 16,302,305 B | `51c32cc560b58223a3d3114934fdcaa84d0b3296e23c56492cb8d8390d58964e`（head `777d7f2`） |
+| `skiff-0.1.0-x86_64-unknown-linux-musl.tar.gz` | 16,343,163 B | `f1a167335c22d83b5fda32e595a2572b2398a13f68daa73869c1ef4f229d08c7`（head `cb328f4`） |
 | `skiff-0.1.0-x86_64-unknown-linux-musl.tar.gz.sha256` | 111 B | 侧车，内容即上一行摘要 |
 | `skiff-0.1.0-aarch64-unknown-linux-musl.tar.gz` | 本轮已构建并覆盖资产，未下载实测 | 见 Release `checksums.txt` |
 
