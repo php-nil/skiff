@@ -10,8 +10,9 @@
 
 - **前置与安装（通过）**：测试机还原（无 `/www/skiff`、无 baseline，Docker 29.7.2 保留）→ 直连 GitHub Release → 侧车 `sha256sum -c` OK → `sh install.sh --listen 0.0.0.0:18080 --tls off --no-start` exit 0 → 手工补 `allow_insecure_http` / `allow_reduced_sandbox` / `[catalog]` → `systemctl start skiff`；新前缀 `75ey899r`、`config.toml` `a0fefa8b…65ed`、`/healthz` 200。
 - **产物与契约（通过）**：登录页/壳页引用 `budding-1.9.4.min.js|css?v=1.9.4`、`budding-icons-1.9.4.*`、`data-budding-version="1.9.4"`，无 `1.9.1` 残留；主包 1,113,974 B / CSS 592,750 B；5 个 Pack 与图标全部 200，Pack 均含 `runtimeId`；1.9.1 → 1.9.4 导出面（`embed` / `registerPack` / `VERSION`）逐项一致。
-- **页面与接口（通过）**：`accept.sh` **45 PASS / 0 FAIL / 5 SKIP**；按 `/ui/v1/menu` 实际 href 逐项请求，28 个壳页 200；页面 schema（overview / sites / runtimes / web / docker / compose / store / tasks / audit / files / settings）全 200，组件类型均在 1.9.4 catalog 或宿主自定义动作内，`loop` 使用数 0；8 个官方插件视图 schema 全 200。
-- **插件（通过/受限）**：8 个官方包安装成功；monitor/guard running，其余 installed；realm 无 `endpoints` 配置时按设计立即退出，已 `plugin disable`；OpenResty 镜像 `docker.io` 连接超时，站点创建与 Web 运行环境未验。
+- **页面与接口（通过）**：`accept.sh` **45 PASS / 0 FAIL / 5 SKIP**；按 `/ui/v1/menu` 实际 href 逐项请求，28 个壳页 + 站点详情壳页 200；页面 schema（overview / sites / runtimes / web / docker / compose / store / tasks / audit / files / settings）全 200，组件类型均在 1.9.4 catalog 或宿主自定义动作内，`loop` 使用数 0；8 个官方插件视图 schema 全 200。
+- **站点与 Web（通过）**：Docker Hub 直连超时，改用 `docker.1ms.run` 拉取登记 digest `2cb90d…` 后，Web 运行环境安装成功（OpenResty 1.31.8.1 running）；新建 `test-budding.local` 静态站返回 200，站点详情 env/domains/config/ssl/backup/logs 六个 tab schema 全 200，访问日志端点 200。
+- **插件（通过/受限）**：8 个官方包安装成功；monitor/guard running，其余 installed；realm 无 `endpoints` 配置时按设计立即退出，已 `plugin disable`。
 - **修复（通过）**：`accept.sh` B 组仍用旧路由 `/ui/v1/settings`、`/ui/v1/settings/password`，改为 `/ui/v1/settings/security`、`/ui/v1/account/password` 后 B 组 15/15 PASS。
 - **未做**：浏览器自动化平台返回 “Browser guest is not ready”，未做真实点按、截图与 console 断言；本轮结论为 HTTP + Schema + 静态契约级，不替代浏览器复核。
 

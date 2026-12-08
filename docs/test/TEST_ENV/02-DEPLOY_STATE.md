@@ -20,9 +20,11 @@
 >   `data-budding-version="1.9.4"`；`accept.sh` **45 PASS / 0 FAIL / 5 SKIP**；
 >   28 个菜单页壳页与页面 schema 全 200，8 个插件视图 schema 全 200；
 >   5 个 Pack + 图标字体资产 200 且 Pack 均含 `runtimeId`。
+> - **补充验证**：Docker Hub 直连超时，改用 `docker.1ms.run` 拉取登记 digest
+>   `2cb90d…` 并打 tag，Web 运行环境安装成功（OpenResty 1.31.8.1 running）；
+>   新建 `test-budding.local` 静态站返回 200，详情 6 个 tab schema 全 200。
 > - **未闭环**：浏览器自动化平台返回 “Browser guest is not ready”，本轮未做真实点按与截图；
->   OpenResty 镜像 `docker.io` 连接超时，站点创建 / Web 运行环境未验；realm 无 `endpoints`
->   配置会按设计启动失败，已 `plugin disable`。
+>   realm 无 `endpoints` 配置会按设计启动失败，已 `plugin disable`。
 > - **访问**：`http://10.10.15.4:18080/75ey899r/login`，用户 `admin`，口令见测试机
 >   `/root/iter/admin-pw.txt`。
 > - 更早的部署轮次见 [03-DEPLOY_LOG.md](03-DEPLOY_LOG.md)。
