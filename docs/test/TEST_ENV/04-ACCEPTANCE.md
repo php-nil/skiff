@@ -4,9 +4,18 @@
 
 ---
 
-## 8. 最近一次验收结论（截至 2026-12-08 23:10：budding 1.9.4 同步）
+## 8. 最近一次验收结论（截至 2026-12-09 06:35：1.9.4 表格/主题/realm 修复）
 
-**2026-12-08 还原后干净首装（当前包 head `cb328f4` / 16,343,163 B / `f1a16733…08c7`）：budding 1.9.4 PASS（部署级）**
+**2026-12-09 就地升级（当前包 head `4e6a6f3` / 16,343,943 B / `b95a4e56…91ce`）：浏览器 + 插件闭环 PASS**
+
+- **升级（通过）**：测试机侧车 `sha256sum -c` OK → 包内 `install.sh --no-start` exit 0 → `systemctl restart skiff`；服务 `active`、`/healthz` 200；前缀仍 `75ey899r`，就地升级不覆盖 `config.toml`；登录页引用 `budding-1.9.4.min.{js,css}`。
+- **部署级（通过）**：`accept.sh` **49 PASS / 0 FAIL / 3 SKIP**（SKIP 为装后端口占用、initial-admin 已删、未开登录限流）。
+- **表格数据域（通过，浏览器）**：网站列表显示 `test-budding.local`；Docker 容器 1 行、镜像 4 行、网络 3 行、卷正确空态；作业中心与审计日志表格均有行，分页/行操作正常渲染。
+- **主题（通过，浏览器 + 截图）**：「灯塔」下侧栏与内容区均为深色，`.bud-admin` 背景 `rgb(25,27,26)`、表面变量 `25,27,26`；切回「深潜」后浅色内容区 `rgb(255,255,255)`；全程 console 0 消息。
+- **realm 插件（通过，端到端）**：空 `endpoints` 时 `running` 并输出空闲日志（不再失败熔断）；写 `not-json` 后 `degraded` 且日志给出合法 JSON 报错；写入 `[{"listen":"127.0.0.1:10022","remote":"127.0.0.1:22"}]` 后看门狗自动重启、状态回到 `running`，宿主 `127.0.0.1:10022` 监听并返回 `SSH-2.0-OpenSSH_10.0p2` banner。
+- **产品反馈**：`accept.sh` 的 SKIP 项与预期一致，无新增待决策问题。
+
+**2026-12-08 还原后干净首装（上一包 head `cb328f4` / 16,343,163 B / `f1a16733…08c7`）：budding 1.9.4 PASS（部署级）**
 
 - **前置与安装（通过）**：测试机还原（无 `/www/skiff`、无 baseline，Docker 29.7.2 保留）→ 直连 GitHub Release → 侧车 `sha256sum -c` OK → `sh install.sh --listen 0.0.0.0:18080 --tls off --no-start` exit 0 → 手工补 `allow_insecure_http` / `allow_reduced_sandbox` / `[catalog]` → `systemctl start skiff`；新前缀 `75ey899r`、`config.toml` `a0fefa8b…65ed`、`/healthz` 200。
 - **产物与契约（通过）**：登录页/壳页引用 `budding-1.9.4.min.js|css?v=1.9.4`、`budding-icons-1.9.4.*`、`data-budding-version="1.9.4"`，无 `1.9.1` 残留；主包 1,113,974 B / CSS 592,750 B；5 个 Pack 与图标全部 200，Pack 均含 `runtimeId`；1.9.1 → 1.9.4 导出面（`embed` / `registerPack` / `VERSION`）逐项一致。
@@ -26,18 +35,9 @@
 - **静态资源（通过）**：`/{p}/static/budding/budding-boot.js?v=67` 含 `skiffStoreCancel` / `storeBusy` / `storeEpoch` / `refresh` 透传。
 - **未做**：浏览器内真实点按（翻页/取消按钮/弹窗）未逐项人工复核，以上为同源 HTTP + Schema 断言。
 
-**2026-12-05 就地升级（上一包 head `5689f25` / 16,297,654 B / `5a9c265c…0981`）：安装任务化 PASS（部署级）**
-
-- **升级（通过）**：测试机直连 GitHub Release → 侧车 `sha256sum -c` OK → `sh install.sh --no-start` exit 0 → `systemctl restart skiff`；服务 `active`、`/healthz` 200；前缀 `3h33qphq`、`config.toml` 逐字节保留（`e37b056b…85023`）。
-- **入口（通过）**：`POST /ui/v1/store/plugins/{id}/install` 与 `POST /ui/v1/plugins/confirm` 均返回 `{job_id}`；新增 `GET /ui/v1/plugins/install/{job_id}` 返回 `kind/status/phase/progress/error/result/redirect_to`，仅 `PluginManage` 可读。
-- **前端（通过）**：测试机 `budding-boot.js` 已含 `pollPluginJob` 与「已提交安装任务：下载并验签」文案；安装/确认改为提交后轮询，失败展示作业 `error`。
-- **路由（通过）**：新轮询与安装入口未登录均返回 401（已注册，未被 404 吞掉）。
-- **用例（通过，CI）**：`cargo test` 的 `test` / `plugins` job 覆盖「目录不可用 → 作业失败 + `not_found` 审计 + 无暂存」「确认安装 → 作业成功、插件落库、轮询 `redirect_to`」「轮询 viewer 403」。
-- **待人工（未做）**：受凭证安全限制，未由自动化代为登录点按真实安装；浏览器侧首轮点击验证由用户执行。
-
 ---
 
-> 更早轮次（2026-12-05 `b8b8d72` 及以前）见 [04-ACCEPTANCE/01-ARCHIVE.md](04-ACCEPTANCE/01-ARCHIVE.md)。
+> 更早轮次（2026-12-05 `5689f25` 及以前）见 [04-ACCEPTANCE/01-ARCHIVE.md](04-ACCEPTANCE/01-ARCHIVE.md)。
 
 ## 历史轮次台账（2026-11-16 精简）
 

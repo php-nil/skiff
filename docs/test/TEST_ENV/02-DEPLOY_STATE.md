@@ -6,25 +6,24 @@
 
 ## 5. 当前部署
 
-> **2026-12-08 23:10 还原后干净首装：上游 budding 1.9.4 同步（当前；包 head `cb328f4`）**
-> - 背景：上游 `catalogVersion=1.9.4`（新增 `status` / `badge` 组件与 `redirect.to.replace`；
->   `loop` 自 1.9.3 起弃用），同步主包 / CSS / Pack / 图标并升 `BUDDING_VERSION`。
-> - **包**：Release run `48086644923`（dispatch head `cb328f4`，`publish=true`、
->   `release_tag=v0.1.0`）amd64 **16,343,163 B**
->   `f1a167335c22d83b5fda32e595a2572b2398a13f68daa73869c1ef4f229d08c7`（测试机侧车校验 OK）。
-> - **安装**：测试机还原（无 `/www/skiff`、无 baseline，Docker 29.7.2 保留）→
->   `sh install.sh --listen 0.0.0.0:18080 --tls off --no-start` exit 0 →
->   手工补 `allow_insecure_http` / `allow_reduced_sandbox` 与 `[catalog]` → `systemctl start skiff`；
->   前缀 `75ey899r`，`/etc/skiff/config.toml` `a0fefa8b…65ed`。
-> - **部署验收**：`/healthz` 200；登录页与壳页引用 `budding-1.9.4.min.{js,css}`、
->   `data-budding-version="1.9.4"`；`accept.sh` **45 PASS / 0 FAIL / 5 SKIP**；
->   28 个菜单页壳页与页面 schema 全 200，8 个插件视图 schema 全 200；
->   5 个 Pack + 图标字体资产 200 且 Pack 均含 `runtimeId`。
-> - **补充验证**：Docker Hub 直连超时，改用 `docker.1ms.run` 拉取登记 digest
->   `2cb90d…` 并打 tag，Web 运行环境安装成功（OpenResty 1.31.8.1 running）；
->   新建 `test-budding.local` 静态站返回 200，详情 6 个 tab schema 全 200。
-> - **未闭环**：浏览器自动化平台返回 “Browser guest is not ready”，本轮未做真实点按与截图；
->   realm 无 `endpoints` 配置会按设计启动失败，已 `plugin disable`。
+> **2026-12-09 06:35 就地升级：budding 1.9.4 table 数据域 + realm 空闲/熔断 + 深色主题表面色（当前；包 head `4e6a6f3`）**
+> - 背景：1.9.4 远程表格改读 `source.dataPath` 后宿主仍下发旧字段导致表格空；
+>   realm 无 `endpoints` 会失败熔断且配置漂移不重置；深色页表面色只覆盖
+>   `.v-theme--*`，`.bud-admin` 继承 `:root` 仍是白底。三项均在本轮修复。
+> - **包**：Release run `48175137465`（dispatch head `4e6a6f3`，`publish=true`、
+>   `release_tag=v0.1.0`）amd64 **16,343,943 B**
+>   `b95a4e56c951a3f91a95d6370363743f5d7e2e59d960814f7848019b695591ce`（测试机侧车校验 OK）。
+> - **安装**：就地升级 `sh install.sh --no-start` exit 0 → `systemctl restart skiff`；
+>   前缀仍 `75ey899r`，`/etc/skiff/config.toml` 保留（就地升级不覆盖）。
+> - **部署验收**：`/healthz` 200；登录页仍引用 `budding-1.9.4.min.{js,css}`；
+>   `accept.sh` **49 PASS / 0 FAIL / 3 SKIP**。
+> - **浏览器实测（真实浏览器 + 截图）**：网站列表显示 `test-budding.local` 行；
+>   Docker 容器 1 行、镜像 4 行、网络 3 行、卷正确空态；作业与审计表格有行；
+>   「灯塔」预设下内容区 `.bud-admin` 背景 `rgb(25,27,26)`，切回「深潜」浅色正常；
+>   全程 console 0 消息。
+> - **插件闭环**：realm 空配置 `running`（空闲日志）、非法 JSON `degraded`、
+>   写入合法 `[{"listen":"127.0.0.1:10022","remote":"127.0.0.1:22"}]` 后
+>   `running`，`127.0.0.1:10022` 监听并返回 `SSH-2.0-OpenSSH_10.0p2` banner。
 > - **访问**：`http://10.10.15.4:18080/75ey899r/login`，用户 `admin`，口令见测试机
 >   `/root/iter/admin-pw.txt`。
 > - 更早的部署轮次见 [03-DEPLOY_LOG.md](03-DEPLOY_LOG.md)。
@@ -33,13 +32,13 @@
 
 测试期只有 `v0.1.0` 一个 tag，**每次 dispatch 都用 `--clobber` 覆盖同一 Release 的同名资产**，因此「某轮的资产 sha」只在该轮有效；对比历史请查 [03-DEPLOY_LOG.md](03-DEPLOY_LOG.md) 的坐标表。
 
-- **当前资产来源**：Release run `48086644923`（dispatch `ref=main`，head `cb328f4`，`publish=true`、`release_tag=v0.1.0`），success；资产覆盖于 2026-12-08 15:05（UTC）左右。
-- **tag 与资产不同源**：tag `v0.1.0` 仍指向 `ef7058b2cdc622f300cdc97c4466e482d105740c`，与资产构建提交（`cb328f4`）不同——这是「不移动 tag + dispatch 覆盖资产」的约定结果。
-- 上一轮 head `777d7f2` 的资产已被当前 run 覆盖，历史坐标见 03-DEPLOY_LOG.md。
+- **当前资产来源**：Release run `48175137465`（dispatch `ref=main`，head `4e6a6f3`，`publish=true`、`release_tag=v0.1.0`），success；资产覆盖于 2026-12-09（UTC 2026-12-08 22:28）左右。
+- **tag 与资产不同源**：tag `v0.1.0` 仍指向 `ef7058b2cdc622f300cdc97c4466e482d105740c`，与资产构建提交（`4e6a6f3`）不同——这是「不移动 tag + dispatch 覆盖资产」的约定结果。
+- 上一轮 head `cb328f4` 的资产已被当前 run 覆盖，历史坐标见 03-DEPLOY_LOG.md。
 
 | 资产 | 大小 | sha256 |
 | --- | --- | --- |
-| `skiff-0.1.0-x86_64-unknown-linux-musl.tar.gz` | 16,343,163 B | `f1a167335c22d83b5fda32e595a2572b2398a13f68daa73869c1ef4f229d08c7`（head `cb328f4`） |
+| `skiff-0.1.0-x86_64-unknown-linux-musl.tar.gz` | 16,343,943 B | `b95a4e56c951a3f91a95d6370363743f5d7e2e59d960814f7848019b695591ce`（head `4e6a6f3`） |
 | `skiff-0.1.0-x86_64-unknown-linux-musl.tar.gz.sha256` | 111 B | 侧车，内容即上一行摘要 |
 | `skiff-0.1.0-aarch64-unknown-linux-musl.tar.gz` | 本轮已构建并覆盖资产，未下载实测 | 见 Release `checksums.txt` |
 
