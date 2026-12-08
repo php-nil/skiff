@@ -52,11 +52,16 @@ pub fn theme_css(theme: &skiff_app::theme::Theme) -> String {
     let surface = triple(&skiff_app::theme::surface(&theme.page));
     let rgba = |rgb: &str, alpha: &str| format!("rgba({rgb}, {alpha})");
     let mut css = String::new();
+    // `.bud-admin` 自身不带 `.v-theme--*` 类，它的 `background: rgb(var(--v-theme-surface))`
+    // 继承自 `:root`。只覆盖 `.v-theme--*` 会让深色页的内容区仍是 Vuetify 默认白底，
+    // 所以表面色也要写到 `:root` 上。
     css.push_str(&format!(
         ":root{{--v-theme-primary:{primary} !important;\
          --v-theme-on-primary:{on_primary} !important;\
          --v-theme-background:{page} !important;\
-         --v-theme-on-background:{page_text} !important;}}"
+         --v-theme-on-background:{page_text} !important;\
+         --v-theme-surface:{surface} !important;\
+         --v-theme-on-surface:{page_text} !important;}}"
     ));
     css.push_str(&format!(
         ".bud-admin{{\
@@ -104,7 +109,7 @@ pub fn theme_css(theme: &skiff_app::theme::Theme) -> String {
     if skiff_app::theme::is_dark_page(&theme.page) {
         let raised = triple(&skiff_app::theme::surface_raised(&theme.page));
         css.push_str(&format!(
-            ".v-theme--light,.v-theme--dark{{\
+            ":root,.v-theme--light,.v-theme--dark{{\
              --v-theme-surface-variant:{raised} !important;\
              --v-theme-on-surface-variant:{page_text} !important;}}"
         ));
@@ -428,6 +433,10 @@ mod tests {
         assert!(css.contains("--v-theme-on-primary:255, 255, 255 !important"));
         assert!(css.contains("--v-theme-background:245, 245, 245 !important"));
         assert!(css.contains("--v-theme-surface:255, 255, 255 !important"));
+        assert!(
+            css.contains("--v-theme-on-background:0, 0, 0 !important;--v-theme-surface:255, 255, 255 !important;"),
+            "表面色必须写到 :root：.bud-admin 不带 .v-theme--* 类，只靠继承"
+        );
         assert!(css.contains("--v-theme-on-surface:0, 0, 0 !important"));
         assert!(
             !css.contains("--v-theme-surface-variant"),
@@ -453,6 +462,10 @@ mod tests {
         });
         assert!(!dark.contains("--v-theme-surface:255, 255, 255"), "{dark}");
         assert!(dark.contains("--v-theme-surface-variant:"), "{dark}");
+        assert!(
+            dark.contains(":root,.v-theme--light,.v-theme--dark{--v-theme-surface-variant:"),
+            "深色页的次级面也要写到 :root，内容区才不会是浅灰"
+        );
         assert!(
             dark.contains("--v-theme-on-surface-variant:255, 255, 255"),
             "{dark}"
