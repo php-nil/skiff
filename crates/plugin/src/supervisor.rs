@@ -236,6 +236,26 @@ impl Supervisor {
         self.running.lock().await.contains_key(id)
     }
 
+    /// 清空拉起失败熔断。显式启用或配置漂移后调用：用户修正配置/重新启用
+    /// 应当获得一次新的拉起机会，而不是被上一次的失败计数永久挡住。
+    pub async fn reset_failures(&self, id: &str) {
+        self.failures.lock().await.remove(id);
+    }
+
+    /// 记录「最近一次尝试/应用的内核代管配置指纹」。
+    ///
+    /// 成功拉起时是已应用值；拉起失败时也记下尝试值，这样后续 `plugin config`
+    /// 改配置时看门狗仍能识别漂移，重置熔断并重试。
+    async fn remember_config(&self, id: &str) {
+        let Some(hash) = self.db.plugin_config(id).ok().map(|c| config_hash(&c)) else {
+            return;
+        };
+        self.applied_config
+            .lock()
+            .await
+            .insert(id.to_string(), hash);
+    }
+
     /// 插件自己的 socket：`/run/skiff/plugins/{id}/plugin.sock`。
     ///
     /// 只在一处定义——SDK 侧绑定的是 Supervisor 通过 `SKIFF_PLUGIN_SOCKET`
@@ -318,6 +338,7 @@ impl Supervisor {
                 // 异步锁先释放再写库：`set_plugin_status` 是同步 SQLite，
                 // 持着 `running` 锁做磁盘 I/O 会拖住所有插件启动/查询（§15）。
                 self.failures.lock().await.remove(&rec.id);
+                self.remember_config(&rec.id).await;
                 // 进程已经拉起：状态回写失败不能反过来让调用方以为启动失败，
                 // 否则会重试/误判，而实际进程已在跑。记日志后照常返回 socket。
                 if let Err(e) = self.db.set_plugin_status(&rec.id, "running", "") {
@@ -337,6 +358,7 @@ impl Supervisor {
                 f.blocked_until = Some(Instant::now() + backoff);
                 let count = f.count;
                 drop(failures);
+                self.remember_config(&rec.id).await;
                 let detail = format!("拉起失败（第 {count} 次）：{e}");
                 let status = if count >= 3 { "error" } else { "degraded" };
                 let _ = self.db.set_plugin_status(&rec.id, status, &detail);
@@ -531,9 +553,14 @@ impl Supervisor {
             if manifest.exec_replace {
                 let applied = self.applied_config.lock().await.get(&rec.id).copied();
                 let current = self.db.plugin_config(&rec.id).ok().map(|c| config_hash(&c));
-                if running && applied.is_some() && current.is_some() && applied != current {
+                let drifted = applied.is_some() && current.is_some() && applied != current;
+                if drifted {
                     info!(plugin = %rec.id, "内核代管配置漂移，重启常驻插件使新配置生效");
-                    self.stop(&rec.id).await;
+                    if running {
+                        self.stop(&rec.id).await;
+                    }
+                    // 配置已变化：清掉上一次的失败熔断，给新配置一次拉起机会。
+                    self.reset_failures(&rec.id).await;
                     let _ = self.ensure(&rec).await;
                 } else if !running {
                     let _ = self.ensure(&rec).await;
@@ -1040,6 +1067,40 @@ mod tests {
         let pid_after = sup.running.lock().await.get(id).and_then(|r| r.child.id());
         assert_eq!(pid_before, pid_after, "配置未漂移时看门狗不得重启插件");
 
+        sup.stop(id).await;
+    }
+
+    /// 配置漂移必须清掉上一次的失败熔断：realm 这类 exec_replace 插件首次安装
+    /// 可能因未配置失败三次进入 error；用户写入合法配置后应能自动恢复，而不是
+    /// 只能重启内核。
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn config_drift_resets_failure_circuit() {
+        let dir = tempfile::tempdir().unwrap();
+        let id = "com.skiff.circuitdog";
+        let sup = setup_exec_replace(dir.path(), id);
+        sup.remember_config(id).await;
+
+        // 模拟已连续失败三次、仍在退避窗口内的熔断态。
+        sup.failures.lock().await.insert(
+            id.to_string(),
+            Failure {
+                count: 3,
+                blocked_until: Some(Instant::now() + Duration::from_secs(60)),
+            },
+        );
+        assert!(!sup.is_running(id).await);
+
+        sup.db
+            .set_plugin_config(id, "endpoints", "[{\"listen\":\"127.0.0.1:20001\"}]", false)
+            .unwrap();
+        sup.ensure_residents_with(|_| false).await;
+
+        assert!(sup.is_running(id).await, "配置漂移后应重置熔断并拉起");
+        assert!(
+            sup.failures.lock().await.get(id).is_none(),
+            "成功拉起后失败计数应清零"
+        );
         sup.stop(id).await;
     }
 

@@ -245,6 +245,9 @@ pub(crate) async fn apply_toggle(
     let enable = !rec.enabled;
     if !enable {
         state.supervisor().stop(id).await;
+    } else {
+        // 重新启用应获得一次新的拉起机会：上次 error 态的失败计数不能挡路。
+        state.supervisor().reset_failures(id).await;
     }
     state
         .set_plugin_enabled(id, enable, &user.user.username, ip)

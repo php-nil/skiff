@@ -40,6 +40,7 @@ view = "main"
 
 # 内核代管配置：值是 JSON 数组字符串（text 字段），壳负责解析与校验。
 # 例：[{"listen":"0.0.0.0:10022","remote":"10.0.0.8:22"}]
+# 未配置（缺字段或空数组）时壳保持空闲常驻，等待写入后由看门狗重启生效。
 [config_schema.endpoints]
 type = "text"
 label = "转发列表（JSON 数组：listen/remote）"

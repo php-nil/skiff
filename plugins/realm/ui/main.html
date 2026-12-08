@@ -31,10 +31,11 @@
   <div class="card">
     <h2>配置转发规则</h2>
     <p>配置项是内核代管的 <code>endpoints</code>（JSON 数组字符串），当前版本经宿主 CLI 写入：</p>
-    <pre>skiff plugin config set com.skiff.realm endpoints \
+    <pre>skiff plugin config com.skiff.realm endpoints \
     '[{"listen":"0.0.0.0:10022","remote":"10.0.0.8:22"}]'</pre>
-    <p class="muted">保存后内核看门狗（≤5s）检测到配置漂移会自动重启转发进程生效；
-    数据目录里的 <code>config.json → realm.toml</code> 由插件壳在每次拉起时生成。</p>
+    <p class="muted">首次安装未配置时插件保持空闲常驻，不会进入 error；写入配置后内核看门狗
+    （≤5s）检测到配置漂移会自动重启转发进程生效。数据目录里的
+    <code>config.json → realm.toml</code> 由插件壳在每次拉起时生成。</p>
   </div>
 
   <div class="card">
@@ -42,7 +43,8 @@
     <ol>
       <li>插件页「运行状态」以内核 supervisor 记录为准（运行中 / 已停止 / error）。</li>
       <li>进程日志：<code>journalctl -u skiff | grep com.skiff.realm</code>。</li>
-      <li>反复拉起失败（error 态）通常是端口冲突或上游不可达，修正配置后等看门狗重试。</li>
+      <li>配置非法（JSON 格式错、listen/remote 为空、端口冲突或上游不可达）会进入 error；
+      修正配置后看门狗会重置熔断并重试。</li>
     </ol>
   </div>
 </body>

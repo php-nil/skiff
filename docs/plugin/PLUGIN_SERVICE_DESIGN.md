@@ -65,10 +65,10 @@
 | 生命周期 | `resident`（常驻）或 `on-demand`（RPC 触发拉起 + idle 回收）| manifest `run` 字段 |
 | 数据目录 | `data/plugins/<id>/{data,cache,run}`，supervisor 拉起时确保存在，进程独占 | `crates/plugin/src/supervisor/spawn.rs` |
 | 环境变量 | `SKIFF_PLUGIN_ID` / `SKIFF_PLUGIN_SOCKET` / `SKIFF_PLUGIN_DATA_DIR` / `SKIFF_PLUGIN_CACHE_DIR` / `SKIFF_PLUGIN_RUN_DIR` / `SKIFF_KERNEL_SOCKET` / `SKIFF_PLUGIN_API` / `SKIFF_GRANTED_PERMS` | `crates/plugin/src/supervisor/spawn.rs` |
-| 配置 schema | manifest `[config_schema]` 声明字段，内核 schema 原生渲染表单；**类型仅 `string/text/number/bool/password/url`，无 array/enum** | `crates/pkgfmt/src/manifest.rs:301` |
+| 配置 schema | manifest `[config_schema]` 声明字段，内核 schema 原生渲染表单；**类型仅 `string/text/number/bool/password/url`，无 array/enum** | `crates/pkgfmt/src/manifest/model.rs`（`ConfigField`） |
 | 进程数限制 | manifest `pids_limit`（默认 128）| `crates/plugin/src/supervisor/spawn.rs` |
 | 地址空间限制 | `RLIMIT_AS` 默认 256MB；manifest `memory_limit_mb` 显式放开（P5 落地，见 §5）| `crates/plugin/src/supervisor/spawn.rs` |
-| 内存上限字段 | manifest `memory_limit_mb`（P5 起被 supervisor 消费）| `crates/pkgfmt/src/manifest.rs` |
+| 内存上限字段 | manifest `memory_limit_mb`（P5 起被 supervisor 消费）| `crates/pkgfmt/src/manifest/` |
 | CAP_NET_BIND_SERVICE | manifest `requires_cap_net_bind_service` + ambient raise（P5 落地，见 §5）| `crates/plugin/src/supervisor/spawn.rs` |
 
 **硬约束**：没有 CAP_NET_BIND_SERVICE 时，插件进程只能 bind ≥ 1024 的端口。这是 Linux 内核的安全边界，不能绕过，也不应该绕过。
@@ -219,7 +219,7 @@ skiff plugin config com.skiff.realm endpoints '[{"listen":"0.0.0.0:10022","remot
   → 壳读 config.json → 渲染 realm.toml → exec realm
 ```
 
-**实测（2026-12-01 测试机）**：config set → 新 pid 起来全程 **5.08s**（5s tick + 拉起），`config.json` 新值落盘，10022→22 吐出 sshd banner。**熔断缺口**：首次安装未配置时，壳在静置窗内退出 → 5s tick 重试 3 次 → 熔断 error 态；之后配置写入也**不会**被拉起（`failures` 只在 spawn 成功时清零，无半开窗，config set / enable 不重置计数），只能重启内核解锁——恢复语义待决策（半开窗 / config set 清零 / enable 清零，见 TEST_LEDGER）。
+**实测（2026-12-01 测试机）**：config set → 新 pid 起来全程 **5.08s**（5s tick + 拉起），`config.json` 新值落盘，10022→22 吐出 sshd banner。**未配置/熔断恢复（2026-12-09 修复）**：首次安装未配置时，壳不再退出，而是空闲常驻；写入 `endpoints` 后看门狗检测配置漂移 → 清空失败计数 → stop/ensure → 壳 exec realm。非法配置仍立即退出；连续失败进入 error 后，修正配置（漂移）或在 Web 端重新启用都会重置熔断，无需重启内核。
 
 **壳可省**：如果目标二进制能直接读 JSON 配置、或壳能把 config.json 转成启动参数（`realm -l listen -r remote`），壳逻辑可以内联到最小，极端情况下 `plugin` 直接就是转发 wrapper。
 

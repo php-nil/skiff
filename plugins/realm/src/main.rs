@@ -7,12 +7,14 @@
 //! 启动失败的原因走 stderr，由内核采集进 journald 并带进拉起错误。
 //!
 //! `exec_replace` 插件没有 /healthz 探测：内核只看进程在静置窗口内是否退出。
-//! 因此本壳对配置错误的处理必须**立即退出**（非 0），让内核在 1s 静置窗内
-//! 判失败，而不是挂着不响应。
+//! 配置**非法**时立即退出（非 0），让内核在 1s 静置窗内判失败；
+//! 未配置（缺 `endpoints` 或空数组）时保持空闲常驻，等待配置写入后由看门狗
+//! 重启生效——避免「装好即 error、改配置也拉不起来」的熔断死锁。
 
 use std::path::PathBuf;
 #[cfg(unix)]
 use std::process::Command;
+use std::time::Duration;
 
 fn main() {
     if let Err(e) = run() {
@@ -28,6 +30,12 @@ fn run() -> Result<(), String> {
     let raw = std::fs::read_to_string(data_dir.join("config.json"))
         .map_err(|e| format!("读取 config.json 失败: {e}"))?;
     let endpoints = parse_endpoints(&raw)?;
+    if endpoints.is_empty() {
+        eprintln!("realm 未配置转发规则，保持空闲；写入 endpoints 后内核看门狗会重启生效");
+        loop {
+            std::thread::sleep(Duration::from_secs(3600));
+        }
+    }
     let text = render_realm_toml(&endpoints);
     std::fs::write(data_dir.join("realm.toml"), text)
         .map_err(|e| format!("写 realm.toml 失败: {e}"))?;
@@ -68,20 +76,26 @@ struct Endpoint {
 ///
 /// config_schema 的 `text` 字段在 config.json 里是 **JSON 数组字符串**：
 /// `{"endpoints": "[{\"listen\":\"...\",\"remote\":\"...\"}]"}`。
-/// 空列表、缺字段、listen/remote 任一为空都立即报错——壳必须让内核在静置窗内
-/// 判定拉起失败，而不是替用户静默容忍一份转发不了流量配置。
+/// 缺字段 / 空字符串 / 空数组表示「尚未配置」，返回空列表由 `run` 保持空闲；
+/// 非字符串、非法 JSON、listen/remote 为空仍立即报错——非法配置不能静默吞掉。
 fn parse_endpoints(config_json: &str) -> Result<Vec<Endpoint>, String> {
     let cfg: serde_json::Value =
         serde_json::from_str(config_json).map_err(|e| format!("config.json 不是合法 JSON: {e}"))?;
-    let raw = cfg
-        .get("endpoints")
-        .ok_or("config.json 缺少 endpoints（manifest config_schema 未配置？）")?;
+    let Some(raw) = cfg.get("endpoints") else {
+        return Ok(Vec::new());
+    };
     let raw = raw
         .as_str()
         .ok_or("endpoints 必须是 JSON 数组字符串（config_schema type=text）")?;
+    if raw.trim().is_empty() {
+        return Ok(Vec::new());
+    }
     let list: serde_json::Value =
         serde_json::from_str(raw).map_err(|e| format!("endpoints 不是合法 JSON: {e}"))?;
     let list = list.as_array().ok_or("endpoints 必须是 JSON 数组")?;
+    if list.is_empty() {
+        return Ok(Vec::new());
+    }
 
     let mut out = Vec::with_capacity(list.len());
     for item in list {
@@ -101,9 +115,6 @@ fn parse_endpoints(config_json: &str) -> Result<Vec<Endpoint>, String> {
             return Err("每条 endpoint 的 listen/remote 均不能为空".into());
         }
         out.push(Endpoint { listen, remote });
-    }
-    if out.is_empty() {
-        return Err("endpoints 为空：至少要有一条转发规则".into());
     }
     Ok(out)
 }
@@ -146,16 +157,22 @@ mod tests {
     }
 
     #[test]
-    fn rejects_missing_empty_and_blank_fields() {
-        // 缺 endpoints 字段
-        assert!(parse_endpoints("{}").is_err());
+    fn missing_or_empty_config_is_idle() {
+        // 首次安装 config.json 是 `{}`：未配置，不是错误。
+        assert!(parse_endpoints("{}").unwrap().is_empty());
+        // 用户保存了空值 / 空数组：同样视为未配置。
+        assert!(parse_endpoints(&cfg("")).unwrap().is_empty());
+        assert!(parse_endpoints(&cfg("   ")).unwrap().is_empty());
+        assert!(parse_endpoints(&cfg("[]")).unwrap().is_empty());
+    }
+
+    #[test]
+    fn rejects_non_string_invalid_and_blank_fields() {
         // endpoints 不是字符串
         let raw = serde_json::json!({ "endpoints": 3 }).to_string();
         assert!(parse_endpoints(&raw).is_err());
         // 字符串不是合法 JSON
         assert!(parse_endpoints(&cfg("not-json")).is_err());
-        // 空数组
-        assert!(parse_endpoints(&cfg("[]")).is_err());
         // listen/remote 为空
         let raw = cfg(r#"[{"listen":"","remote":"x:1"}]"#);
         assert!(parse_endpoints(&raw).is_err());
