@@ -24,15 +24,15 @@ const CACHE_NO_CACHE: &str = "no-cache";
 /// 入库的 budding 产物版本：文件名与 `crates/web/static/budding/budding-<ver>.min.*` 一致，
 /// 壳页引用与别名映射共用这一个来源（升级时只改这里）。
 ///
-/// 上游 2026-12-05 发布 1.9.1：主包 1,094,170 B、CSS 590,548 B，图标子集 4,753 B /
-/// woff2 4,048 B。修复官方 Pack 身份导出（`packs/*.mjs` 重新导出 kernel `runtimeId`）
-/// 与内联 `packs` 的类型路由；`table` 新增 `showLoadMoreEnd`、`code` 新增 `status`、
-/// `source` 新增 `reloadOn`，`admin.theme` 支持内容 / 导航全量令牌。
+/// 上游 2026-12-08 发布 1.9.4：主包 1,113,974 B、CSS 592,750 B，图标子集 4,753 B /
+/// woff2 4,048 B。新增 `status` / `badge` 组件、`redirect.to.replace`，`loop` 自 1.9.3
+/// 起标记弃用（仍可用，新代码用 `each`）；沿用 1.9.1 的官方 Pack 身份导出与内联
+/// `packs` 类型路由。
 /// 分包从 `packs/*.mjs` 复制并改名为 `.min.js`（ESM）。
-pub const BUDDING_VERSION: &str = "1.9.1";
+pub const BUDDING_VERSION: &str = "1.9.4";
 
 /// 入库的包内图标字体版本（`budding-icons-<ver>.min.css` / `.woff2`）。
-pub const BUDDING_ICONS_VERSION: &str = "1.9.1";
+pub const BUDDING_ICONS_VERSION: &str = "1.9.4";
 
 /// 壳页自有资产（`skiff-shell.css` / `budding-boot.js` / `form-enter-submit.js`）的缓存版本。
 ///

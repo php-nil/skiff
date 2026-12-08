@@ -20,7 +20,7 @@
   - `GET /{p}/containers/{id}/exec?ticket=` 升级 WS，`Origin` 严格校验；
   - WS 的 start / fail / end 继续写 `Verb::Exec` 审计。
 - 前端：页面先取票再渲染 `terminal` 组件；`wsUrl` 由 `location.protocol` 推出 `ws://` / `wss://`，`resizeFormat: 'none'`（内核 exec 只透传 stdin，不解析 resize JSON），`reconnect: false` + 手动「重新连接（重新取票）」。
-- Pack：入库 `budding-terminal-1.9.1.min.js`（441,182 B，取自 `packs/terminal.mjs`，自带 xterm 与样式注入，无裸依赖）；1.9.1 起官方 Pack 补导出 kernel `runtimeId`，改由 `embed` 的 `packs` 选项按类型懒加载（`{ url, namespace: 'budding', types: ['terminal'] }`）。
+- Pack：入库 `budding-terminal-1.9.4.min.js`（441,182 B，取自 `packs/terminal.mjs`，自带 xterm 与样式注入，无裸依赖）；官方 Pack 补导出 kernel `runtimeId`，改由 `embed` 的 `packs` 选项按类型懒加载（`{ url, namespace: 'budding', types: ['terminal'] }`）。
 - **验证边界**：本机（Windows、无 Docker）只验证了路由、壳页与取票失败时的错误页；WS 真连与容器内 `/bin/sh` 交互必须在 Linux 测试机验收，未验前不得记为已完成。
 
 ### 5.20 日志入口收口（第十六批）
