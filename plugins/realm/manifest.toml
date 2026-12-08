@@ -37,6 +37,9 @@ label = "Realm 转发"
 order = 40
 icon = "network"
 view = "main"
+# 原生渲染：没有 schema 时壳页会整页跳到 ?legacy=1 旧 iframe 工作台，
+# 打开插件会掉出面板；随包 schema 让说明页在壳内渲染。
+schema = "main.json"
 
 # 内核代管配置：值是 JSON 数组字符串（text 字段），壳负责解析与校验。
 # 例：[{"listen":"0.0.0.0:10022","remote":"10.0.0.8:22"}]

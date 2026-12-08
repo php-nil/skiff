@@ -1178,6 +1178,10 @@ async fn official_packages_declare_usable_install_defaults() {
             "守护对象由管理员逐条勾选 container:/project:",
         ),
         ("com.skiff.cron", "只调度插件接口，无宿主资源"),
+        (
+            "com.skiff.realm",
+            "只做 TCP 转发，无宿主对象授权（网络出站单独声明）",
+        ),
     ];
     const OFFICIAL: &[(&str, &str)] = &[
         (
@@ -1204,6 +1208,10 @@ async fn official_packages_declare_usable_install_defaults() {
         (
             "testkit",
             include_str!("../../../../plugins/testkit/manifest.toml"),
+        ),
+        (
+            "realm",
+            include_str!("../../../../plugins/realm/manifest.toml"),
         ),
     ];
 
@@ -1250,6 +1258,17 @@ async fn official_packages_declare_usable_install_defaults() {
         );
     }
     assert!(cron.cron.is_empty(), "cron 插件不得再声明自建 cron 计时器");
+
+    // realm 是纯 exec_replace 插件（无 RPC 面），页面内容只能靠随包 schema：
+    // 不声明 schema 时壳页会整页跳到 `?legacy=1` 旧 iframe 工作台，打开插件掉出面板。
+    let realm =
+        skiff_pkgfmt::Manifest::parse(include_str!("../../../../plugins/realm/manifest.toml"))
+            .expect("realm manifest 必须可解析");
+    assert_eq!(
+        realm.schema_for_view("main"),
+        Some("main.json"),
+        "realm 的 main 视图必须声明随包 schema"
+    );
 }
 
 /// 商店安装只认 JSON POST（带 CSRF）：GET 同一路径必须是 405，不能被当成页面。

@@ -169,7 +169,8 @@ plugins/realm/                     # 仓库内
 ├── manifest.toml
 ├── Cargo.toml                     # skiff-plugin-realm，bin 名固定 plugin；只依赖 serde_json（无 SDK，无 RPC）
 ├── src/main.rs                    # 壳：读 config.json → 渲染 realm.toml → exec 同目录 realm
-├── ui/main.html                   # 静态说明页（无脚本：配置走内核 CLI，状态看 supervisor）
+├── ui/schema/main.json            # 随包 Schema：壳页原生渲染（无 data 源，纯说明 + 操作指引）
+├── ui/main.html                   # 旧 iframe 工作台兜底（?legacy=1；配置走内核 CLI，状态看 supervisor）
 └── vendor/{amd64,arm64}/realm     # zhboner/realm v2.9.6 musl 静态二进制（MIT）
 
 com.skiff.realm.wbpkg              # 打包产物
@@ -270,7 +271,7 @@ skiff plugin config com.skiff.realm endpoints '[{"listen":"0.0.0.0:10022","remot
 | `plugin/supervisor/spawn.rs` | pre_exec 条件 capset + `PR_CAP_AMBIENT_RAISE`（setuid 之前，EINVAL 报错注明内核 < 4.3）；消费 `manifest.memory_limit_mb` 覆盖默认 `RLIMIT_AS=256MB`；`exec_replace` 跳过 `/healthz`（1s 静置窗口，§3.5）；spawn 落盘内核代管配置到 `<data>/config.json` + 配置指纹记录 |
 | `plugin/supervisor.rs` | `ensure_residents_with` 看门狗（resident 拉起 / 崩溃自愈 / 配置漂移重启，不绕熔断）+ unix 用例 |
 | `core/server.rs` + `core/main.rs` | `spawn_resident_watchdog`（5s tick，首轮即启动等于开机拉起 resident 插件）|
-| `plugins/realm/` | 官方插件：壳（零 SDK 依赖）+ manifest + 静态说明页 + vendor realm v2.9.6 musl 二进制（amd64/arm64，MIT）|
+| `plugins/realm/` | 官方插件：壳（零 SDK 依赖）+ manifest + 随包 Schema 说明页（`ui/schema/main.json`）+ vendor realm v2.9.6 musl 二进制（amd64/arm64，MIT）|
 | `plugins/pack.sh` | PLUGINS 纳入 realm；`vendor/<arch>/` 拷入包的 `bin/<arch>/` |
 
 **未动**：store 表结构、install 解包链（`mark_tree_executable` 已保证 bin/ 全树可执行）、nginx、exec/fs/docker/firewall/scheduler 任何已有链路。P1-P4 原语行为不变。

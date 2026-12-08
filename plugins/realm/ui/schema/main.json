@@ -1,0 +1,91 @@
+{
+  "version": 1,
+  "page": {
+    "type": "page",
+    "props": {
+      "title": "Realm 转发",
+      "subtitle": "常驻 TCP 端口转发；进程由内核 supervisor 托管，配置写入后由看门狗自动重启生效"
+    },
+    "body": [
+      {
+        "type": "alert",
+        "props": {
+          "type": "info",
+          "text": "转发服务使用随包分发的 zhboner/realm 静态二进制。进程以插件独立 UID 降权运行，崩溃自动拉起，连续失败进入熔断；本页不提供插件 RPC。"
+        }
+      },
+      {
+        "type": "card",
+        "props": { "title": "配置转发规则" },
+        "content": {
+          "body": [
+            {
+              "type": "text",
+              "props": {
+                "text": "配置项是内核代管的 endpoints（JSON 数组字符串）。当前版本通过宿主 CLI 写入："
+              }
+            },
+            {
+              "type": "text",
+              "props": {
+                "text": "skiff plugin config com.skiff.realm endpoints '[{\"listen\":\"0.0.0.0:10022\",\"remote\":\"10.0.0.8:22\"}]'"
+              }
+            },
+            {
+              "type": "text",
+              "props": {
+                "text": "首次安装未配置时插件保持空闲常驻，不会进入 error；写入后内核看门狗（约 5 秒内）检测到配置漂移，自动重启转发进程生效。"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "type": "card",
+        "props": { "title": "运行状态与排障" },
+        "content": {
+          "body": [
+            {
+              "type": "text",
+              "props": {
+                "text": "插件状态与内核 supervisor 记录一致（运行中 / 已停止 / error）。"
+              }
+            },
+            {
+              "type": "text",
+              "props": {
+                "text": "进程日志：journalctl -u skiff | grep com.skiff.realm"
+              }
+            },
+            {
+              "type": "text",
+              "props": {
+                "text": "配置非法（JSON 格式错、listen 或 remote 为空、端口冲突、上游不可达）会进入 error；修正配置后看门狗会重置熔断并重试。"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "type": "card",
+        "props": { "title": "数据面" },
+        "content": {
+          "body": [
+            {
+              "type": "text",
+              "props": {
+                "text": "插件壳读取内核落盘的 config.json，渲染 realm.toml 后 exec realm；supervisor 跟踪的 PID 就是最终监听端口的转发进程，没有常驻壳。"
+              }
+            },
+            {
+              "type": "text",
+              "props": {
+                "text": "配置变更的生效窗口为转发进程重启间隔（约 5 秒），期间客户端 TCP 会断开并由连接侧自动重连。"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}
