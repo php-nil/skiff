@@ -315,7 +315,7 @@ pub(super) fn declarations(state: &AppState, user: &CurrentUser) -> Vec<Decl> {
                 builtin(
                     "core/docker/store",
                     L1_DOCKER,
-                    "应用商店",
+                    "应用模板",
                     "archive",
                     48,
                     href("docker/apps"),

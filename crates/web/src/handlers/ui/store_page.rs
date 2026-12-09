@@ -134,11 +134,24 @@ pub fn store_schema(data: &Value, prefix: &str, scope: &str) -> Value {
 
     if let Some(sections) = data.get("sections").and_then(Value::as_array) {
         for section in sections {
-            let items = section
+            let mut items = section
                 .get("items")
                 .and_then(Value::as_array)
                 .cloned()
                 .unwrap_or_default();
+            // 提示列长期为空（只有不可安装/降级时才有文案），单独占一列既浪费宽度
+            // 又让「操作」被挤窄；有提示时并入「说明」，操作链仍读原始 install_note。
+            for item in items.iter_mut() {
+                let note = item["note"].as_str().unwrap_or("").trim().to_string();
+                let hint = item["install_note"].as_str().unwrap_or("").trim();
+                if !hint.is_empty() {
+                    item["note"] = json!(if note.is_empty() {
+                        hint.to_string()
+                    } else {
+                        format!("{note} · {hint}")
+                    });
+                }
+            }
             let mut table_body = Vec::new();
             if items.is_empty() {
                 let filtered = !keyword.is_empty() || !category.is_empty();
@@ -174,8 +187,7 @@ pub fn store_schema(data: &Value, prefix: &str, scope: &str) -> Value {
                         { "key": "display_name", "label": "名称" },
                         { "key": "version", "label": "版本" },
                         { "key": "categories", "label": "分类" },
-                        { "key": "note", "label": "说明" },
-                        { "key": "install_note", "label": "提示" }
+                        { "key": "note", "label": "说明" }
                     ])
                 } else {
                     json!([
@@ -184,8 +196,7 @@ pub fn store_schema(data: &Value, prefix: &str, scope: &str) -> Value {
                         { "key": "version", "label": "版本" },
                         { "key": "categories", "label": "分类" },
                         { "key": "compatibility", "label": "兼容性" },
-                        { "key": "note", "label": "说明" },
-                        { "key": "install_note", "label": "提示" }
+                        { "key": "note", "label": "说明" }
                     ])
                 };
                 let mut table = kit::table(columns, json!(items), "name", TableOpts::default());
@@ -404,6 +415,30 @@ mod tests {
         });
         let text = serde_json::to_string(&store_schema(&data, "/p", "plugins")).unwrap();
         assert!(text.contains("目录状态"), "{text}");
+    }
+
+    /// 「提示」列长期为空，必须并进「说明」并删掉列，给操作列让出宽度。
+    #[test]
+    fn install_note_merges_into_description() {
+        let data = json!({
+            "state": { "code": "fresh", "label": "最新" },
+            "q": "",
+            "category": "",
+            "total": 1,
+            "sections": [{
+                "title": "插件",
+                "items": [{
+                    "name": "x", "display_name": "X", "version": "1.0.0",
+                    "categories": [], "compatibility": "API 1.3",
+                    "note": "说明", "install_note": "需要 Docker",
+                    "action": "安装", "installable": true,
+                    "show_install": true, "show_locked": false, "show_uninstall": false
+                }]
+            }]
+        });
+        let text = serde_json::to_string(&store_schema(&data, "/p", "plugins")).unwrap();
+        assert!(!text.contains("\"label\":\"提示\""), "{text}");
+        assert!(text.contains("说明 · 需要 Docker"), "{text}");
     }
 
     /// Docker 页是只读清单，必须给出去编排页的入口，避免用户停在空列表上。

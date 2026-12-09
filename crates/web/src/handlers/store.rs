@@ -58,7 +58,7 @@ pub(crate) async fn load_view(
     for r in plugins.iter_mut() {
         r.installable = installable.get(&r.name).is_some_and(|v| v == &r.version);
         if r.installable {
-            // 已装旧版本时按钮改「升级」；同版本重装仍是「安装」。
+            // 已装旧版本时按钮改「升级」；同版本重装显示「重装」。
             // 已装版本高于可安装版本时不提供降级入口（后端同样拒绝）。
             if let Ok(Some(installed)) = state.db().plugin(&r.name) {
                 if installed.version != r.version {
@@ -71,6 +71,9 @@ pub(crate) async fn load_view(
                             installed.version, r.version
                         );
                     }
+                } else {
+                    // 同版本重装：按钮文案不能还是「安装」，否则已装行看起来像没装。
+                    r.action = "重装".into();
                 }
             }
         } else if !r.warn.is_empty() {
