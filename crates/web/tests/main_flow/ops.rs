@@ -1117,6 +1117,7 @@ fn web_install_progress_has_single_persisted_source() {
         include_str!("../../../app/src/sites/crud/mod.rs"),
         include_str!("../../../app/src/sites/crud/vhost.rs"),
         include_str!("../../../app/src/sites/crud/tls.rs"),
+        include_str!("../../../app/src/sites/crud/install.rs"),
     );
     assert!(
         crud.contains("KIND_WEB_INSTALL") && crud.contains("set_steps"),

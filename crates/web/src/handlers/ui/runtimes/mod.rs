@@ -43,24 +43,21 @@ pub(super) fn router() -> Router<Arc<AppState>> {
             post(runtime_extensions_save),
         )
         .route(
-            "/ui/v1/runtimes/{id}/extensions/change",
+            "/ui/v1/runtimes/{id}/extensions/{key}/{op}",
             post(runtime_extension_change),
         )
         .route(
             "/ui/v1/runtimes/{id}/extensions/batch",
             post(runtime_extensions_batch),
         )
-        .route(
-            "/ui/v1/runtimes/{id}/extensions/pecl",
-            post(runtime_pecl_install),
-        )
+        .route("/ui/v1/runtimes/{id}/pecl", post(runtime_pecl_install))
         .route(
             "/ui/v1/runtimes/{id}/config-file",
             post(runtime_config_file_save),
         )
         .route("/ui/v1/runtimes/{id}/probe", post(runtime_probe))
         .route(
-            "/ui/v1/runtimes/{id}/unbind-site",
+            "/ui/v1/runtimes/{id}/sites/{domain}/unbind",
             post(runtime_unbind_site),
         )
 }

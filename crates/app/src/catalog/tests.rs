@@ -1268,6 +1268,8 @@ fn successful_scoped_refresh_invalidates_other_scope_memo() {
     let apps = svc.snapshot_scoped(true, CatalogScope::DockerApps);
     assert_eq!(apps.seq, Some(3));
 
+    // 换根后插件页回读：需要同一轮的根与插件组件再入队一次（假传输层按 URL 排队）。
+    serve_v2(&fx, 3, "com.example.three", b"hello");
     let plugins = svc.snapshot_scoped(false, CatalogScope::Plugins);
     assert_eq!(plugins.seq, Some(3), "{}", plugins.message);
     assert_eq!(plugins.entries.plugins.len(), 1);

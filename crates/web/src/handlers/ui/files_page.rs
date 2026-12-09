@@ -807,7 +807,10 @@ mod tests {
             .iter()
             .find(|n| n.get("content").and_then(|c| c.get("rowActions")).is_some())
             .expect("有条目时必须渲染表格行操作");
-        let restore = &table["content"]["rowActions"];
+        let restore = table["content"]["rowActions"]["content"]["body"]
+            .as_array()
+            .and_then(|list| list.iter().find(|b| b["props"]["text"] == "恢复"))
+            .expect("回收站必须提供恢复按钮");
         assert_eq!(restore["props"]["text"], "恢复");
         let click = &restore["onEvent"]["click"];
         assert!(

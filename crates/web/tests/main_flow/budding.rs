@@ -204,7 +204,7 @@ fn budding_boot_status_table_honors_caller_empty_text() {
     // 构件层：调用方给了文案就必须进 props，没给才回落到通用文案。
     let kit = include_str!("../../src/handlers/ui/schema_kit.rs");
     assert!(
-        kit.contains(r#"opts.empty_text.unwrap_or_else(|| "暂无数据".to_string())"#),
+        kit.contains(r#"empty_text.unwrap_or_else(|| "暂无数据".to_string())"#),
         "schema_kit::table 必须把调用方空态文案传给表格组件"
     );
     assert!(
@@ -1001,7 +1001,8 @@ fn budding_boot_job_logs_page_comes_from_server() {
         );
     }
     assert!(
-        routes.contains("\"/jobs/{}/logs?schema=true\""),
+        include_str!("../../src/handlers/ui/shell/page.rs")
+            .contains("\"/jobs/{}/logs?schema=true\""),
         "page_source 必须把作业日志指到日志端点"
     );
     let page = include_str!("../../src/handlers/ui/jobs_page.rs");
@@ -1142,7 +1143,8 @@ fn budding_boot_has_ui_theme_and_web_env_entries() {
         "界面设置必须映射到规范路径"
     );
     assert!(
-        routes.contains("\"/settings/ui?schema=true\""),
+        include_str!("../../src/handlers/ui/shell/page.rs")
+            .contains("\"/settings/ui?schema=true\""),
         "界面设置的页面取数地址必须指到 /ui/v1/settings/ui"
     );
     // 主题 CSS 由服务端出：颜色计算只有 `skiff_app::theme` 一处，前端不再重算。
@@ -1301,15 +1303,15 @@ fn budding_boot_create_dialogs_keep_deep_links() {
     // 深链页路由与独立表单都保留：路由与「页面结构去哪取」都在 `routes.rs`
     // （`DETAIL_ROUTES` 的 `/sites/new` + `page_source` 映射到 `/ui/v1/sites/new`）。
     let routes_src = include_str!("../../src/handlers/ui/shell/mod.rs");
-    for needle in [
-        "(\"/sites/new\", \"新建站点\", PageKind::Page, \"/sites\")",
-        "api(\"/sites/new\")",
-    ] {
-        assert!(
-            routes_src.contains(needle),
-            "新建站点深链登记缺失：{needle}"
-        );
-    }
+    let page_src = include_str!("../../src/handlers/ui/shell/page.rs");
+    assert!(
+        routes_src.contains("(\"/sites/new\", \"新建站点\", PageKind::Page, \"/sites\")"),
+        "新建站点深链登记缺失：/sites/new"
+    );
+    assert!(
+        page_src.contains("api(\"/sites/new\")"),
+        "新建站点深链取数地址缺失：api(\"/sites/new\")"
+    );
     for needle in [
         // 弹窗提交成功回列表刷新；独立页仍进入详情。
         "op === 'create' && data.id && !args.inLayer",
