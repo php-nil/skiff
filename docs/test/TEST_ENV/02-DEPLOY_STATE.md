@@ -6,24 +6,26 @@
 
 ## 5. 当前部署
 
-> **2026-12-09 06:35 就地升级：budding 1.9.4 table 数据域 + realm 空闲/熔断 + 深色主题表面色（当前；包 head `4e6a6f3`）**
-> - 背景：1.9.4 远程表格改读 `source.dataPath` 后宿主仍下发旧字段导致表格空；
->   realm 无 `endpoints` 会失败熔断且配置漂移不重置；深色页表面色只覆盖
->   `.v-theme--*`，`.bud-admin` 继承 `:root` 仍是白底。三项均在本轮修复。
-> - **包**：Release run `48175137465`（dispatch head `4e6a6f3`，`publish=true`、
->   `release_tag=v0.1.0`）amd64 **16,343,943 B**
->   `b95a4e56c951a3f91a95d6370363743f5d7e2e59d960814f7848019b695591ce`（测试机侧车校验 OK）。
+> **2026-12-09 08:10 就地升级：realm 功能页改为随包 Schema 原生渲染（当前；包 head `a16040f`）**
+> - 背景：realm 是唯一没有声明 `ui/schema` 的官方插件；从菜单打开时壳页请求
+>   schema 得到 404，自动整页跳 `?legacy=1` 旧 iframe 工作台，表现为跳出面板、
+>   页面固定深色、页头标题重复。
+> - **修复**：新增 `plugins/realm/ui/schema/main.json`（无 `data` 源的静态说明页：
+>   配置 / 状态排障 / 数据面三张卡），manifest 的 `[[menu]]` 声明
+>   `schema = "main.json"`；`ui/main.html` 保留为显式 legacy 兜底；官方包回归
+>   补入 realm 并断言 `main` 视图必须声明 schema。
+> - **包**：Release run `48191935856`（dispatch head `a16040f`，`publish=true`、
+>   `release_tag=v0.1.0`）amd64 **16,347,538 B**
+>   `dd48ac74b7c650e5e1fb12a1f3034ca9507308f73cec55b3bb08ffab0b623328`（测试机侧车校验 OK）。
 > - **安装**：就地升级 `sh install.sh --no-start` exit 0 → `systemctl restart skiff`；
->   前缀仍 `75ey899r`，`/etc/skiff/config.toml` 保留（就地升级不覆盖）。
-> - **部署验收**：`/healthz` 200；登录页仍引用 `budding-1.9.4.min.{js,css}`；
->   `accept.sh` **49 PASS / 0 FAIL / 3 SKIP**。
-> - **浏览器实测（真实浏览器 + 截图）**：网站列表显示 `test-budding.local` 行；
->   Docker 容器 1 行、镜像 4 行、网络 3 行、卷正确空态；作业与审计表格有行；
->   「灯塔」预设下内容区 `.bud-admin` 背景 `rgb(25,27,26)`，切回「深潜」浅色正常；
->   全程 console 0 消息。
-> - **插件闭环**：realm 空配置 `running`（空闲日志）、非法 JSON `degraded`、
->   写入合法 `[{"listen":"127.0.0.1:10022","remote":"127.0.0.1:22"}]` 后
->   `running`，`127.0.0.1:10022` 监听并返回 `SSH-2.0-OpenSSH_10.0p2` banner。
+>   前缀仍 `75ey899r`，`/etc/skiff/config.toml` 保留；启动时官方包同步按内容差异
+>   重装 realm 0.1.0，新 schema 随包落盘。
+> - **部署验收**：`/healthz` 200；`accept.sh` **49 PASS / 0 FAIL / 3 SKIP**。
+> - **浏览器实测（真实浏览器 + 截图）**：左侧「工具 → Realm 转发」进入，URL 保持
+>   `/{p}/plugins/com.skiff.realm/main`（不再自动追加 `?legacy=1`），页面在壳内
+>   原生渲染并跟随面板主题，console 0 消息；「网站 → 运行环境」保留 PHP 8.6.0
+>   （状态运行中），详情「实测版本：8.6.0」，日志含 fpm running / ready to handle
+>   connections。
 > - **访问**：`http://10.10.15.4:18080/75ey899r/login`，用户 `admin`，口令见测试机
 >   `/root/iter/admin-pw.txt`。
 > - 更早的部署轮次见 [03-DEPLOY_LOG.md](03-DEPLOY_LOG.md)。
@@ -32,13 +34,13 @@
 
 测试期只有 `v0.1.0` 一个 tag，**每次 dispatch 都用 `--clobber` 覆盖同一 Release 的同名资产**，因此「某轮的资产 sha」只在该轮有效；对比历史请查 [03-DEPLOY_LOG.md](03-DEPLOY_LOG.md) 的坐标表。
 
-- **当前资产来源**：Release run `48175137465`（dispatch `ref=main`，head `4e6a6f3`，`publish=true`、`release_tag=v0.1.0`），success；资产覆盖于 2026-12-09（UTC 2026-12-08 22:28）左右。
-- **tag 与资产不同源**：tag `v0.1.0` 仍指向 `ef7058b2cdc622f300cdc97c4466e482d105740c`，与资产构建提交（`4e6a6f3`）不同——这是「不移动 tag + dispatch 覆盖资产」的约定结果。
-- 上一轮 head `cb328f4` 的资产已被当前 run 覆盖，历史坐标见 03-DEPLOY_LOG.md。
+- **当前资产来源**：Release run `48191935856`（dispatch `ref=main`，head `a16040f`，`publish=true`、`release_tag=v0.1.0`），success；资产覆盖于 2026-12-09（UTC 2026-12-09 00:0x）左右。
+- **tag 与资产不同源**：tag `v0.1.0` 仍指向 `ef7058b2cdc622f300cdc97c4466e482d105740c`，与资产构建提交（`a16040f`）不同——这是「不移动 tag + dispatch 覆盖资产」的约定结果。
+- 上一轮 head `4e6a6f3` 的资产已被当前 run 覆盖，历史坐标见 03-DEPLOY_LOG.md。
 
 | 资产 | 大小 | sha256 |
 | --- | --- | --- |
-| `skiff-0.1.0-x86_64-unknown-linux-musl.tar.gz` | 16,343,943 B | `b95a4e56c951a3f91a95d6370363743f5d7e2e59d960814f7848019b695591ce`（head `4e6a6f3`） |
+| `skiff-0.1.0-x86_64-unknown-linux-musl.tar.gz` | 16,347,538 B | `dd48ac74b7c650e5e1fb12a1f3034ca9507308f73cec55b3bb08ffab0b623328`（head `a16040f`） |
 | `skiff-0.1.0-x86_64-unknown-linux-musl.tar.gz.sha256` | 111 B | 侧车，内容即上一行摘要 |
 | `skiff-0.1.0-aarch64-unknown-linux-musl.tar.gz` | 本轮已构建并覆盖资产，未下载实测 | 见 Release `checksums.txt` |
 

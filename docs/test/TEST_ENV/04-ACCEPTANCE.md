@@ -4,9 +4,18 @@
 
 ---
 
-## 8. 最近一次验收结论（截至 2026-12-09 06:35：1.9.4 表格/主题/realm 修复）
+## 8. 最近一次验收结论（截至 2026-12-09 08:10：realm 页面原生化 + 运行环境实装）
 
-**2026-12-09 就地升级（当前包 head `4e6a6f3` / 16,343,943 B / `b95a4e56…91ce`）：浏览器 + 插件闭环 PASS**
+**2026-12-09 就地升级（当前包 head `a16040f` / 16,347,538 B / `dd48ac74…3328`）：浏览器 + 页面原生渲染 PASS**
+
+- **升级（通过）**：测试机侧车 `sha256sum` 一致 → 包内 `install.sh --no-start` exit 0 → `systemctl restart skiff`；服务 `active`、`/healthz` 200；前缀仍 `75ey899r`，就地升级不覆盖 `config.toml`；启动时官方包同步按内容差异重装 realm 0.1.0。
+- **部署级（通过）**：`accept.sh` **49 PASS / 0 FAIL / 3 SKIP**（SKIP 为装后端口占用、initial-admin 已删、未开登录限流）。
+- **realm 页面（通过，浏览器 + 截图）**：左侧「工具 → Realm 转发」打开后仍在面板壳内，URL 保持 `/{p}/plugins/com.skiff.realm/main`，不再自动追加 `?legacy=1`；页面随面板主题，页头无重复标题，console 0 消息。修复前旧实现整页跳出面板、固定深色。
+- **运行环境（通过，浏览器 + 截图）**：经「网站 → 新建运行环境」安装 PHP 8.6.0（`php:8.6.0-fpm-alpine`）：状态自「执行中：拉取镜像」→「运行中」；详情「实测版本：8.6.0」；日志 `fpm is running` / `ready to handle connections`；socket `/www/runtime/php/php-8.6.0/php-fpm.sock` 已生成，容器内 `php -v` 为 8.6.0。
+- **realm 转发（通过）**：`endpoints=[{"listen":"127.0.0.1:10022","remote":"127.0.0.1:22"}]` 保持生效，`127.0.0.1:10022` 监听并返回 `SSH-2.0-OpenSSH_10.0p2` banner。
+- **产品反馈**：无新增待决策问题；realm 的配置写入仍按设计走宿主 CLI，面板 web 配置表单仍未立项。
+
+**2026-12-09 上一轮就地升级（head `4e6a6f3` / 16,343,943 B / `b95a4e56…91ce`）：budding 表格/主题/realm 修复 PASS**
 
 - **升级（通过）**：测试机侧车 `sha256sum -c` OK → 包内 `install.sh --no-start` exit 0 → `systemctl restart skiff`；服务 `active`、`/healthz` 200；前缀仍 `75ey899r`，就地升级不覆盖 `config.toml`；登录页引用 `budding-1.9.4.min.{js,css}`。
 - **部署级（通过）**：`accept.sh` **49 PASS / 0 FAIL / 3 SKIP**（SKIP 为装后端口占用、initial-admin 已删、未开登录限流）。
