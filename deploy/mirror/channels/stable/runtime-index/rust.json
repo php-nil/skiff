@@ -1,0 +1,12 @@
+{
+  "schema": "skiff.server.runtime-index/v1",
+  "kind": "rust",
+  "channel": "stable",
+  "generated_at": "2026-12-09T15:00:00Z",
+  "versions": [
+    {
+      "version": "1.100.0",
+      "default": true
+    }
+  ]
+}

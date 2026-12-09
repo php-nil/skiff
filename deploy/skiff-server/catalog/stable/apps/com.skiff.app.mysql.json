@@ -1,0 +1,25 @@
+{
+  "id": "com.skiff.app.mysql",
+  "version": "1.0.0",
+  "name": "MySQL 8.4",
+  "summary": "MySQL 8.4 LTS 数据库，数据目录挂载到 ./data，首次启动请修改默认口令",
+  "min_kernel": "0.1.0",
+  "categories": ["数据库"],
+  "tags": ["database", "mysql", "sql"],
+  "keywords": ["mysql", "数据库", "关系型"],
+  "images": [
+    {
+      "ref": "mysql:8.4",
+      "digest": "sha256:32e5836cf9530d670b55a27114f647c7d6bca27efacb87b47f83b41e7362c378"
+    }
+  ],
+  "env": [
+    { "key": "MYSQL_DATABASE", "default": "skiff" },
+    { "key": "MYSQL_ROOT_PASSWORD", "default": "change-me" }
+  ],
+  "ports": [
+    { "container": 3306, "protocol": "tcp" }
+  ],
+  "volumes": ["/var/lib/mysql"],
+  "asset": "assets/mysql.compose.yml"
+}

@@ -1,0 +1,22 @@
+{
+  "id": "com.skiff.app.redis",
+  "version": "1.0.0",
+  "name": "Redis 7",
+  "summary": "Redis 7 缓存与键值存储，开启 AOF 持久化，数据目录挂载到 ./data",
+  "min_kernel": "0.1.0",
+  "categories": ["数据库"],
+  "tags": ["cache", "redis", "kv"],
+  "keywords": ["redis", "缓存", "键值"],
+  "images": [
+    {
+      "ref": "redis:7-alpine",
+      "digest": "sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe"
+    }
+  ],
+  "env": [],
+  "ports": [
+    { "container": 6379, "protocol": "tcp" }
+  ],
+  "volumes": ["/data"],
+  "asset": "assets/redis.compose.yml"
+}

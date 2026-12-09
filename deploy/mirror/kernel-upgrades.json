@@ -1,6 +1,6 @@
 {
   "schema": "skiff.mirror.kernel-upgrades/v1",
-  "generated_at": "2026-12-04T12:00:00Z",
+  "generated_at": "2026-12-09T15:00:00Z",
   "items": [
     {
       "version": "0.1.1",

@@ -1,0 +1,12 @@
+{
+  "schema": "skiff.server.manifest/v1",
+  "channel": "stable",
+  "seq": 4,
+  "generated_at": "2026-12-09T15:00:00Z",
+  "key_id": "aff5b80a6f298a48c16195fa9ae9747617378855ef598c54342a6f023bac6243",
+  "index": {
+    "path": "index.json",
+    "sha256": "acd52f248a96e636aa39685123bb9cf1b6ac42a8399be35b3fe9b15dd0e10147",
+    "size": 17745
+  }
+}

@@ -1,0 +1,618 @@
+{
+  "schema": "skiff.server.index/v1",
+  "channel": "stable",
+  "seq": 4,
+  "generated_at": "2026-12-09T15:00:00Z",
+  "plugins": [
+    {
+      "id": "com.skiff.cron",
+      "name": "计划任务",
+      "categories": [
+        "系统",
+        "运维"
+      ],
+      "version": "0.1.0",
+      "api": "1.3",
+      "channel": "stable",
+      "key_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "requires": [
+        "identity",
+        "interop",
+        "scheduler"
+      ],
+      "summary": "计划任务（官方插件）",
+      "published_at": "2026-12-04T00:00:00Z",
+      "yanked": false,
+      "pkg_sha256": "67b65022d3e8602feae494f244882951196ed9ce3bb695ef1a584584b2e576c2",
+      "pkg_url": "blobs/sha256/67b65022d3e8602feae494f244882951196ed9ce3bb695ef1a584584b2e576c2",
+      "size": 404488
+    },
+    {
+      "id": "com.skiff.firewall",
+      "name": "防火墙",
+      "categories": [
+        "网络",
+        "安全"
+      ],
+      "version": "0.1.0",
+      "api": "1.3",
+      "channel": "stable",
+      "key_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "requires": [
+        "exec",
+        "interop"
+      ],
+      "summary": "防火墙（官方插件）",
+      "published_at": "2026-12-04T00:00:00Z",
+      "yanked": false,
+      "pkg_sha256": "d8cb3d55ec04bcd0be682d8e2c313a2abc0ef9c36b57308a6c2a2ac02db0c8ac",
+      "pkg_url": "blobs/sha256/d8cb3d55ec04bcd0be682d8e2c313a2abc0ef9c36b57308a6c2a2ac02db0c8ac",
+      "size": 389230
+    },
+    {
+      "id": "com.skiff.ftp",
+      "name": "文件传输",
+      "categories": [
+        "文件",
+        "服务"
+      ],
+      "version": "0.1.0",
+      "api": "1.3",
+      "channel": "stable",
+      "key_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "requires": [
+        "exec",
+        "ftp",
+        "interop"
+      ],
+      "summary": "FTP 管理（官方插件）",
+      "published_at": "2026-12-04T00:00:00Z",
+      "yanked": false,
+      "pkg_sha256": "1652d186e7f6b3de54c9a76f11e9248e4ef90fbf34c4fb013c0690eb25d6f4be",
+      "pkg_url": "blobs/sha256/1652d186e7f6b3de54c9a76f11e9248e4ef90fbf34c4fb013c0690eb25d6f4be",
+      "size": 398656
+    },
+    {
+      "id": "com.skiff.guard",
+      "name": "容器守护",
+      "categories": [
+        "系统",
+        "安全"
+      ],
+      "version": "0.1.0",
+      "api": "1.3",
+      "channel": "stable",
+      "key_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "requires": [
+        "docker",
+        "identity",
+        "fs"
+      ],
+      "summary": "容器守护（官方插件）",
+      "published_at": "2026-12-04T00:00:00Z",
+      "yanked": false,
+      "pkg_sha256": "b85ecd1a71efa6e06936315138759e76414047a9b23afe26dcb071ec1bde795f",
+      "pkg_url": "blobs/sha256/b85ecd1a71efa6e06936315138759e76414047a9b23afe26dcb071ec1bde795f",
+      "size": 372062
+    },
+    {
+      "id": "com.skiff.monitor",
+      "name": "资源监控",
+      "categories": [
+        "系统",
+        "运维"
+      ],
+      "version": "0.1.0",
+      "api": "1.3",
+      "channel": "stable",
+      "key_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "requires": [
+        "fs"
+      ],
+      "summary": "主机监控（官方插件）",
+      "published_at": "2026-12-04T00:00:00Z",
+      "yanked": false,
+      "pkg_sha256": "374fe1456003a879445343694a0bd914797c03a2b224713d23920d3bb2729690",
+      "pkg_url": "blobs/sha256/374fe1456003a879445343694a0bd914797c03a2b224713d23920d3bb2729690",
+      "size": 428180
+    },
+    {
+      "id": "com.skiff.realm",
+      "name": "站点身份",
+      "categories": [
+        "站点",
+        "安全"
+      ],
+      "version": "0.1.0",
+      "api": "1.3",
+      "channel": "stable",
+      "key_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "requires": [],
+      "summary": "Realm 端口转发（官方插件）",
+      "published_at": "2026-12-04T00:00:00Z",
+      "yanked": false,
+      "pkg_sha256": "82977da5488199e72cb96c278aac57388854a3e925f0045b72127ccdb9e339cc",
+      "pkg_url": "blobs/sha256/82977da5488199e72cb96c278aac57388854a3e925f0045b72127ccdb9e339cc",
+      "size": 2505194
+    },
+    {
+      "id": "com.skiff.sources",
+      "name": "软件源",
+      "categories": [
+        "系统",
+        "软件"
+      ],
+      "version": "0.1.0",
+      "api": "1.3",
+      "channel": "stable",
+      "key_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "requires": [
+        "fs",
+        "exec"
+      ],
+      "summary": "软件源（官方插件）",
+      "published_at": "2026-12-04T00:00:00Z",
+      "yanked": false,
+      "pkg_sha256": "ea15c14f9b478b470c098b6adfff0ecaa165f3a8bdbfd3fe1231780e0aa69bdb",
+      "pkg_url": "blobs/sha256/ea15c14f9b478b470c098b6adfff0ecaa165f3a8bdbfd3fe1231780e0aa69bdb",
+      "size": 1310315
+    },
+    {
+      "id": "com.skiff.testkit",
+      "name": "插件测试套件",
+      "categories": [
+        "开发"
+      ],
+      "version": "0.1.0",
+      "api": "1.3",
+      "channel": "stable",
+      "key_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "requires": [
+        "fs",
+        "identity",
+        "interop",
+        "scheduler"
+      ],
+      "summary": "插件架构测试台（官方插件）",
+      "published_at": "2026-12-04T00:00:00Z",
+      "yanked": false,
+      "pkg_sha256": "c53b006f7926b173d8ee1cf1c3a64e4e5a67d371a35b97be5055d68b28b414a6",
+      "pkg_url": "blobs/sha256/c53b006f7926b173d8ee1cf1c3a64e4e5a67d371a35b97be5055d68b28b414a6",
+      "size": 337688
+    }
+  ],
+  "apps": [
+    {
+      "id": "com.example.hello-app",
+      "version": "0.1.0",
+      "summary": "示例 Docker 应用模板：只用于 P0 产物校验",
+      "min_kernel": "0.1.0",
+      "images": [
+        {
+          "ref": "nginx:1.27-alpine",
+          "digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+        }
+      ],
+      "env": [
+        {
+          "key": "TZ",
+          "default": "Asia/Shanghai"
+        }
+      ],
+      "ports": [
+        {
+          "container": 80,
+          "protocol": "tcp"
+        }
+      ],
+      "volumes": [
+        "/data"
+      ],
+      "compose_sha256": "5329005979f29ee3309ec99d0d7e9f7da9a4e7a85fc079ab40fa91f77d3b6b59",
+      "compose_url": "blobs/sha256/5329005979f29ee3309ec99d0d7e9f7da9a4e7a85fc079ab40fa91f77d3b6b59",
+      "size": 251
+    },
+    {
+      "id": "com.skiff.app.mysql",
+      "name": "MySQL 8.4",
+      "categories": [
+        "数据库"
+      ],
+      "tags": [
+        "database",
+        "mysql",
+        "sql"
+      ],
+      "keywords": [
+        "mysql",
+        "数据库",
+        "关系型"
+      ],
+      "version": "1.0.0",
+      "summary": "MySQL 8.4 LTS 数据库，数据目录挂载到 ./data，首次启动请修改默认口令",
+      "min_kernel": "0.1.0",
+      "images": [
+        {
+          "ref": "mysql:8.4",
+          "digest": "sha256:32e5836cf9530d670b55a27114f647c7d6bca27efacb87b47f83b41e7362c378"
+        }
+      ],
+      "env": [
+        {
+          "key": "MYSQL_DATABASE",
+          "default": "skiff"
+        },
+        {
+          "key": "MYSQL_ROOT_PASSWORD",
+          "default": "change-me"
+        }
+      ],
+      "ports": [
+        {
+          "container": 3306,
+          "protocol": "tcp"
+        }
+      ],
+      "volumes": [
+        "/var/lib/mysql"
+      ],
+      "compose_sha256": "59771b87fda4f6f6bab9cb36e531b71e55d84890b29f5034ec134d138327a9d9",
+      "compose_url": "blobs/sha256/59771b87fda4f6f6bab9cb36e531b71e55d84890b29f5034ec134d138327a9d9",
+      "size": 221
+    },
+    {
+      "id": "com.skiff.app.nginx",
+      "name": "Nginx 静态站点",
+      "categories": [
+        "Web"
+      ],
+      "tags": [
+        "web",
+        "proxy",
+        "static"
+      ],
+      "keywords": [
+        "nginx",
+        "网站",
+        "反向代理",
+        "静态站点"
+      ],
+      "featured": true,
+      "version": "1.0.0",
+      "summary": "轻量 Web 服务器与反向代理，默认映射 8080 端口，站点文件放在 ./data",
+      "min_kernel": "0.1.0",
+      "images": [
+        {
+          "ref": "nginx:1.27-alpine",
+          "digest": "sha256:65645c7bb6a0661892a8b03b89d0743208a18dd2f3f17a54ef4b76fb8e2f2a10"
+        }
+      ],
+      "env": [],
+      "ports": [
+        {
+          "container": 80,
+          "protocol": "tcp"
+        }
+      ],
+      "volumes": [
+        "/usr/share/nginx/html"
+      ],
+      "compose_sha256": "004e095677b89d742fe2147b68c280b4033a0e638dd1069d1eb1209b2f029b9e",
+      "compose_url": "blobs/sha256/004e095677b89d742fe2147b68c280b4033a0e638dd1069d1eb1209b2f029b9e",
+      "size": 153
+    },
+    {
+      "id": "com.skiff.app.postgres",
+      "name": "PostgreSQL 16",
+      "categories": [
+        "数据库"
+      ],
+      "tags": [
+        "database",
+        "postgres",
+        "sql"
+      ],
+      "keywords": [
+        "postgres",
+        "postgresql",
+        "数据库"
+      ],
+      "version": "1.0.0",
+      "summary": "PostgreSQL 16 数据库，默认库与用户为 skiff，首次启动请修改默认口令",
+      "min_kernel": "0.1.0",
+      "images": [
+        {
+          "ref": "postgres:16-alpine",
+          "digest": "sha256:a0aa83bb6b608d6d3471e79745b6be0fd25f09d1ae6a2ad87bb4b0074816ffbf"
+        }
+      ],
+      "env": [
+        {
+          "key": "POSTGRES_DB",
+          "default": "skiff"
+        },
+        {
+          "key": "POSTGRES_USER",
+          "default": "skiff"
+        },
+        {
+          "key": "POSTGRES_PASSWORD",
+          "default": "change-me"
+        }
+      ],
+      "ports": [
+        {
+          "container": 5432,
+          "protocol": "tcp"
+        }
+      ],
+      "volumes": [
+        "/var/lib/postgresql/data"
+      ],
+      "compose_sha256": "be454dece432b21082ca22491db037726c9586e898b46f641b398be71f5dd299",
+      "compose_url": "blobs/sha256/be454dece432b21082ca22491db037726c9586e898b46f641b398be71f5dd299",
+      "size": 262
+    },
+    {
+      "id": "com.skiff.app.redis",
+      "name": "Redis 7",
+      "categories": [
+        "数据库"
+      ],
+      "tags": [
+        "cache",
+        "redis",
+        "kv"
+      ],
+      "keywords": [
+        "redis",
+        "缓存",
+        "键值"
+      ],
+      "version": "1.0.0",
+      "summary": "Redis 7 缓存与键值存储，开启 AOF 持久化，数据目录挂载到 ./data",
+      "min_kernel": "0.1.0",
+      "images": [
+        {
+          "ref": "redis:7-alpine",
+          "digest": "sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe"
+        }
+      ],
+      "env": [],
+      "ports": [
+        {
+          "container": 6379,
+          "protocol": "tcp"
+        }
+      ],
+      "volumes": [
+        "/data"
+      ],
+      "compose_sha256": "b9703d8f61a09988427a17d77a491ff0b6765285ba71832ada57411ebd8da972",
+      "compose_url": "blobs/sha256/b9703d8f61a09988427a17d77a491ff0b6765285ba71832ada57411ebd8da972",
+      "size": 191
+    }
+  ],
+  "runtimes": [
+    {
+      "kind": "node",
+      "version": "22.23.3",
+      "image": "node:22.23.3-alpine",
+      "image_digest": "sha256:0a7108bf6c7bf5de370ffb1a3ed6be93d405b43ff159f681a8d18c0e2bc2e402",
+      "eol": "2027-04-30",
+      "api_min": "1.0",
+      "default": false
+    },
+    {
+      "kind": "node",
+      "version": "22.23.4",
+      "image": "node:22.23.4-alpine",
+      "image_digest": "sha256:0e1754758c2df4cfa3e68d59e2e1b7374bb7fd9ea6328eaaacf15cc934af8202",
+      "eol": "2027-04-30",
+      "api_min": "1.0",
+      "default": false
+    },
+    {
+      "kind": "node",
+      "version": "22.23.5",
+      "image": "node:22.23.5-alpine",
+      "image_digest": "sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a",
+      "eol": "2027-04-30",
+      "api_min": "1.0",
+      "default": false
+    },
+    {
+      "kind": "node",
+      "version": "24.22.1",
+      "image": "node:24.22.1-alpine",
+      "image_digest": "sha256:06d7adf3e0ef61a13f1d28682726366f97a15aa1888c934d3ecec86c33918b53",
+      "eol": "2028-04-30",
+      "api_min": "1.0",
+      "default": false
+    },
+    {
+      "kind": "node",
+      "version": "24.22.2",
+      "image": "node:24.22.2-alpine",
+      "image_digest": "sha256:a34ab6d7f6f4813f4d0c5469d74685604b962fbdbf5793a7bc7b4998ecb867c8",
+      "eol": "2028-04-30",
+      "api_min": "1.0",
+      "default": false
+    },
+    {
+      "kind": "node",
+      "version": "24.22.3",
+      "image": "node:24.22.3-alpine",
+      "image_digest": "sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5",
+      "eol": "2028-04-30",
+      "api_min": "1.0",
+      "default": false
+    },
+    {
+      "kind": "node",
+      "version": "26.12.1",
+      "image": "node:26.12.1-alpine",
+      "image_digest": "sha256:40cd011b55415bc894e45b02fdd5a5dfde056921b7d23a64c74f80497af48797",
+      "eol": "2029-04-30",
+      "api_min": "1.0",
+      "default": false
+    },
+    {
+      "kind": "node",
+      "version": "26.13.0",
+      "image": "node:26.13.0-alpine",
+      "image_digest": "sha256:8996bb5821d62a8fd9bb27c1cb07462f3fdce6e47d640c6a881ead0b064ce216",
+      "eol": "2029-04-30",
+      "api_min": "1.0",
+      "default": false
+    },
+    {
+      "kind": "node",
+      "version": "26.13.1",
+      "image": "node:26.13.1-alpine",
+      "image_digest": "sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5",
+      "eol": "2029-04-30",
+      "api_min": "1.0",
+      "default": true
+    },
+    {
+      "kind": "php",
+      "version": "8.2.34",
+      "image": "php:8.2.34-fpm-alpine",
+      "image_digest": "sha256:67d419a46a0f68727fa387817eabb448db7ffc48ac8b6146adaa2009974324f4",
+      "eol": "2026-12-31",
+      "api_min": "1.0",
+      "default": false
+    },
+    {
+      "kind": "php",
+      "version": "8.2.35",
+      "image": "php:8.2.35-fpm-alpine",
+      "image_digest": "sha256:d17bc39b8ef90e12d598f19cb466f1906c3c214f4bce661dfee49404b42fea09",
+      "eol": "2026-12-31",
+      "api_min": "1.0",
+      "default": false
+    },
+    {
+      "kind": "php",
+      "version": "8.2.36",
+      "image": "php:8.2.36-fpm-alpine",
+      "image_digest": "sha256:5457d920b2ec40f8d053438d1f721afd0d71302f707686bd2e9b5b99df3c05be",
+      "eol": "2026-12-31",
+      "api_min": "1.0",
+      "default": false
+    },
+    {
+      "kind": "php",
+      "version": "8.3.35",
+      "image": "php:8.3.35-fpm-alpine",
+      "image_digest": "sha256:454b11c8907e32878ce92e87b13c14e1bbe6e1b10f4f96d4a19c9b62ec675d41",
+      "eol": "2027-12-31",
+      "api_min": "1.0",
+      "default": false
+    },
+    {
+      "kind": "php",
+      "version": "8.3.36",
+      "image": "php:8.3.36-fpm-alpine",
+      "image_digest": "sha256:f9804e0c991b5b339d6fa4fab9edf3c9c9ae68048fb1017cb6dea6265ccef054",
+      "eol": "2027-12-31",
+      "api_min": "1.0",
+      "default": false
+    },
+    {
+      "kind": "php",
+      "version": "8.3.37",
+      "image": "php:8.3.37-fpm-alpine",
+      "image_digest": "sha256:1180fcd9c96923142c08b3bb6b7fac865dbf3c802fc9f42982e5323aedee97a8",
+      "eol": "2027-12-31",
+      "api_min": "1.0",
+      "default": false
+    },
+    {
+      "kind": "php",
+      "version": "8.4.26",
+      "image": "php:8.4.26-fpm-alpine",
+      "image_digest": "sha256:78cd8de9970a9cd6ff4d98860a94eb5bf37dd2d5776b4785562dbfad01c29d5a",
+      "eol": "2028-12-31",
+      "api_min": "1.0",
+      "default": false
+    },
+    {
+      "kind": "php",
+      "version": "8.4.27",
+      "image": "php:8.4.27-fpm-alpine",
+      "image_digest": "sha256:511af6fa3ef55c4ea0c68bb47096ba4b81771ab4949bde7813807bf177efda11",
+      "eol": "2028-12-31",
+      "api_min": "1.0",
+      "default": false
+    },
+    {
+      "kind": "php",
+      "version": "8.4.28",
+      "image": "php:8.4.28-fpm-alpine",
+      "image_digest": "sha256:c0e41e0c856bf97b2e749f40a804031ce938d0d496c4c7d91ad416d993172826",
+      "eol": "2028-12-31",
+      "api_min": "1.0",
+      "default": false
+    },
+    {
+      "kind": "php",
+      "version": "8.5.11",
+      "image": "php:8.5.11-fpm-alpine",
+      "image_digest": "sha256:fa01fb1645cd0fc566a5f146b099adace33b906571f972f71f2182a7c12d1cd7",
+      "eol": "2029-12-31",
+      "api_min": "1.0",
+      "default": false
+    },
+    {
+      "kind": "php",
+      "version": "8.5.12",
+      "image": "php:8.5.12-fpm-alpine",
+      "image_digest": "sha256:951fb5b1780219b81d5daffa4cebef8e0077c537f3893d9790a5dfcd66ca334d",
+      "eol": "2029-12-31",
+      "api_min": "1.0",
+      "default": false
+    },
+    {
+      "kind": "php",
+      "version": "8.5.13",
+      "image": "php:8.5.13-fpm-alpine",
+      "image_digest": "sha256:51414d5291758fe27f58a64c7e8a078465d32cc7dcef7bda803f5b36019802e0",
+      "eol": "2029-12-31",
+      "api_min": "1.0",
+      "default": false
+    },
+    {
+      "kind": "php",
+      "version": "8.6.0",
+      "image": "php:8.6.0-fpm-alpine",
+      "image_digest": "sha256:31d659619113bbf45ca69dfb04c7220f095c2b814d58ea373204aaa237eeb2a1",
+      "eol": "2030-12-31",
+      "api_min": "1.0",
+      "default": true
+    },
+    {
+      "kind": "rust",
+      "version": "1.100.0",
+      "image": "rust:1.100.0-slim",
+      "image_digest": "sha256:3b199fd6db7d709274df56565b8f4003f9e30d7bfcff9d53148c86053b7855e2",
+      "eol": null,
+      "api_min": "1.0",
+      "default": true
+    }
+  ],
+  "upgrades": [
+    {
+      "version": "0.1.1",
+      "arch": "x86_64",
+      "channel": "stable",
+      "min_from": "0.1.0",
+      "changelog_url": "https://example.com/skiff/changelog/0.1.1",
+      "pkg_sha256": "7f9c6559d46e794b4cefa75368f790c08765bec05fe2a4a3be7fae69ce724b74",
+      "pkg_url": "blobs/sha256/7f9c6559d46e794b4cefa75368f790c08765bec05fe2a4a3be7fae69ce724b74",
+      "size": 122
+    }
+  ],
+  "revoked": []
+}

@@ -1,7 +1,16 @@
 {
   "schema": "skiff.mirror.docker-apps/v1",
-  "generated_at": "2026-12-04T12:00:00Z",
-  "categories": [],
+  "generated_at": "2026-12-09T15:00:00Z",
+  "categories": [
+    {
+      "id": "数据库",
+      "name": "数据库"
+    },
+    {
+      "id": "Web",
+      "name": "Web"
+    }
+  ],
   "items": [
     {
       "id": "com.example.hello-app",
@@ -18,7 +27,128 @@
           "compose_sha256": "5329005979f29ee3309ec99d0d7e9f7da9a4e7a85fc079ab40fa91f77d3b6b59",
           "compose_url": "blobs/sha256/5329005979f29ee3309ec99d0d7e9f7da9a4e7a85fc079ab40fa91f77d3b6b59",
           "size": 251,
-          "published_at": "2026-12-04T12:00:00Z",
+          "published_at": "2026-12-09T15:00:00Z",
+          "yanked": false
+        }
+      ]
+    },
+    {
+      "id": "com.skiff.app.mysql",
+      "name": "MySQL 8.4",
+      "summary": "MySQL 8.4 LTS 数据库，数据目录挂载到 ./data，首次启动请修改默认口令",
+      "categories": [
+        "数据库"
+      ],
+      "tags": [
+        "database",
+        "mysql",
+        "sql"
+      ],
+      "keywords": [
+        "mysql",
+        "数据库",
+        "关系型"
+      ],
+      "featured": false,
+      "versions": [
+        {
+          "version": "1.0.0",
+          "min_kernel": "0.1.0",
+          "compose_sha256": "59771b87fda4f6f6bab9cb36e531b71e55d84890b29f5034ec134d138327a9d9",
+          "compose_url": "blobs/sha256/59771b87fda4f6f6bab9cb36e531b71e55d84890b29f5034ec134d138327a9d9",
+          "size": 221,
+          "published_at": "2026-12-09T15:00:00Z",
+          "yanked": false
+        }
+      ]
+    },
+    {
+      "id": "com.skiff.app.nginx",
+      "name": "Nginx 静态站点",
+      "summary": "轻量 Web 服务器与反向代理，默认映射 8080 端口，站点文件放在 ./data",
+      "categories": [
+        "Web"
+      ],
+      "tags": [
+        "web",
+        "proxy",
+        "static"
+      ],
+      "keywords": [
+        "nginx",
+        "网站",
+        "反向代理",
+        "静态站点"
+      ],
+      "featured": true,
+      "versions": [
+        {
+          "version": "1.0.0",
+          "min_kernel": "0.1.0",
+          "compose_sha256": "004e095677b89d742fe2147b68c280b4033a0e638dd1069d1eb1209b2f029b9e",
+          "compose_url": "blobs/sha256/004e095677b89d742fe2147b68c280b4033a0e638dd1069d1eb1209b2f029b9e",
+          "size": 153,
+          "published_at": "2026-12-09T15:00:00Z",
+          "yanked": false
+        }
+      ]
+    },
+    {
+      "id": "com.skiff.app.postgres",
+      "name": "PostgreSQL 16",
+      "summary": "PostgreSQL 16 数据库，默认库与用户为 skiff，首次启动请修改默认口令",
+      "categories": [
+        "数据库"
+      ],
+      "tags": [
+        "database",
+        "postgres",
+        "sql"
+      ],
+      "keywords": [
+        "postgres",
+        "postgresql",
+        "数据库"
+      ],
+      "featured": false,
+      "versions": [
+        {
+          "version": "1.0.0",
+          "min_kernel": "0.1.0",
+          "compose_sha256": "be454dece432b21082ca22491db037726c9586e898b46f641b398be71f5dd299",
+          "compose_url": "blobs/sha256/be454dece432b21082ca22491db037726c9586e898b46f641b398be71f5dd299",
+          "size": 262,
+          "published_at": "2026-12-09T15:00:00Z",
+          "yanked": false
+        }
+      ]
+    },
+    {
+      "id": "com.skiff.app.redis",
+      "name": "Redis 7",
+      "summary": "Redis 7 缓存与键值存储，开启 AOF 持久化，数据目录挂载到 ./data",
+      "categories": [
+        "数据库"
+      ],
+      "tags": [
+        "cache",
+        "redis",
+        "kv"
+      ],
+      "keywords": [
+        "redis",
+        "缓存",
+        "键值"
+      ],
+      "featured": false,
+      "versions": [
+        {
+          "version": "1.0.0",
+          "min_kernel": "0.1.0",
+          "compose_sha256": "b9703d8f61a09988427a17d77a491ff0b6765285ba71832ada57411ebd8da972",
+          "compose_url": "blobs/sha256/b9703d8f61a09988427a17d77a491ff0b6765285ba71832ada57411ebd8da972",
+          "size": 191,
+          "published_at": "2026-12-09T15:00:00Z",
           "yanked": false
         }
       ]

@@ -1,0 +1,23 @@
+{
+  "id": "com.skiff.app.nginx",
+  "version": "1.0.0",
+  "name": "Nginx 静态站点",
+  "summary": "轻量 Web 服务器与反向代理，默认映射 8080 端口，站点文件放在 ./data",
+  "min_kernel": "0.1.0",
+  "categories": ["Web"],
+  "tags": ["web", "proxy", "static"],
+  "keywords": ["nginx", "网站", "反向代理", "静态站点"],
+  "featured": true,
+  "images": [
+    {
+      "ref": "nginx:1.27-alpine",
+      "digest": "sha256:65645c7bb6a0661892a8b03b89d0743208a18dd2f3f17a54ef4b76fb8e2f2a10"
+    }
+  ],
+  "env": [],
+  "ports": [
+    { "container": 80, "protocol": "tcp" }
+  ],
+  "volumes": ["/usr/share/nginx/html"],
+  "asset": "assets/nginx.compose.yml"
+}

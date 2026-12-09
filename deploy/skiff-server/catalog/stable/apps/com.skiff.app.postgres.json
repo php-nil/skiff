@@ -1,0 +1,26 @@
+{
+  "id": "com.skiff.app.postgres",
+  "version": "1.0.0",
+  "name": "PostgreSQL 16",
+  "summary": "PostgreSQL 16 数据库，默认库与用户为 skiff，首次启动请修改默认口令",
+  "min_kernel": "0.1.0",
+  "categories": ["数据库"],
+  "tags": ["database", "postgres", "sql"],
+  "keywords": ["postgres", "postgresql", "数据库"],
+  "images": [
+    {
+      "ref": "postgres:16-alpine",
+      "digest": "sha256:a0aa83bb6b608d6d3471e79745b6be0fd25f09d1ae6a2ad87bb4b0074816ffbf"
+    }
+  ],
+  "env": [
+    { "key": "POSTGRES_DB", "default": "skiff" },
+    { "key": "POSTGRES_USER", "default": "skiff" },
+    { "key": "POSTGRES_PASSWORD", "default": "change-me" }
+  ],
+  "ports": [
+    { "container": 5432, "protocol": "tcp" }
+  ],
+  "volumes": ["/var/lib/postgresql/data"],
+  "asset": "assets/postgres.compose.yml"
+}
