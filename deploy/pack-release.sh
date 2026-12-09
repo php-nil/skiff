@@ -94,18 +94,23 @@ mkdir -p "$STAGE"
 TOOL="$ROOT/target/${TARGET:+$TARGET/}release/skiff-plugin"
 [ -f "$TOOL" ] || TOOL="$TOOL.exe"
 
+# 派生公钥必须跑在**构建机宿主**上：`$TOOL` 是目标架构产物，交叉编译时在构建机上
+# 执行会 Exec format error（run 48405566124：arm64 的 skiff-plugin 在 x86 runner 上）。
+# CI 传 SKIFF_PUBKEY_TOOL 指向宿主版工具；本地同为宿主架构时默认就是 $TOOL。
+PUBKEY_TOOL="${SKIFF_PUBKEY_TOOL:-$TOOL}"
+
 # 插件签名公钥：发布包只带这一枚（TOFU 种子）。插件本体走商店分发，
 # 因此这里**不构建任何插件**——只调 `skiff-plugin pubkey` 由私钥派生。
 if [ "$SKIP_PLUGIN_KEY" -eq 0 ]; then
     if [ -n "$PLUGIN_KEY" ]; then
-        [ -f "$TOOL" ] || { echo "错误: 缺少打包工具 skiff-plugin: $TOOL" >&2; exit 2; }
+        [ -f "$PUBKEY_TOOL" ] || { echo "错误: 缺少公钥派生工具 $PUBKEY_TOOL（交叉编译时请设 SKIFF_PUBKEY_TOOL=<宿主 skiff-plugin>）" >&2; exit 2; }
         [ -f "$PLUGIN_KEY" ] || { echo "错误: 插件私钥不存在: $PLUGIN_KEY" >&2; exit 2; }
         mkdir -p "$STAGE/official"
-        echo "== 派生插件签名公钥 =="
-        "$TOOL" pubkey --key "$PLUGIN_KEY" \
+        echo "== 派生插件签名公钥（$PUBKEY_TOOL）=="
+        "$PUBKEY_TOOL" pubkey --key "$PLUGIN_KEY" \
             | sed -n 's/^公钥(hex): //p' > "$STAGE/official/public-key.txt"
         [ -s "$STAGE/official/public-key.txt" ] \
-            || { echo "错误: 未能从私钥派生公钥（$TOOL pubkey --key <文件>）" >&2; exit 2; }
+            || { echo "错误: 未能从私钥派生公钥（$PUBKEY_TOOL pubkey --key <文件>；若为 Exec format error 说明工具架构不对）" >&2; exit 2; }
         chmod 0644 "$STAGE/official/public-key.txt"
         echo "已放入 official/public-key.txt（TOFU 种子；插件本身经商店安装）"
     else

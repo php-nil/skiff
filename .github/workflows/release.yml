@@ -134,9 +134,28 @@ jobs:
           # 不打印内容，只确认落盘成功（32 字节 hex 种子 = 64 字符 + 换行）
           wc -c < "$RUNNER_TEMP/plugin-signing.key"
 
+      # 派生公钥要在**构建机宿主**上跑：pack-release.sh 里的 skiff-plugin 是目标架构，
+      # arm64 那份在 x86 runner 上直接 Exec format error（run 48405566124）。
+      # 产物先拷到 $RUNNER_TEMP（打包步骤的 cargo clean 会清空 target/）。
+      - name: 构建宿主 pubkey 工具
+        if: ${{ !inputs.skip_plugins }}
+        run: |
+          set -eu
+          cargo build --release --locked -p skiff-sdk --bin skiff-plugin
+          host=$(rustc -vV | sed -n 's/^host: //p')
+          for p in target/release/skiff-plugin "target/$host/release/skiff-plugin"; do
+            if [ -f "$p" ]; then
+              install -m 0755 "$p" "$RUNNER_TEMP/skiff-plugin-host"
+              break
+            fi
+          done
+          [ -f "$RUNNER_TEMP/skiff-plugin-host" ] || { echo "::error::宿主 skiff-plugin 未产出"; exit 1; }
+          file "$RUNNER_TEMP/skiff-plugin-host"
+
       - name: 打包（构建 + 摘要由 pack-release.sh 统一负责）
         env:
           SKIP_PLUGINS: ${{ inputs.skip_plugins }}
+          SKIFF_PUBKEY_TOOL: ${{ runner.temp }}/skiff-plugin-host
         run: |
           set -eu
           # 强制 clean target 避免 Rust 增量编译缓存导致静态资源不更新
