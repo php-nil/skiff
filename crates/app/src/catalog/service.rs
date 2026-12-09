@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
+use sha2::{Digest, Sha256};
 use skiff_plugin::install::version_gt;
 use skiff_store::Db;
 use tracing::{error, info, warn};
@@ -480,6 +481,11 @@ impl CatalogService {
         let (snap, index, base) = self.load(force, scope);
         let ok = !matches!(snap.state, CatalogState::Offline | CatalogState::Rejected);
         if let Ok(mut memo) = self.memo.lock() {
+            if ok {
+                // 一次成功刷新可能换根或换组件摘要，其它 scope 的 memo 可能已过期；
+                // 清掉后让它们回读磁盘缓存（缺组件时再由完整性检查补齐）。
+                memo.clear();
+            }
             memo.insert(
                 scope,
                 Memo {
@@ -849,7 +855,8 @@ impl CatalogService {
     }
 }
 
-/// 缓存根声明的组件是否都已落盘；缺组件的快照不能回答当前 scope。
+/// 缓存根声明的当前 scope 组件是否都已落盘**且与根摘要一致**。
+/// 只判存在不够：根换版后旧组件仍在盘上，复用会把旧清单混进新根。
 fn mirror_cache_covers(
     root: &mirror::MirrorRoot,
     components: &BTreeMap<String, Vec<u8>>,
@@ -857,7 +864,13 @@ fn mirror_cache_covers(
 ) -> bool {
     scope.components().iter().all(|name| {
         // 根里根本没声明的组件视为「该类数据为空」，不算缺缓存。
-        root.component(name).is_none() || components.contains_key(*name)
+        let Some(component) = root.component(name) else {
+            return true;
+        };
+        components.get(*name).is_some_and(|bytes| {
+            bytes.len() as u64 == component.size
+                && hex::encode(Sha256::digest(bytes)) == component.sha256
+        })
     })
 }
 
@@ -882,12 +895,15 @@ mod coverage_tests {
     use super::*;
     use crate::catalog::mirror::{ComponentRef, MirrorRoot};
 
-    fn root() -> MirrorRoot {
-        let component = |url: &str| ComponentRef {
+    fn component(url: &str, bytes: &[u8]) -> ComponentRef {
+        ComponentRef {
             url: url.to_string(),
-            sha256: "0".repeat(64),
-            size: 1,
-        };
+            sha256: hex::encode(Sha256::digest(bytes)),
+            size: bytes.len() as u64,
+        }
+    }
+
+    fn root() -> MirrorRoot {
         MirrorRoot {
             schema: "skiff.mirror/v1".to_string(),
             id: "test".to_string(),
@@ -895,10 +911,13 @@ mod coverage_tests {
             generated_at: "2026-12-09T00:00:00Z".to_string(),
             seq: 1,
             components: BTreeMap::from([
-                (mirror::COMP_PLUGINS.to_string(), component("plugins.json")),
+                (
+                    mirror::COMP_PLUGINS.to_string(),
+                    component("plugins.json", b"plugins"),
+                ),
                 (
                     mirror::COMP_DOCKER_APPS.to_string(),
-                    component("docker-apps.json"),
+                    component("docker-apps.json", b"apps"),
                 ),
             ]),
         }
@@ -922,6 +941,14 @@ mod coverage_tests {
             !mirror_cache_covers(&root, &only_plugins, CatalogScope::All),
             "全量 scope 缺任一组件也不算覆盖"
         );
+    }
+
+    #[test]
+    fn stale_component_digest_is_not_covered() {
+        let root = root();
+        // 旧根留下的插件字节仍在盘上，但摘要已不匹配：必须视为未命中。
+        let stale = BTreeMap::from([(mirror::COMP_PLUGINS.to_string(), b"old-plugins".to_vec())]);
+        assert!(!mirror_cache_covers(&root, &stale, CatalogScope::Plugins));
     }
 
     #[test]

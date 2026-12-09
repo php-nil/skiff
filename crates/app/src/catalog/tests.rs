@@ -1254,6 +1254,26 @@ fn v2_root_and_components_build_snapshot_and_download() {
     assert_eq!(std::fs::read(&dest).unwrap(), pkg);
 }
 
+/// 刷新一个 scope 换根后，其它 scope 的记忆快照必须失效并回读新组件；
+/// 否则先开插件页再刷新 Docker 页，插件页会一直停在旧 seq。
+#[test]
+fn successful_scoped_refresh_invalidates_other_scope_memo() {
+    let fx = Fixture::new();
+    let svc = fx.service_with(fx.fake.clone(), v2_settings(&fx));
+    serve_v2(&fx, 2, "com.example.two", b"hello");
+    let first = svc.snapshot_scoped(true, CatalogScope::Plugins);
+    assert_eq!(first.seq, Some(2));
+
+    serve_v2(&fx, 3, "com.example.three", b"hello");
+    let apps = svc.snapshot_scoped(true, CatalogScope::DockerApps);
+    assert_eq!(apps.seq, Some(3));
+
+    let plugins = svc.snapshot_scoped(false, CatalogScope::Plugins);
+    assert_eq!(plugins.seq, Some(3), "{}", plugins.message);
+    assert_eq!(plugins.entries.plugins.len(), 1);
+    assert_eq!(plugins.entries.plugins[0].name, "com.example.three");
+}
+
 #[test]
 fn v2_component_digest_mismatch_is_rejected() {
     let fx = Fixture::new();
