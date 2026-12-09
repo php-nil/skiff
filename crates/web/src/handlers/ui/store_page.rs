@@ -68,7 +68,16 @@ pub fn store_schema(data: &Value, prefix: &str, scope: &str) -> Value {
     let is_docker = scope == "docker_apps";
     let mut body = Vec::new();
     let state_code = text(data, "/state/code");
-    if !state_code.is_empty() && state_code != "fresh" {
+    // `cached` 是正常状态（304 / TTL 内复用）：有数据时不再顶一条橙色警告。
+    // 只有缓存为空且没有筛选时才提示，覆盖「未配置镜像」这类需要处理的场景。
+    let cached_without_data = state_code == "cached"
+        && num(data, "/total") == 0
+        && text(data, "/q").is_empty()
+        && text(data, "/category").is_empty();
+    if !state_code.is_empty()
+        && state_code != "fresh"
+        && (state_code != "cached" || cached_without_data)
+    {
         let message = text(data, "/message");
         body.push(kit::alert(
             if state_code == "rejected" {
@@ -365,6 +374,36 @@ mod tests {
         let text = serde_json::to_string(&schema).unwrap();
         assert!(text.contains("没有匹配"), "{text}");
         assert!(text.contains("清除筛选"), "{text}");
+    }
+
+    /// 304/TTL 内的缓存是健康状态：有数据时不应再顶橙色「目录未更新」警告。
+    #[test]
+    fn cached_state_with_items_has_no_status_banner() {
+        let data = json!({
+            "state": { "code": "cached", "label": "目录未更新" },
+            "message": "本地缓存未过期（JSON TTL 一天），直接复用",
+            "q": "",
+            "category": "",
+            "total": 8,
+            "sections": []
+        });
+        let text = serde_json::to_string(&store_schema(&data, "/p", "plugins")).unwrap();
+        assert!(!text.contains("目录状态"), "{text}");
+    }
+
+    /// 缓存为空且无筛选时要保留状态提示（例如未配置镜像地址）。
+    #[test]
+    fn cached_empty_state_keeps_status_banner() {
+        let data = json!({
+            "state": { "code": "cached", "label": "未配置" },
+            "message": "尚未配置镜像地址",
+            "q": "",
+            "category": "",
+            "total": 0,
+            "sections": []
+        });
+        let text = serde_json::to_string(&store_schema(&data, "/p", "plugins")).unwrap();
+        assert!(text.contains("目录状态"), "{text}");
     }
 
     /// Docker 页是只读清单，必须给出去编排页的入口，避免用户停在空列表上。
