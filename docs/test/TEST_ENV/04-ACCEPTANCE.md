@@ -4,9 +4,40 @@
 
 ---
 
-## 8. 最近一次验收结论（截至 2026-12-09 23:55：商店/文件/应用模板 UI 修复 + 目录缓存换根）
+## 8. 最近一次验收结论（截至 2026-12-10 05:35：插件改商店单通道，发布包不再携带 `.wbpkg`）
 
-**2026-12-09 就地升级（当前包 head `c564575` / 16,239,590 B / `39f5c4e9…ace9e`）：部署 + 浏览器 PASS**
+**2026-12-10 就地升级（当前包 head `18e94d4` / 10,113,855 B / `eca42534…17e02`）：分发单通道切换 PASS**
+
+- **CI（通过）**：run `48406842741` 全绿（单测、Clippy、MSRV、冒烟、契约、插件包链路、rustfmt、shellcheck、商店清单全部 success）。
+- **Release（首轮失败已修）**：run `48405566124` 的 arm64 job 在「打包」步报
+  `Exec format error`——`pack-release.sh` 拿目标架构的 `skiff-plugin` 派生公钥，在 x86 runner
+  上跑不起来。修复：`release.yml` 先 `cargo build -p skiff-sdk --bin skiff-plugin` 生成宿主工具，
+  经 `SKIFF_PUBKEY_TOOL` 传给脚本。重跑 `48407827096` 双架构 + publish 全 success。
+- **升级（通过）**：Actions artifact `release-amd64`（12,142,660 B zip）→ 侧车
+  `sha256sum -c` OK → `sh install.sh`（**不带参数**，不改 `config.toml`）exit 0；
+  服务 `active`、`/healthz` 200；前缀仍 `wq2kujhi`，`/etc/skiff/config.toml`
+  `709d259d…ed01ab` 与升级前逐字节相同。
+- **部署级（通过）**：`accept.sh --group all --install-exit 0 --password … --now … --pkg-dir …`
+  **49 PASS / 0 FAIL / 3 SKIP**（SKIP 为装后端口占用、initial-admin 已删、未开登录限流）。
+- **产物结构（通过）**：包内 `official/` **只有** `public-key.txt`（65 B），无任何 `.wbpkg`；
+  `official/` 8 个旧包已在升级后手工清理（安装器按设计不删，只 warn + 给清理命令）。
+- **TOFU 同源（通过）**：启动日志 `已自动信任官方发布包公钥 key_id=ed73de3e87df8805…`；
+  `sha256(公钥)` = `ed73de3e87df8805b952d18e4f1d95329bd34f7ff40865b3cd94fd247343cd47`，
+  与商店 8 个 `.wbpkg` 的 `manifest.key_id` 完全一致——种子信任的正是商店包的签名键。
+- **商店安装闭环（通过）**：`POST /ui/v1/store/plugins/com.skiff.cron/install` → prepare 作业
+  `succeeded`（返回 `signed=true`、`key_id=ed73de3e…`、6 条权限、token）→
+  `POST /ui/v1/plugins/install/confirm` → install 作业 `succeeded`、`redirect_to=/{p}/plugins`；
+  `skiff plugin list` 显示 `com.skiff.cron 0.1.0 installed`，`/ui/v1/plugins`
+  `enabled_count=1`，商店该行 `action=重装`，壳页 `/{p}/plugins` 200。
+- **随包同步已消失（通过）**：清空 `official/*.wbpkg` 后 `systemctl restart skiff`，
+  `/healthz` 200、插件仍在、启动日志无任何 official/随包相关行——确认「重启不再自动装/升官方插件」。
+- **顺带修工具**：`tools/iter.sh fetch` 的 artifact 解析原按 `tr '{' '\n'` 切多行 JSON，
+  永远取不到 id（本轮实测「该 run 没有 amd64 产物」），改为 python 解析；`unzip` 缺失时
+  回退 `python3 zipfile`（测试机无 unzip）。
+- **产品反馈 / 待决策**：全新装机若不配 `[catalog]` 且无网，官方插件无来源（原随包兜底已删）；
+  `deploy/mirror/` 的 `channels/`、`schema/` 兼容产物是否随目录入库仍未定。
+
+**2026-12-09 上一轮就地升级（head `c564575` / 16,239,590 B / `39f5c4e9…ace9e`）：部署 + 浏览器 PASS**
 
 - **CI（通过）**：run `48352954816` 全绿（`单测（Linux）`、`Clippy`、`MSRV`、冒烟、契约、插件包链路、rustfmt、shellcheck 均 success）。
 - **升级（通过）**：测试机侧车 `sha256sum -c` OK，且与 GitHub Release digest 一致 → 包内 `install.sh --listen 0.0.0.0:18080 --tls off --no-start` exit 0 → `systemctl start skiff`；服务 `active`、`/healthz` 200；前缀仍 `wq2kujhi`，`config.toml` 保留。
@@ -28,35 +59,6 @@
 - **运行环境（通过，浏览器 + 截图）**：经「网站 → 新建运行环境」安装 PHP 8.6.0（`php:8.6.0-fpm-alpine`）：状态自「执行中：拉取镜像」→「运行中」；详情「实测版本：8.6.0」；日志 `fpm is running` / `ready to handle connections`；socket `/www/runtime/php/php-8.6.0/php-fpm.sock` 已生成，容器内 `php -v` 为 8.6.0。
 - **realm 转发（通过）**：`endpoints=[{"listen":"127.0.0.1:10022","remote":"127.0.0.1:22"}]` 保持生效，`127.0.0.1:10022` 监听并返回 `SSH-2.0-OpenSSH_10.0p2` banner。
 - **产品反馈**：无新增待决策问题；realm 的配置写入仍按设计走宿主 CLI，面板 web 配置表单仍未立项。
-
-**2026-12-09 上一轮就地升级（head `4e6a6f3` / 16,343,943 B / `b95a4e56…91ce`）：budding 表格/主题/realm 修复 PASS**
-
-- **升级（通过）**：测试机侧车 `sha256sum -c` OK → 包内 `install.sh --no-start` exit 0 → `systemctl restart skiff`；服务 `active`、`/healthz` 200；前缀仍 `75ey899r`，就地升级不覆盖 `config.toml`；登录页引用 `budding-1.9.4.min.{js,css}`。
-- **部署级（通过）**：`accept.sh` **49 PASS / 0 FAIL / 3 SKIP**（SKIP 为装后端口占用、initial-admin 已删、未开登录限流）。
-- **表格数据域（通过，浏览器）**：网站列表显示 `test-budding.local`；Docker 容器 1 行、镜像 4 行、网络 3 行、卷正确空态；作业中心与审计日志表格均有行，分页/行操作正常渲染。
-- **主题（通过，浏览器 + 截图）**：「灯塔」下侧栏与内容区均为深色，`.bud-admin` 背景 `rgb(25,27,26)`、表面变量 `25,27,26`；切回「深潜」后浅色内容区 `rgb(255,255,255)`；全程 console 0 消息。
-- **realm 插件（通过，端到端）**：空 `endpoints` 时 `running` 并输出空闲日志（不再失败熔断）；写 `not-json` 后 `degraded` 且日志给出合法 JSON 报错；写入 `[{"listen":"127.0.0.1:10022","remote":"127.0.0.1:22"}]` 后看门狗自动重启、状态回到 `running`，宿主 `127.0.0.1:10022` 监听并返回 `SSH-2.0-OpenSSH_10.0p2` banner。
-- **产品反馈**：`accept.sh` 的 SKIP 项与预期一致，无新增待决策问题。
-
-**2026-12-08 还原后干净首装（上一包 head `cb328f4` / 16,343,163 B / `f1a16733…08c7`）：budding 1.9.4 PASS（部署级）**
-
-- **前置与安装（通过）**：测试机还原（无 `/www/skiff`、无 baseline，Docker 29.7.2 保留）→ 直连 GitHub Release → 侧车 `sha256sum -c` OK → `sh install.sh --listen 0.0.0.0:18080 --tls off --no-start` exit 0 → 手工补 `allow_insecure_http` / `allow_reduced_sandbox` / `[catalog]` → `systemctl start skiff`；新前缀 `75ey899r`、`config.toml` `a0fefa8b…65ed`、`/healthz` 200。
-- **产物与契约（通过）**：登录页/壳页引用 `budding-1.9.4.min.js|css?v=1.9.4`、`budding-icons-1.9.4.*`、`data-budding-version="1.9.4"`，无 `1.9.1` 残留；主包 1,113,974 B / CSS 592,750 B；5 个 Pack 与图标全部 200，Pack 均含 `runtimeId`；1.9.1 → 1.9.4 导出面（`embed` / `registerPack` / `VERSION`）逐项一致。
-- **页面与接口（通过）**：`accept.sh` **45 PASS / 0 FAIL / 5 SKIP**；按 `/ui/v1/menu` 实际 href 逐项请求，28 个壳页 + 站点详情壳页 200；页面 schema（overview / sites / runtimes / web / docker / compose / store / tasks / audit / files / settings）全 200，组件类型均在 1.9.4 catalog 或宿主自定义动作内，`loop` 使用数 0；8 个官方插件视图 schema 全 200。
-- **站点与 Web（通过）**：Docker Hub 直连超时，改用 `docker.1ms.run` 拉取登记 digest `2cb90d…` 后，Web 运行环境安装成功（OpenResty 1.31.8.1 running）；新建 `test-budding.local` 静态站返回 200，站点详情 env/domains/config/ssl/backup/logs 六个 tab schema 全 200，访问日志端点 200。
-- **插件（通过/受限）**：8 个官方包安装成功；monitor/guard running，其余 installed；realm 无 `endpoints` 配置时按设计立即退出，已 `plugin disable`。
-- **修复（通过）**：`accept.sh` B 组仍用旧路由 `/ui/v1/settings`、`/ui/v1/settings/password`，改为 `/ui/v1/settings/security`、`/ui/v1/account/password` 后 B 组 15/15 PASS。
-- **未做**：浏览器自动化平台返回 “Browser guest is not ready”，未做真实点按、截图与 console 断言；本轮结论为 HTTP + Schema + 静态契约级，不替代浏览器复核。
-
-**2026-12-05 就地升级（上一包 head `777d7f2` / 16,302,305 B / `51c32cc5…964e`）：商店交互 PASS**
-
-- **升级（通过）**：测试机直连 GitHub Release → 侧车 `sha256sum -c` OK → `sh install.sh --no-start` exit 0 → `systemctl restart skiff`；服务 `active`、`/healthz` 200；前缀 `3h33qphq`、`config.toml` 逐字节保留（`e37b056b…85023`）；登录页引用 `?v=67`。
-- **商店 Schema（通过）**：`GET /ui/v1/store?scope=plugins&with_schema=true` 含「刷新目录」按钮、「匹配条目」与 `page` 字段；`q=zzzz-nomatch` 出「没有匹配关键字…」+「清除筛选」；`refresh=1` 304 复用缓存；`page=2` 被服务端钳回 1（`pages=1`）。
-- **分区入口（通过）**：`scope=docker_apps` 出「前往 Docker 编排（新建项目）」；插件中心三个页签均含「插件商店」，发现页空态出「前往插件商店」。
-- **安装链路（通过）**：`POST /ui/v1/store/plugins/com.skiff.cron/install` 返回 `{job_id}` → 准备作业 succeeded（下载并验签）→ `POST /ui/v1/plugins/confirm` → 安装作业 succeeded，`redirect_to=/3h33qphq/plugins/installed`；安装后列表含 `com.skiff.cron`。
-- **边界（通过）**：过期令牌 400「安装包已过期，请重新上传或返回商店重新发起」；同一插件并发提交第二次 409。
-- **静态资源（通过）**：`/{p}/static/budding/budding-boot.js?v=67` 含 `skiffStoreCancel` / `storeBusy` / `storeEpoch` / `refresh` 透传。
-- **未做**：浏览器内真实点按（翻页/取消按钮/弹窗）未逐项人工复核，以上为同源 HTTP + Schema 断言。
 
 ---
 

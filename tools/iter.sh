@@ -87,9 +87,16 @@ cmd_fetch() {
         [ -n "$run_id" ] || { echo "[fetch] 取不到 run id" >&2; exit 1; }
     fi
     echo "[fetch] run $run_id"
-    art=$(gh_api "/actions/runs/$run_id/artifacts" \
-        | tr '{' '\n' | grep 'release-amd64\|iter-amd64' \
-        | sed -n 's/.*"id":\([0-9]*\).*/\1/p' | head -1)
+    # 用 python 解析：GitHub 的 artifacts JSON 是**多行**的，早先按 `tr '{' '\n'`
+    # 切分再 grep 的写法永远取不到 id（"name" 与 "id" 分别在两行，2026-12-10 实测）。
+    art=$(gh_api "/actions/runs/$run_id/artifacts" | python -c "
+import sys, json
+d = json.load(sys.stdin)
+for a in d.get('artifacts', []):
+    if a['name'].endswith('-amd64') and not a.get('expired'):
+        print(a['id'])
+        break
+")
     [ -n "$art" ] || { echo "[fetch] 该 run 没有 amd64 产物" >&2; exit 1; }
 
     mkdir -p dist/iter
@@ -132,7 +139,12 @@ cmd_fetch() {
         echo "  3) 确认 artifact $art 未过期（Actions artifact 默认保留 90 天）" >&2
         exit 1
     fi
-    $SSH "$TARGET" "cd $REMOTE_DIR && rm -rf x && mkdir x && unzip -qo art.zip -d x && find x -maxdepth 2 -name skiff -o -maxdepth 2 -name 'install.sh' | sort"
+    # 解包：测试机不一定有 unzip（2026-12-10 实测 debian 上 `unzip: command not found`），
+    # 有就快，没有就退到 python3 的 zipfile（同机必装 python3，accept.sh 也依赖它）。
+    $SSH "$TARGET" "cd $REMOTE_DIR && rm -rf x && mkdir x && \
+        if command -v unzip >/dev/null 2>&1; then unzip -qo art.zip -d x; \
+        else python3 -c 'import zipfile; zipfile.ZipFile(\"art.zip\").extractall(\"x\")'; fi && \
+        find x -maxdepth 2 \( -name skiff -o -name 'install.sh' \) | sort"
     echo "[fetch] 包在测试机 $REMOTE_DIR/x 下；本地只留一份清单以避免 13 MB 跨境搬运"
 }
 
