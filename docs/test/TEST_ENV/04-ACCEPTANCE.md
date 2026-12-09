@@ -6,10 +6,12 @@
 
 ## 8. 最近一次验收结论（截至 2026-12-09 23:55：商店/文件/应用模板 UI 修复 + 目录缓存换根）
 
-**2026-12-09 就地升级（当前包 head `a9a2b95` / 16,239,535 B / `5a9dc645…ae9b`）：部署 + 浏览器 PASS**
+**2026-12-09 就地升级（当前包 head `c564575` / 16,239,590 B / `39f5c4e9…ace9e`）：部署 + 浏览器 PASS**
 
+- **CI（通过）**：run `48352954816` 全绿（`单测（Linux）`、`Clippy`、`MSRV`、冒烟、契约、插件包链路、rustfmt、shellcheck 均 success）。
 - **升级（通过）**：测试机侧车 `sha256sum -c` OK，且与 GitHub Release digest 一致 → 包内 `install.sh --listen 0.0.0.0:18080 --tls off --no-start` exit 0 → `systemctl start skiff`；服务 `active`、`/healthz` 200；前缀仍 `wq2kujhi`，`config.toml` 保留。
 - **部署级（通过）**：`accept.sh --group all --install-exit 0 --now … --pkg-dir …` **49 PASS / 0 FAIL / 3 SKIP**（SKIP 为装后端口占用、initial-admin 已删、未开登录限流）。
+- **运行环境端点（通过，CI）**：旧拆分丢失的 `POST /ui/v1/runtimes/{id}/extensions/{key}/{op}`、`/pecl`、`/sites/{domain}/unbind` 已恢复；`sites::ui_runtime_writes_require_csrf_and_permission` 由 404 恢复为预期的 403/200 断言。
 - **目录缓存换根 / 跨 scope（通过）**：清 `/www/skiff/catalog/mirrors` 并重启后，`scope=plugins` → `state=fresh`、`seq=4`、8 条；随后 `scope=docker_apps`（不带 refresh）→ `state=cached`、`seq=4`、**total=5**（hello-app、MySQL、Nginx、PostgreSQL、Redis）；再回 `scope=plugins` → 仍 `seq=4`/8 条。修复前旧实现先开插件市场再开 Docker 应用为空、换根后插件页仍显示旧 seq。
 - **插件市场（通过，浏览器 + 截图）**：表头 7 列「名称/状态/版本/分类/兼容性/说明/操作」，无空的「提示」列；8 行官方插件均有「安装」；无「内核升级」入口；有数据时不显示目录状态横幅。
 - **安装/卸载行操作（通过，浏览器 + 截图）**：点「安装」→ 确认页 → 确认安装后行变为「已安装 · 已启用」并出现「重装 / 卸载」；点「卸载」弹确认框「确认卸载 com.skiff.cron？数据目录会保留。」→ 确定后回到「未安装 / 安装」，提示「插件已卸载」。

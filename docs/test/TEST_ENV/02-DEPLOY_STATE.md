@@ -6,7 +6,7 @@
 
 ## 5. 当前部署
 
-> **2026-12-09 23:55 就地升级：商店/文件/应用模板 UI 修复 + 目录换根与跨 scope 缓存（当前；包 head `a9a2b95`）**
+> **2026-12-09 23:55 就地升级：商店/文件/应用模板 UI 修复 + 目录换根与跨 scope 缓存（当前；包 head `c564575`）**
 > - **背景**：上一轮浏览器反馈——插件市场无安装/卸载按钮、`/plugins` 命名与 URL 混乱、
 >   `/files` 点击名称整页跳转、`/docker/apps` 信息冗余且无应用；另实测发现
 >   「先开插件市场再开 Docker 应用为空」与换根后插件页仍显示旧 `seq`。
@@ -15,10 +15,12 @@
 >   缓存命中且有数据时不再显示目录状态横幅、已装同版本显示「重装」；Docker
 >   二级菜单改名「应用模板」；新增 Nginx / MySQL / PostgreSQL / Redis 4 个
 >   Compose 模板（镜像 digest 实测）；目录缓存按组件 `sha256+size` 校验，
->   成功刷新清空其它 scope 的 memo。
-> - **包**：Release run `48341683119`（dispatch head `a9a2b95`，`publish=true`、
->   `release_tag=v0.1.0`）amd64 **16,239,535 B**
->   `5a9dc645a2a9979be7dd173bee85f9bc3c170869d471d69587d5699bd308ae9b`（测试机侧车校验 OK）。
+>   成功刷新清空其它 scope 的 memo。另修复旧拆分遗留：`installer_prelude` 可见性、
+>   运行环境 `extensions/{key}/{op}` / `pecl` / `sites/{domain}/unbind` 三条端点
+>   丢失，以及与之相关的 CI 用例。
+> - **包**：CI run `48352954816` 全绿、Release run `48354198947`（dispatch head `c564575`，`publish=true`、
+>   `release_tag=v0.1.0`）amd64 **16,239,590 B**
+>   `39f5c4e92111484a9f4a561fedf0dc069aaad8b152a0fed6ddc31bb2efdace9e`（测试机侧车校验 OK）。
 > - **安装**：就地升级 `sh install.sh --listen 0.0.0.0:18080 --tls off --no-start`
 >   exit 0 → `systemctl start skiff`；前缀仍 `wq2kujhi`，`/etc/skiff/config.toml` 保留。
 > - **部署验收**：`/healthz` 200；`accept.sh --group all --install-exit 0 --now … --pkg-dir …`
@@ -38,15 +40,15 @@
 
 测试期只有 `v0.1.0` 一个 tag，**每次 dispatch 都用 `--clobber` 覆盖同一 Release 的同名资产**，因此「某轮的资产 sha」只在该轮有效；对比历史请查 [03-DEPLOY_LOG.md](03-DEPLOY_LOG.md) 的坐标表。
 
-- **当前资产来源**：Release run `48341683119`（dispatch `ref=main`，head `a9a2b95`，`publish=true`、`release_tag=v0.1.0`），success；资产覆盖于 2026-12-09（UTC 15:59）左右。
-- **tag 与资产不同源**：tag `v0.1.0` 仍指向 `ef7058b2cdc622f300cdc97c4466e482d105740c`，与资产构建提交（`a9a2b95`）不同——这是「不移动 tag + dispatch 覆盖资产」的约定结果。
-- 上一轮 head `a16040f` 的资产已被当前 run 覆盖，历史坐标见 03-DEPLOY_LOG.md。
+- **当前资产来源**：Release run `48354198947`（dispatch `ref=main`，head `c564575`，`publish=true`、`release_tag=v0.1.0`），success；资产覆盖于 2026-12-09（UTC 16:5x）左右。
+- **tag 与资产不同源**：tag `v0.1.0` 仍指向 `ef7058b2cdc622f300cdc97c4466e482d105740c`，与资产构建提交（`c564575`）不同——这是「不移动 tag + dispatch 覆盖资产」的约定结果。
+- 上一轮 head `a9a2b95` 的资产已被当前 run 覆盖，历史坐标见 03-DEPLOY_LOG.md。
 
 | 资产 | 大小 | sha256 |
 | --- | --- | --- |
-| `skiff-0.1.0-x86_64-unknown-linux-musl.tar.gz` | 16,239,535 B | `5a9dc645a2a9979be7dd173bee85f9bc3c170869d471d69587d5699bd308ae9b`（head `a9a2b95`） |
+| `skiff-0.1.0-x86_64-unknown-linux-musl.tar.gz` | 16,239,590 B | `39f5c4e92111484a9f4a561fedf0dc069aaad8b152a0fed6ddc31bb2efdace9e`（head `c564575`） |
 | `skiff-0.1.0-x86_64-unknown-linux-musl.tar.gz.sha256` | 111 B | 侧车，内容即上一行摘要 |
-| `skiff-0.1.0-aarch64-unknown-linux-musl.tar.gz` | 15,501,594 B | 本轮已构建并覆盖资产，未下载实测 |
+| `skiff-0.1.0-aarch64-unknown-linux-musl.tar.gz` | 本轮已构建并覆盖资产，未下载实测 | 见 Release `checksums.txt` |
 
 - **下载与核对**：测试机 `curl -L --retry -C -` 直连 GitHub Release → 侧车 `sha256sum -c` → 包内 `checksums.txt` 复核（本轮侧车 OK）。GitHub 下载偶发连接重置，续传循环 6 次内成功。
 - **Release 触发方式**：开发机用 git credential manager 取 token 后 `POST .../actions/workflows/release.yml/dispatches`（`version=0.1.0`、`publish=true`、`release_tag=v0.1.0`、`skip_plugins=false`）。
