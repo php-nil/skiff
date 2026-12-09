@@ -19,8 +19,9 @@
 #   checksums.txt                         上面所有资产（安装包 + skiff-server）的汇总摘要
 #
 # 发布物**不做 detached 签名**（§11 决策 12，2026-11-01）：只用 SHA-256 摘要。
-# 插件签名私钥缺失**不阻塞出包**：pack-release.sh 会生成临时签名身份并告警，
-# 产物仅供测试；正式发行请配置 secrets.PLUGIN_SIGNING_KEY 以保持签名身份稳定。
+# 插件签名私钥缺失**不阻塞出包**：pack-release.sh 只跳过 official/public-key.txt 并告警
+# （绝不生成临时身份占位，否则首次 TOFU 信任会钉死在错误 key_id）；
+# 正式发行请配置 secrets.PLUGIN_SIGNING_KEY。插件本体走商店，不进安装包。
 #
 # 为什么用 musl 静态：发行物要能在 Debian 11 / Ubuntu 22.04 / Rocky 9 上直接跑，
 # 动态链接会把宿主 glibc 版本变成隐形依赖。aarch64 用 cross（自带交叉工具链镜像）。

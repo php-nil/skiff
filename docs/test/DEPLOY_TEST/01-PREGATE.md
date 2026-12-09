@@ -90,7 +90,7 @@ cd skiff-<ver>-x86_64-unknown-linux-musl && sha256sum -c checksums.txt
 
 ```sh
 # 开发机就地出包（等价于 CI 的同一份 pack-release.sh；Windows 产物不能装 Linux）
-sh deploy/pack-release.sh --version 0.1.0 --target x86_64-unknown-linux-musl --skip-plugins
+sh deploy/pack-release.sh --version 0.1.0 --target x86_64-unknown-linux-musl --skip-plugin-key
 
 # 或 Linux 构建机上编译后手工出包
 rustup target add x86_64-unknown-linux-musl
