@@ -387,6 +387,13 @@ else
     log "提示: 发布包未携带 official/public-key.txt；从商店装官方插件时需在「设置 → 信任公钥」手工导入"
 fi
 
+# 2026-12-10 前的发布包把官方插件 `.wbpkg` 复制到这里，现已改为商店分发。
+# 升级机器会残留旧包：安装器不擅自删用户磁盘上的文件，只提示位置与清理命令。
+STALE_PKGS=$(find "$OFFICIAL_DIR" -maxdepth 1 -name '*.wbpkg' 2>/dev/null | wc -l)
+if [ "$STALE_PKGS" -gt 0 ]; then
+    warn "发现 $STALE_PKGS 个历史随包插件包（$OFFICIAL_DIR/*.wbpkg）：现行分发只走商店，这些包不再被读取；可手工清理 rm -f $OFFICIAL_DIR/*.wbpkg"
+fi
+
 # PHP 扩展安装器（mlocati/docker-php-extension-installer，固定版本）：随包分发，
 # PHP 容器整目录挂载 $WEB_ROOT，容器内固定读取 /www/skiff/tools/install-php-extensions。
 # 运行时不再访问 GitHub；包内缺失时内核会从二进制内置副本落盘。

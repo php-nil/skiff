@@ -47,6 +47,7 @@ sh install.sh                     # 可加 --datadir / --listen / --no-docker �
 | 装二进制 | `/usr/local/bin/skiff`（先写临时文件再原子替换） |
 | 装插件工具 | `/usr/local/bin/skiff-plugin`（包内有就装，用于打包/验签） |
 | 放插件公钥 | 包内有 `official/public-key.txt` 时 `install -m 0644` 到 `/www/skiff/official/`，首启自动信任（TOFU）；**插件本体不随包**，在面板商店安装（权限与对象授权逐条确认） |
+| 历史包残留 | 2026-12-10 前升级的机器上 `/www/skiff/official/*.wbpkg` 会留着（旧随包产物）：安装器**不删**，只打印 `warn` 与清理命令 `rm -f /www/skiff/official/*.wbpkg`；这些包不再被任何代码读取 |
 | 装 unit | `/etc/systemd/system/skiff.service` + `daemon-reload` + `enable` |
 | 启动 | `systemctl restart skiff` 并验 active（20 s 不起即失败退出；`--no-start` 可跳过） |
 
