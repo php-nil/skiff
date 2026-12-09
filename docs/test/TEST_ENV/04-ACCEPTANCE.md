@@ -4,9 +4,21 @@
 
 ---
 
-## 8. 最近一次验收结论（截至 2026-12-09 08:10：realm 页面原生化 + 运行环境实装）
+## 8. 最近一次验收结论（截至 2026-12-09 23:55：商店/文件/应用模板 UI 修复 + 目录缓存换根）
 
-**2026-12-09 就地升级（当前包 head `a16040f` / 16,347,538 B / `dd48ac74…3328`）：浏览器 + 页面原生渲染 PASS**
+**2026-12-09 就地升级（当前包 head `a9a2b95` / 16,239,535 B / `5a9dc645…ae9b`）：部署 + 浏览器 PASS**
+
+- **升级（通过）**：测试机侧车 `sha256sum -c` OK，且与 GitHub Release digest 一致 → 包内 `install.sh --listen 0.0.0.0:18080 --tls off --no-start` exit 0 → `systemctl start skiff`；服务 `active`、`/healthz` 200；前缀仍 `wq2kujhi`，`config.toml` 保留。
+- **部署级（通过）**：`accept.sh --group all --install-exit 0 --now … --pkg-dir …` **49 PASS / 0 FAIL / 3 SKIP**（SKIP 为装后端口占用、initial-admin 已删、未开登录限流）。
+- **目录缓存换根 / 跨 scope（通过）**：清 `/www/skiff/catalog/mirrors` 并重启后，`scope=plugins` → `state=fresh`、`seq=4`、8 条；随后 `scope=docker_apps`（不带 refresh）→ `state=cached`、`seq=4`、**total=5**（hello-app、MySQL、Nginx、PostgreSQL、Redis）；再回 `scope=plugins` → 仍 `seq=4`/8 条。修复前旧实现先开插件市场再开 Docker 应用为空、换根后插件页仍显示旧 seq。
+- **插件市场（通过，浏览器 + 截图）**：表头 7 列「名称/状态/版本/分类/兼容性/说明/操作」，无空的「提示」列；8 行官方插件均有「安装」；无「内核升级」入口；有数据时不显示目录状态横幅。
+- **安装/卸载行操作（通过，浏览器 + 截图）**：点「安装」→ 确认页 → 确认安装后行变为「已安装 · 已启用」并出现「重装 / 卸载」；点「卸载」弹确认框「确认卸载 com.skiff.cron？数据目录会保留。」→ 确定后回到「未安装 / 安装」，提示「插件已卸载」。
+- **应用模板（通过，浏览器 + 截图）**：左侧 Docker →「应用模板」，URL `/docker/apps`，5 行（hello-app、MySQL 8.4、Nginx 静态站点、PostgreSQL 16、Redis 7），表头「名称/版本/分类/说明」，无目录状态横幅。
+- **文件管理（通过，浏览器 + 截图）**：真实鼠标点击 `nginx/` 后 URL 变为 `/files?path=%2Fwww%2Fnginx`，breadcrumb 更新为「根目录 / www / nginx」，`window.__skiffMarker` 保留（无整页刷新）。
+- **console**：以上流程 0 error。
+- **产品反馈**：应用模板目前只展示，安装入口仍是「前往 Docker 编排（新建项目）」；`deploy/mirror` 的 `channels/`、`schema/` 兼容产物是否随目录入库见待决策。
+
+**2026-12-09 08:10 就地升级（上一包 head `a16040f` / 16,347,538 B / `dd48ac74…3328`）：realm 页面原生化 + 运行环境实装 PASS**
 
 - **升级（通过）**：测试机侧车 `sha256sum` 一致 → 包内 `install.sh --no-start` exit 0 → `systemctl restart skiff`；服务 `active`、`/healthz` 200；前缀仍 `75ey899r`，就地升级不覆盖 `config.toml`；启动时官方包同步按内容差异重装 realm 0.1.0。
 - **部署级（通过）**：`accept.sh` **49 PASS / 0 FAIL / 3 SKIP**（SKIP 为装后端口占用、initial-admin 已删、未开登录限流）。
