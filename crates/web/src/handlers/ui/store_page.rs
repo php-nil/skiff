@@ -212,7 +212,7 @@ pub fn store_schema(data: &Value, prefix: &str, scope: &str) -> Value {
                     );
                     uninstall["visibleOn"] = json!("${show_uninstall}");
                     table["props"]["actionsLabel"] = json!("操作");
-                    table["props"]["rowActions"] = json!([install, locked, uninstall]);
+                    kit::set_row_actions(&mut table, vec![install, locked, uninstall]);
                 }
                 table_body.push(table);
             }

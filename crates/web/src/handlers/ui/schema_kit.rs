@@ -109,6 +109,32 @@ pub fn row_button_chain(text: &str, chain: Value, color: &str) -> Value {
     json!({ "type": "button", "props": props, "onEvent": { "click": chain } })
 }
 
+/// 挂行操作：1.9.4 起 table 只读节点顶层 `content.rowActions`，旧的
+/// `props.rowActions` 会被静默忽略（行操作整列不渲染）。该区域是单节点
+/// slot，多个按钮用 flex 包一层，行作用域与按钮内 `${...}` 变量不受影响。
+pub fn set_row_actions(table: &mut Value, buttons: Vec<Value>) {
+    if buttons.is_empty() {
+        return;
+    }
+    if let Some(obj) = table.as_object_mut() {
+        if let Some(props) = obj.get_mut("props").and_then(Value::as_object_mut) {
+            props.remove("rowActions");
+        }
+        let content = obj.entry("content").or_insert_with(|| json!({}));
+        if let Some(content) = content.as_object_mut() {
+            let region = if buttons.len() == 1 {
+                buttons.into_iter().next().expect("已判空")
+            } else {
+                flex(
+                    json!({ "gap": 4, "align": "center", "wrap": false }),
+                    buttons,
+                )
+            };
+            content.insert("rowActions".into(), region);
+        }
+    }
+}
+
 /// 卡片：标题 + 可选说明 + 正文节点。
 pub fn card(title: &str, body: Vec<Value>) -> Value {
     json!({ "type": "card", "props": { "title": title }, "content": { "body": body } })
@@ -360,7 +386,12 @@ pub struct TableOpts {
 
 /// 表格节点：行数据由调用方一次给全（详情页的本地数组）。
 pub fn table(columns: Value, items: Value, row_key: &str, opts: TableOpts) -> Value {
-    let empty_text = opts.empty_text.unwrap_or_else(|| "暂无数据".to_string());
+    let TableOpts {
+        empty_text,
+        height,
+        expand,
+    } = opts;
+    let empty_text = empty_text.unwrap_or_else(|| "暂无数据".to_string());
     let mut props = json!({
         "items": items,
         "columns": columns,
@@ -371,14 +402,16 @@ pub fn table(columns: Value, items: Value, row_key: &str, opts: TableOpts) -> Va
         "density": "compact",
         "emptyText": empty_text
     });
-    if let Some(height) = opts.height {
+    if let Some(height) = height {
         props["virtual"] = json!(true);
         props["height"] = json!(height);
     }
-    if let Some(expand) = opts.expand {
-        props["expand"] = expand;
+    let mut node = json!({ "type": "table", "props": props });
+    if let Some(expand) = expand {
+        // 1.9.4 起展开行同样只读节点顶层 `content.expand`。
+        node["content"] = json!({ "expand": expand });
     }
-    json!({ "type": "table", "props": props })
+    node
 }
 
 /// 游标列表：行数据由组件按 `cursor` 自行追加。

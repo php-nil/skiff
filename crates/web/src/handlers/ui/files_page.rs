@@ -198,7 +198,7 @@ pub fn files_schema(data: &Value, can_admin: bool) -> Value {
         }] }
     });
     table["props"]["actionsLabel"] = json!("操作");
-    table["props"]["rowActions"] = json!(quick);
+    kit::set_row_actions(&mut table, quick);
     body.push(table);
     body.push(kit::small_text(format!(
         "共 {count} 项；目录在前、按名称排序。点击行进入目录 / 打开文件；删除进回收站，可在回收站恢复。"
@@ -491,62 +491,65 @@ pub fn trash_schema(data: &Value) -> Value {
             "id",
             TableOpts::default(),
         );
-        table["props"]["rowActions"] = json!([
-            // 恢复：先按 overwrite=false 试；失败由 onError 接管（弹覆盖确认 → 以
-            // overwrite=true 重试 → 刷新）。两条路径都要刷新，所以 `then` 与 `onError`
-            // 各自收尾。处理器必须是单个壳对象——数组元素只接受带 type 的动作。
-            kit::row_button_chain(
-                "恢复",
-                json!({
-                    "actions": [trash_request(
-                        "restore",
-                        json!({ "id": "${id}", "overwrite": false }),
-                        "",
-                        ""
-                    )],
-                    "onError": [
+        kit::set_row_actions(
+            &mut table,
+            vec![
+                // 恢复：先按 overwrite=false 试；失败由 onError 接管（弹覆盖确认 → 以
+                // overwrite=true 重试 → 刷新）。两条路径都要刷新，所以 `then` 与 `onError`
+                // 各自收尾。处理器必须是单个壳对象——数组元素只接受带 type 的动作。
+                kit::row_button_chain(
+                    "恢复",
+                    json!({
+                        "actions": [trash_request(
+                            "restore",
+                            json!({ "id": "${id}", "overwrite": false }),
+                            "",
+                            ""
+                        )],
+                        "onError": [
+                            json!({
+                                "type": "confirm",
+                                "props": {
+                                    "title": "恢复失败",
+                                    "content": "目标已存在或恢复失败。是否覆盖现有对象后重试？",
+                                    "color": "error"
+                                }
+                            }),
+                            trash_request(
+                                "restore",
+                                json!({ "id": "${id}", "overwrite": true }),
+                                "已覆盖恢复",
+                                "恢复失败"
+                            ),
+                            kit::reload_page()
+                        ],
+                        "then": [kit::reload_page()]
+                    }),
+                    "primary",
+                ),
+                kit::row_button(
+                    "彻底删除",
+                    vec![
                         json!({
                             "type": "confirm",
                             "props": {
-                                "title": "恢复失败",
-                                "content": "目标已存在或恢复失败。是否覆盖现有对象后重试？",
+                                "title": "彻底删除",
+                                "content": "确认彻底删除 ${path_label}？不可恢复。",
                                 "color": "error"
                             }
                         }),
                         trash_request(
-                            "restore",
-                            json!({ "id": "${id}", "overwrite": true }),
-                            "已覆盖恢复",
-                            "恢复失败"
+                            "purge",
+                            json!({ "id": "${id}" }),
+                            "已彻底删除",
+                            "彻底删除失败",
                         ),
-                        kit::reload_page()
+                        kit::reload_page(),
                     ],
-                    "then": [kit::reload_page()]
-                }),
-                "primary"
-            ),
-            kit::row_button(
-                "彻底删除",
-                vec![
-                    json!({
-                        "type": "confirm",
-                        "props": {
-                            "title": "彻底删除",
-                            "content": "确认彻底删除 ${path_label}？不可恢复。",
-                            "color": "error"
-                        }
-                    }),
-                    trash_request(
-                        "purge",
-                        json!({ "id": "${id}" }),
-                        "已彻底删除",
-                        "彻底删除失败"
-                    ),
-                    kit::reload_page()
-                ],
-                "danger"
-            )
-        ]);
+                    "danger",
+                ),
+            ],
+        );
         body.push(table);
     }
 
@@ -621,22 +624,25 @@ pub fn quotas_schema(data: &Value) -> Value {
             "root",
             TableOpts::default(),
         );
-        table["props"]["rowActions"] = json!([
-            kit::row_button(
-                "重新统计",
-                vec![
-                    json!({ "type": "skiffQuotaWrite", "props": { "op": "scan", "path": "${root}" } })
-                ],
-                "primary"
-            ),
-            kit::row_button(
-                "取消配额",
-                vec![
-                    json!({ "type": "skiffQuotaWrite", "props": { "op": "cancel", "path": "${root}" } })
-                ],
-                "danger"
-            )
-        ]);
+        kit::set_row_actions(
+            &mut table,
+            vec![
+                kit::row_button(
+                    "重新统计",
+                    vec![
+                        json!({ "type": "skiffQuotaWrite", "props": { "op": "scan", "path": "${root}" } }),
+                    ],
+                    "primary",
+                ),
+                kit::row_button(
+                    "取消配额",
+                    vec![
+                        json!({ "type": "skiffQuotaWrite", "props": { "op": "cancel", "path": "${root}" } }),
+                    ],
+                    "danger",
+                ),
+            ],
+        );
         body.push(table);
     }
 
@@ -741,14 +747,19 @@ mod tests {
             .as_array()
             .and_then(|rows| rows.iter().find(|n| n["type"] == "table"))
             .expect("目录内容必须渲染为表格");
-        let actions: Vec<&str> = table["props"]["rowActions"]
+        // 1.9.4 的行操作区在节点顶层 `content.rowActions`；多按钮时用 flex 包裹。
+        assert!(
+            table["props"].get("rowActions").is_none(),
+            "props.rowActions 在 1.9.4 不会再渲染"
+        );
+        let actions: Vec<&str> = table["content"]["rowActions"]["content"]["body"]
             .as_array()
             .expect("行操作列不能为空")
             .iter()
             .filter_map(|b| b["props"]["text"].as_str())
             .collect();
         assert_eq!(actions, vec!["下载", "重命名", "删除"]);
-        let expand = table["props"]["expand"].to_string();
+        let expand = table["content"]["expand"].to_string();
         for needle in ["复制", "权限", "属主", "压缩", "解压", "路径：${path}"] {
             assert!(
                 expand.contains(needle),
@@ -794,9 +805,9 @@ mod tests {
             .expect("回收站页必须有正文");
         let table = rows
             .iter()
-            .find(|n| n.get("props").and_then(|p| p.get("rowActions")).is_some())
+            .find(|n| n.get("content").and_then(|c| c.get("rowActions")).is_some())
             .expect("有条目时必须渲染表格行操作");
-        let restore = &table["props"]["rowActions"][0];
+        let restore = &table["content"]["rowActions"];
         assert_eq!(restore["props"]["text"], "恢复");
         let click = &restore["onEvent"]["click"];
         assert!(

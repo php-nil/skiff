@@ -55,12 +55,15 @@ pub fn compose_schema(
             ..Default::default()
         },
     );
-    table["props"]["rowActions"] = json!([
-        compose_button("启动", "start"),
-        compose_button("停止", "stop"),
-        compose_button("重启", "restart"),
-        compose_button("清理", "down")
-    ]);
+    kit::set_row_actions(
+        &mut table,
+        vec![
+            compose_button("启动", "start"),
+            compose_button("停止", "stop"),
+            compose_button("重启", "restart"),
+            compose_button("清理", "down"),
+        ],
+    );
     body.push(table);
 
     let mut actions = Vec::new();

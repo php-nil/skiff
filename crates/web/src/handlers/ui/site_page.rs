@@ -117,25 +117,28 @@ pub fn sites_page_schema(
     });
     if can_admin {
         table["props"]["actionsLabel"] = json!("操作");
-        table["props"]["rowActions"] = json!([
-            {
-                "type": "button",
-                "props": { "text": "详情", "variant": "text", "color": "primary", "size": "small" },
-                "onEvent": { "click": { "actions": [
-                    { "type": "navigate", "props": { "url": row_url } }
-                ] } }
-            },
-            {
-                "type": "button",
-                "props": { "text": "启动/停止", "variant": "text", "size": "small" },
-                "onEvent": { "click": { "actions": [
-                    {
-                        "type": "skiffSiteToggle",
-                        "props": { "id": "${id}", "domain": "${domain}", "status": "${status.code}" }
-                    }
-                ] } }
-            }
-        ]);
+        kit::set_row_actions(
+            &mut table,
+            vec![
+                json!({
+                    "type": "button",
+                    "props": { "text": "详情", "variant": "text", "color": "primary", "size": "small" },
+                    "onEvent": { "click": { "actions": [
+                        { "type": "navigate", "props": { "url": row_url } }
+                    ] } }
+                }),
+                json!({
+                    "type": "button",
+                    "props": { "text": "启动/停止", "variant": "text", "size": "small" },
+                    "onEvent": { "click": { "actions": [
+                        {
+                            "type": "skiffSiteToggle",
+                            "props": { "id": "${id}", "domain": "${domain}", "status": "${status.code}" }
+                        }
+                    ] } }
+                }),
+            ],
+        );
     }
 
     let mut tools = Vec::new();

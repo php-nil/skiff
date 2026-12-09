@@ -91,34 +91,37 @@ pub fn tasks_page_schema(can_admin: bool, keyword: &str, prefix: &str) -> Value 
         }
     });
     if can_admin {
-        table["props"]["rowActions"] = json!([
-            row_button(
-                "切换启停",
-                vec![
-                    task_request(
-                        "${id}",
-                        "toggle",
-                        Some(json!({ "enabled": "${!enabled}" })),
-                        "任务已更新",
-                        "任务更新失败",
-                    ),
-                    table_reload(),
-                ]
-            ),
-            row_button(
-                "立即运行",
-                vec![
-                    task_request(
-                        "${id}",
-                        "run",
-                        Some(json!({})),
-                        "任务已触发",
-                        "任务运行失败"
-                    ),
-                    table_reload(),
-                ]
-            )
-        ]);
+        schema_kit::set_row_actions(
+            &mut table,
+            vec![
+                row_button(
+                    "切换启停",
+                    vec![
+                        task_request(
+                            "${id}",
+                            "toggle",
+                            Some(json!({ "enabled": "${!enabled}" })),
+                            "任务已更新",
+                            "任务更新失败",
+                        ),
+                        table_reload(),
+                    ],
+                ),
+                row_button(
+                    "立即运行",
+                    vec![
+                        task_request(
+                            "${id}",
+                            "run",
+                            Some(json!({})),
+                            "任务已触发",
+                            "任务运行失败",
+                        ),
+                        table_reload(),
+                    ],
+                ),
+            ],
+        );
     }
     body.push(table);
     if !can_admin {
@@ -284,7 +287,7 @@ mod tests {
     fn list_hides_row_actions_for_viewer() {
         let schema = tasks_page_schema(false, "", "/p");
         let table = &schema["body"][1];
-        assert!(table["props"].get("rowActions").is_none());
+        assert!(table["content"].get("rowActions").is_none());
         assert!(
             schema.to_string().contains("需要管理员权限"),
             "viewer 应看到只读提示"
@@ -297,7 +300,13 @@ mod tests {
         let schema = tasks_page_schema(true, "backup", "/p");
         let table = &schema["body"][2];
         assert_eq!(table["source"]["params"]["q"], "backup");
-        assert_eq!(table["props"]["rowActions"].as_array().unwrap().len(), 2);
+        assert_eq!(
+            table["content"]["rowActions"]["content"]["body"]
+                .as_array()
+                .unwrap()
+                .len(),
+            2
+        );
         assert!(schema.to_string().contains("没有匹配「backup」的任务"));
     }
 

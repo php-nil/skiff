@@ -273,11 +273,14 @@ pub fn security_schema(data: &Value, username: &str, role: &str) -> Value {
                 "key_id",
                 TableOpts::default(),
             );
-            table["props"]["rowActions"] = json!([kit::row_button(
-                "撤销",
-                vec![json!({ "type": "skiffKeyRemove", "props": { "key_id": "${key_id}" } })],
-                "danger"
-            )]);
+            kit::set_row_actions(
+                &mut table,
+                vec![kit::row_button(
+                    "撤销",
+                    vec![json!({ "type": "skiffKeyRemove", "props": { "key_id": "${key_id}" } })],
+                    "danger",
+                )],
+            );
             body.push(table);
         }
         body.push(kit::flex(
@@ -364,20 +367,23 @@ pub fn menu_schema(data: &Value) -> Value {
                 "key",
                 TableOpts::default(),
             );
-            table["props"]["rowActions"] = json!([
-                menu_button("↑", json!({ "action": "up", "key": "${key}" }), false),
-                menu_button("↓", json!({ "action": "down", "key": "${key}" }), false),
-                menu_button(
-                    "显隐",
-                    json!({ "action": "${toggle_action}", "key": "${key}" }),
-                    false
-                ),
-                menu_button(
-                    "固定",
-                    json!({ "action": "${pin_action}", "key": "${key}" }),
-                    false
-                )
-            ]);
+            kit::set_row_actions(
+                &mut table,
+                vec![
+                    menu_button("↑", json!({ "action": "up", "key": "${key}" }), false),
+                    menu_button("↓", json!({ "action": "down", "key": "${key}" }), false),
+                    menu_button(
+                        "显隐",
+                        json!({ "action": "${toggle_action}", "key": "${key}" }),
+                        false,
+                    ),
+                    menu_button(
+                        "固定",
+                        json!({ "action": "${pin_action}", "key": "${key}" }),
+                        false,
+                    ),
+                ],
+            );
             body.push(kit::card(text(group, "/label"), vec![table]));
         }
     }

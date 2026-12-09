@@ -184,24 +184,33 @@ MCP 是上游仓库的开发期只读查询层，**不是 Skiff 的运行时依�
 {
   "type": "table",
   "id": "site-table",
-  "source": { "method": "GET", "url": "/ui/v1/sites" },
+  "source": { "method": "GET", "url": "/ui/v1/sites", "dataPath": "data" },
   "props": {
     "columns": [
       { "key": "domain", "label": "域名" },
       { "key": "state.label", "label": "状态" }
     ],
     "paging": "cursor",
-    "itemsPath": "items",
-    "cursorPath": "next_cursor",
     "rowKey": "domain",
     "rowTo": "/sites/${record.domain}"
+  },
+  "content": {
+    "rowActions": {
+      "type": "button",
+      "props": { "text": "详情", "variant": "text" },
+      "onEvent": { "click": { "actions": [
+        { "type": "navigate", "props": { "url": "/sites/${domain}" } }
+      ] } }
+    }
   }
 }
 ```
 
 要点：
 
-- 页码模式用 `itemsPath` / `totalPath` 取行集合与总数；游标模式用 `cursorParam` / `cursorPath`，首屏不传游标，空游标表示没有更多；`paging: 'cursor'` 时底部分页始终隐藏。
+- **1.9.4 起**：远程数据域只读接口的 `items` / `total` / `next_cursor`，用 `source.dataPath: "data"` 写入；`itemsPath` / `totalPath` / `cursorPath` 已移除。
+- **1.9.4 起**：行操作与展开行设在节点顶层 `content.rowActions` / `content.expand`，`props.rowActions` / `props.expand` 会被静默忽略（整列不渲染）。该区域是单节点 slot，多个按钮用 `flex` 包一层。
+- 游标模式用 `cursorParam`，首屏不传游标，空游标表示没有更多；`paging: 'cursor'` 时底部分页始终隐藏。
 - 示例路径按相对资源写；实际 `rowTo` 需按入口前缀 `/{p}` 补全。
 - `paramNames` 可改 `page` / `perPage` / `orderBy` / `orderDir` / `keywords` 的请求参数名。
 - 行作用域：`rowActions` / `expand` / `columns[].cell` 为 `{ ...record, record, item, index }`；行点击走 `rowClick` 或 `rowTo`。

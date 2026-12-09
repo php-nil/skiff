@@ -384,7 +384,11 @@ fn budding_boot_json_pages_are_wired_and_parse() {
             table["source"]["dataPath"], "data",
             "{name} 必须用 source.dataPath 对齐 /ui/v1 信封（1.9.4 的 table 只读数据域 items/total）"
         );
-        let actions = table["props"]["rowActions"][0]["onEvent"]["click"]["actions"]
+        assert!(
+            table["props"].get("rowActions").is_none(),
+            "{name} 的 props.rowActions 在 1.9.4 不会再渲染"
+        );
+        let actions = table["content"]["rowActions"]["onEvent"]["click"]["actions"]
             .as_array()
             .unwrap_or_else(|| panic!("{name} 行操作缺少动作链"));
         let types: Vec<&str> = actions.iter().filter_map(|a| a["type"].as_str()).collect();

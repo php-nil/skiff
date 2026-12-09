@@ -32,22 +32,25 @@ pub fn runtimes_schema(catalog: &Value, total: i64) -> Value {
         ] }
     });
     table["props"]["actionsLabel"] = json!("操作");
-    table["props"]["rowActions"] = json!([
-        kit::row_button(
-            "详情",
-            vec![
-                json!({ "type": "navigate", "props": { "url": "${prefix}/sites/runtimes/${id}" } })
-            ],
-            "primary"
-        ),
-        kit::row_button(
-            "日志",
-            vec![
-                json!({ "type": "navigate", "props": { "url": "${prefix}/sites/runtimes/${id}/logs" } })
-            ],
-            ""
-        )
-    ]);
+    kit::set_row_actions(
+        &mut table,
+        vec![
+            kit::row_button(
+                "详情",
+                vec![
+                    json!({ "type": "navigate", "props": { "url": "${prefix}/sites/runtimes/${id}" } }),
+                ],
+                "primary",
+            ),
+            kit::row_button(
+                "日志",
+                vec![
+                    json!({ "type": "navigate", "props": { "url": "${prefix}/sites/runtimes/${id}/logs" } }),
+                ],
+                "",
+            ),
+        ],
+    );
 
     let body = vec![kit::small_text(format!("共 {total} 个运行环境")), table];
 
@@ -445,12 +448,15 @@ pub fn runtime_detail_schema(data: &Value, runtime_id: &str, tab: &str) -> Value
                 ..Default::default()
             },
         );
-        file_table["props"]["rowActions"] = json!([kit::row_button(
-            "编辑",
-            vec![json!({ "type": "skiffRuntimeConfigEdit",
+        kit::set_row_actions(
+            &mut file_table,
+            vec![kit::row_button(
+                "编辑",
+                vec![json!({ "type": "skiffRuntimeConfigEdit",
                    "props": { "id": runtime_id, "key": "${key}" } })],
-            "primary"
-        )]);
+                "primary",
+            )],
+        );
         config.push(kit::card("配置文件", vec![file_table]));
 
         if let Some(editor) = data.get("editor").filter(|e| !e.is_null()) {
@@ -521,23 +527,26 @@ pub fn runtime_detail_schema(data: &Value, runtime_id: &str, tab: &str) -> Value
                 ..Default::default()
             },
         );
-        ext_table["props"]["rowActions"] = json!([
-            kit::row_button(
-                "安装",
-                vec![json!({ "type": "skiffRuntimeExt",
+        kit::set_row_actions(
+            &mut ext_table,
+            vec![
+                kit::row_button(
+                    "安装",
+                    vec![json!({ "type": "skiffRuntimeExt",
                        "props": { "id": runtime_id, "key": "${key}", "op": "install" } })],
-                "primary"
-            ),
-            kit::row_button(
-                "卸载",
-                vec![json!({ "type": "skiffRuntimeExt",
+                    "primary",
+                ),
+                kit::row_button(
+                    "卸载",
+                    vec![json!({ "type": "skiffRuntimeExt",
                        "props": {
                            "id": runtime_id, "key": "${key}", "op": "uninstall",
                            "confirm_text": "卸载扩展需要重启容器，绑定站点会短暂中断。确认卸载 ${key}？"
                        } })],
-                "danger"
-            )
-        ]);
+                    "danger",
+                ),
+            ],
+        );
         extensions.push(kit::card("PHP 扩展", vec![ext_table]));
         extensions.push(kit::write_card(
             "按名字安装 PECL 扩展",
@@ -649,12 +658,15 @@ pub fn runtime_detail_schema(data: &Value, runtime_id: &str, tab: &str) -> Value
             "domain",
             TableOpts::default(),
         );
-        site_table["props"]["rowActions"] = json!([kit::row_button(
-            "解绑",
-            vec![json!({ "type": "skiffRuntimeUnbind",
+        kit::set_row_actions(
+            &mut site_table,
+            vec![kit::row_button(
+                "解绑",
+                vec![json!({ "type": "skiffRuntimeUnbind",
                    "props": { "id": runtime_id, "domain": "${domain}" } })],
-            "danger"
-        )]);
+                "danger",
+            )],
+        );
         sites.push(kit::card("绑定站点", vec![site_table]));
     }
 
