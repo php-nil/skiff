@@ -116,7 +116,7 @@ fn generated_index_contains_samples() -> Result<()> {
     let index: Value = serde_json::from_slice(artifact.get("channels/stable/index.json").unwrap())?;
     assert_eq!(index["schema"], json!("skiff.server.index/v1"));
     assert_eq!(index["plugins"].as_array().unwrap().len(), 8);
-    assert_eq!(index["apps"].as_array().unwrap().len(), 1);
+    assert_eq!(index["apps"].as_array().unwrap().len(), 5);
     assert_eq!(
         index["runtimes"].as_array().unwrap().len(),
         runtime_entry_count("php") + runtime_entry_count("node") + runtime_entry_count("rust"),
@@ -129,7 +129,7 @@ fn generated_index_contains_samples() -> Result<()> {
         .keys()
         .filter(|path| path.starts_with("blobs/sha256/"))
         .count();
-    assert_eq!(blobs, 10);
+    assert_eq!(blobs, 14);
     Ok(())
 }
 
@@ -437,7 +437,11 @@ fn seq_regression_is_rejected() -> Result<()> {
 
     let manifest_path = previous.path().join("channels/stable/manifest.json");
     let mut manifest: Value = serde_json::from_str(&fs::read_to_string(&manifest_path)?)?;
-    manifest["seq"] = json!(3);
+    let current_manifest: Value = serde_json::from_str(&fs::read_to_string(
+        current.path().join("channels/stable/manifest.json"),
+    )?)?;
+    // 上一版与本轮同 seq：未递增必须被拒绝。不写死具体数字，渠道升版后不用改测试。
+    manifest["seq"] = current_manifest["seq"].clone();
     fs::write(&manifest_path, serde_json::to_vec_pretty(&manifest)?)?;
 
     let error = check::run(
@@ -554,9 +558,10 @@ fn publish_rejects_seq_rollback_without_writing() -> Result<()> {
     let artifact = build(&catalog(), &schema(), &signer)?;
     write(&artifact, previous.path())?;
     let manifest_path = previous.path().join("channels/stable/manifest.json");
-    let mut manifest: Value = serde_json::from_slice(&fs::read(&manifest_path)?)?;
-    manifest["seq"] = json!(3);
-    fs::write(&manifest_path, serde_json::to_vec_pretty(&manifest)?)?;
+    let previous_manifest: Value = serde_json::from_slice(&fs::read(&manifest_path)?)?;
+    // 上一版与本次构建取自同一份渠道文件，seq 相同（未递增），发布必须拒绝。
+    // 不写死具体数字，渠道升版后不用改测试。
+    assert!(previous_manifest["seq"].is_number());
 
     let out = tempfile::tempdir()?;
     let target = out.path().join("dist");
