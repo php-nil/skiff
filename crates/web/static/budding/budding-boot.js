@@ -180,6 +180,34 @@
     runtime.refreshPage();
   }
 
+  /// 壳内跳转：优先走路由，避免整页刷新。
+  ///
+  /// 路由对「同 path、仅 query 不同」不会重载页面（文件目录、筛选、日志 tail），
+  /// 这种地址先改写 history 再强制重取当前页；跨 path 交给运行时路由。
+  function navigatePage(target) {
+    var runtime = buddingRuntime();
+    if (!runtime || typeof runtime.navigateTo !== 'function') {
+      window.location.href = target;
+      return;
+    }
+    var next = null;
+    try {
+      next = new URL(target, window.location.origin);
+    } catch (e) {
+      next = null;
+    }
+    if (next && next.pathname === window.location.pathname) {
+      try {
+        window.history.replaceState(null, '', target);
+        refreshContent();
+        return;
+      } catch (e) {
+        /* 地址改写失败时退回整页跳转 */
+      }
+    }
+    runtime.navigateTo({ path: target });
+  }
+
   /// 新页面消费一次跨刷新的提示；超过 10 秒视为过期，避免翻旧账。
   function consumeFlashToast() {
     var raw = null;
@@ -333,7 +361,7 @@
     return submitJson(path, payload)
       .then(function (data) {
         if (op === 'create' && data.id) {
-          location.href = prefix + '/docker/containers/' + encodeURIComponent(data.id);
+          navigatePage(prefix + '/docker/containers/' + encodeURIComponent(data.id));
           return;
         }
         closeTopLayer();
@@ -426,12 +454,12 @@
           }
           if (op === 'delete') {
             toast('站点已删除', 'success');
-            location.href = prefix + '/sites';
+            navigatePage(prefix + '/sites');
             return;
           }
           // 独立页 `/sites/new` 仍保留「创建后进入详情」；列表弹窗则关闭并刷新列表。
           if (op === 'create' && data.id && !args.inLayer) {
-            location.href = prefix + '/sites/' + encodeURIComponent(data.id);
+            navigatePage(prefix + '/sites/' + encodeURIComponent(data.id));
             return;
           }
           if (args.inLayer) closeTopLayer();
@@ -628,9 +656,9 @@
           refreshContent();
         },
         skiffStoreInstall: storeInstall,
+        skiffStoreUninstall: storeUninstall,
         skiffStoreConfirm: storeConfirm,
         skiffStoreCancel: storeCancel,
-        skiffUpgradeDownload: storeUpgradeDownload,
         skiffFormErrors: applyFormErrors,
         skiffPluginRpc: pluginRpcAction,
         skiffPluginView: pluginViewAction,
@@ -829,8 +857,9 @@
   }
 
   /// 搜索 / 翻页跳转：读表单 `q`（或显式 `args.q`），按 `URLSearchParams` 编码后
-  /// 整页跳转。必须是宿主动作——budding 的 `navigate` 读不到表单值，`link` 只改
-  /// 地址栏不重新取数，两者都替代不了「换筛选条件要重新加载」。
+  /// 走 `navigatePage`（同 path 改 query 会重取当前页）。必须是宿主动作——budding 的
+  /// `navigate` 读不到表单值，`link` 只改地址栏不重新取数，两者都替代不了
+  /// 「换筛选条件要重新加载」。
   function search(args, ctx) {
     var q = args.q;
     if (q === undefined) q = formValues(ctx).q;
@@ -850,7 +879,7 @@
     // 商店刷新：强制重拉目录快照，与关键字、分类、页码互不冲突。
     if (args.refresh) params.set('refresh', '1');
     var query = params.toString();
-    window.location.href = String(args.base || location.pathname) + (query ? '?' + query : '');
+    navigatePage(String(args.base || location.pathname) + (query ? '?' + query : ''));
   }
 
 
@@ -1014,7 +1043,7 @@
         // 删除后详情页已无对应实体，留在原地只会渲染「运行环境不存在」。
         if (op === 'delete') {
           toast((data && data.message) || '运行环境已删除', 'success');
-          window.location.href = prefix + '/sites/runtimes';
+          navigatePage(prefix + '/sites/runtimes');
           return;
         }
         toast((data && data.message) || '操作已完成', 'success');
@@ -1093,15 +1122,16 @@
     }, { fallbackMsg: '配置文件已保存' });
   }
 
-  /// 打开配置文件编辑视图。`?file=` 只是查询参数，沿用内页 navigate 会被路由
-  /// 判定为同一页而不重取 schema，URL 变了编辑器却不出现，因此这里整页跳转。
+  /// 打开配置文件编辑视图。`?file=` 只是查询参数，同 path 的地址变化由
+  /// `navigatePage` 改写地址并重取 schema。
   function runtimeConfigEdit(args) {
-    window.location.href =
+    navigatePage(
       prefix +
-      '/sites/runtimes/' +
-      encodeURIComponent(args.id) +
-      '/config?file=' +
-      encodeURIComponent(args.key);
+        '/sites/runtimes/' +
+        encodeURIComponent(args.id) +
+        '/config?file=' +
+        encodeURIComponent(args.key)
+    );
   }
 
   function runtimeExt(args) {
@@ -1686,9 +1716,11 @@
   function fileOpen(args) {
     var path = String(args.path || '');
     var isDir = args.dir === true || args.dir === 'true';
-    window.location.href = isDir
-      ? prefix + '/files?path=' + encodeURIComponent(path)
-      : prefix + '/files/view?path=' + encodeURIComponent(path);
+    navigatePage(
+      isDir
+        ? prefix + '/files?path=' + encodeURIComponent(path)
+        : prefix + '/files/view?path=' + encodeURIComponent(path)
+    );
   }
 
   function fileDownload(args) {
@@ -1939,21 +1971,15 @@
   }
 
   function logSwitch(args) {
-    window.location.href = logPageUrl(
-      args.id,
-      args.part,
-      args.tail,
-      String(args.q || '')
+    navigatePage(
+      logPageUrl(args.id, args.part, args.tail, String(args.q || ''))
     );
   }
 
   function logFilter(args, ctx) {
     var values = formValues(ctx);
-    window.location.href = logPageUrl(
-      args.id,
-      args.part,
-      args.tail,
-      String(values.q || '').trim()
+    navigatePage(
+      logPageUrl(args.id, args.part, args.tail, String(values.q || '').trim())
     );
   }
 
@@ -2019,39 +2045,27 @@
   var storeEpoch = 0;
 
 
-  /// 升级包下载：复用 `/ui/v1/store/upgrades/{version}/download`，
-  /// 不跳旧商店；校验、暂存与 `upgrade.download` 审计由内核同一入口完成。
-  function storeUpgradeDownload(args) {
-    var version = (args && args.version) || '';
-    if (!version) {
-      toast('目录中没有可下载的升级版本。', 'warning');
+  /// 卸载插件：确认后走既有 `POST /plugins/{id}/delete`（保留数据目录）。
+  function storeUninstall(args) {
+    var name = String((args && args.name) || '');
+    if (!name) {
+      toast('缺少插件标识，无法卸载。', 'error');
       return Promise.resolve();
     }
-    toast('正在下载并校验 ' + version + ' 升级包，请稍候…', 'info');
-    return fetch(apiBase + '/store/upgrades/' + encodeURIComponent(version) + '/download', {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: {
-        Accept: 'application/json',
-        'x-csrf-token': (sessionState && sessionState.csrf_token) || ''
-      }
-    })
-      .then(function (resp) {
-        return readJson(resp).then(function (body) {
-          return { status: resp.status, body: body };
-        });
-      })
-      .then(function (res) {
-        if (res.status !== 200 || !res.body || !res.body.data) {
-          toast(errorMessage(res), 'error');
-          return;
+    return writePost(
+      '/plugins/' + encodeURIComponent(name) + '/delete',
+      { delete_data: false },
+      {
+        fallbackMsg: '插件已卸载',
+        guard: function () {
+          return hostConfirm({
+            title: '卸载插件',
+            content: '确认卸载 ' + name + '？数据目录会保留。',
+            danger: true
+          });
         }
-        var data = res.body.data;
-        toast('升级包 ' + data.version + ' 已暂存并通过 sha256 校验：' + data.path, 'success');
-      })
-      .catch(function (error) {
-        toast('升级包下载失败：' + (error && error.message ? error.message : String(error)), 'error');
-      });
+      }
+    );
   }
 
   /// 轮询插件安装作业（准备/安装两段共用）。
@@ -2103,7 +2117,7 @@
     });
   }
 
-  function storeInstall(args, ctx, runtime) {
+  function storeInstall(args, ctx) {
     // 行作用域在不同 budding 版本里可能给整行、也可能只给动作 props：
     // id 依次取 props / 行记录 / 行键，避免退化成 `undefined` 进 URL。
     var row = (args && (args.record || args.item || args.row)) || args || {};
@@ -2157,12 +2171,8 @@
           }
           pendingInstall = confirmation;
           pendingConfirm = confirmation;
-          if (runtime && typeof runtime.navigateTo === 'function') {
-            runtime.navigateTo({ path: prefix + '/plugins/store/confirm' });
-            return;
-          }
-          // 兜底：没有路由能力时退回商店页（避免二次嵌入另一个 Vue 实例）。
-          window.location.href = prefix + '/plugins/store';
+          // 运行时不可用时 `navigatePage` 自动退回整页跳转（不回商店页，避免丢掉确认数据）。
+          navigatePage(prefix + '/plugins/store/confirm');
         });
       })
       .catch(function (error) {
@@ -2177,17 +2187,12 @@
   ///
   /// 只做路由跳转是不够的——`pendingInstall` 留着会让「返回」再次进入确认页，
   /// 提交早已过期的令牌只会得到 400。
-  function storeCancel(args, ctx, runtime) {
+  function storeCancel() {
     pendingInstall = null;
     pendingConfirm = null;
     storeBusy = '';
     storeEpoch += 1;
-    var rt = runtime || buddingRuntime();
-    if (rt && typeof rt.navigateTo === 'function') {
-      rt.navigateTo({ path: prefix + '/plugins/store' });
-    } else {
-      window.location.href = prefix + '/plugins/store';
-    }
+    navigatePage(prefix + '/plugins/store');
     return Promise.resolve();
   }
 
@@ -2286,7 +2291,7 @@
             pendingInstall = null;
             pendingConfirm = null;
             toast(message, 'error');
-            window.location.assign(prefix + '/plugins/store');
+            navigatePage(prefix + '/plugins/store');
             return;
           }
           toast(message, 'error');
@@ -2302,7 +2307,7 @@
             return;
           }
           toast('插件已安装', 'success');
-          location.assign(done.redirect_to || prefix + '/plugins');
+          navigatePage(done.redirect_to || prefix + '/plugins');
         });
       })
       .catch(function (error) {
@@ -2400,8 +2405,7 @@
     return prefix + '/plugins/' + encodeURIComponent(id);
   }
 
-  /// 壳页唯一的插件动作通道：与旧 iframe 桥完全同一条 RPC 路径
-  /// （CSRF 头、权限矩阵、逐次审计都由内核裁决）。
+  /// 壳页唯一的插件动作通道：CSRF 头、权限矩阵、逐次审计都由内核裁决。
   function pluginRpcCall(id, method, params) {
     return fetch(pluginBase(id) + '/rpc', {
       method: 'POST',
@@ -2592,15 +2596,7 @@
         if (res.status !== 200) {
           if (res.status === 403) throw new Error('当前角色无权访问该插件功能页');
           if (res.status === 404) {
-            // 旧 HTML 视图没有随包 schema：自动回落到旧 SSR 工作台（iframe），
-            // 而不是给用户一张“加载失败”。未知视图回落后仍由服务端 404。
-            var legacyUrl = new URL(location.href);
-            if (legacyUrl.searchParams.get('legacy') !== '1') {
-              legacyUrl.searchParams.set('legacy', '1');
-              location.replace(legacyUrl.pathname + legacyUrl.search);
-              return new Promise(function () {});
-            }
-            throw new Error('该视图没有随包 schema（可能仍是旧 HTML 界面）');
+            throw new Error('该视图没有随包 schema（插件需声明 ui/schema/<view>.json）');
           }
           throw new Error(errorMessage(res));
         }
@@ -2659,8 +2655,7 @@
     var target = pluginBase(id) + '/' + encodeURIComponent(args.view);
     var text = qs.toString();
     if (text) target += '?' + text;
-    if (location.pathname + location.search === target) refreshContent();
-    else location.assign(target);
+    navigatePage(target);
     return Promise.resolve();
   }
 

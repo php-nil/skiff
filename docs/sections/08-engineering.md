@@ -64,7 +64,7 @@ skiff/
 | `compose` | `model` | `store`、`docker`、`web` |
 | `store` | `model`、rusqlite | `policy`、`docker`、`web` |
 | `identity` | `model`、`store` | `docker`、`web` |
-| `pkgfmt` | `model`、`cron` | `store`、`docker`、`web` |
+| `pkgfmt` | `model`、`cron`、`sign` | `store`、`docker`、`web` |
 | `cron` | chrono | `store`、`docker`、`web` |
 | `wire` | serde_json | `store`、`docker`、`web` |
 | `docker` | `policy`、`compose`、`model`、bollard | `web`、`core` |
@@ -95,15 +95,15 @@ skiff/
 
 | 能力面 | 判定与编排 | HTTP 形状 / 特权执行 |
 |---|---|---|
-| fs / interop | `crates/plugin`（`fsops` / `fsgrant` / `interop`） | `crates/core/src/kernel/capability.rs`；内核自身写入走 `crates/app/src/admin_fs.rs`（`write_kernel` / `remove_kernel`） |
+| fs / interop | `crates/plugin`（`fsops` / `fsgrant` / `interop`） | `crates/core/src/kernel/capability.rs`；内核自身写入走 `crates/app/src/admin_fs/mod.rs`（`write_kernel` / `remove_kernel`） |
 | exec | `crates/plugin/src/execgrant.rs`（`bin:` 三道闸）+ `crates/core/src/kernel/exec.rs`（提交/状态/取消） | 执行通道 `crates/host`（`skiff_host`），作业执行体 `crates/app/src/host.rs`（`drive_exec_job`）——插件与内核计划任务共用 |
 | ftp | `crates/plugin/src/ftp.rs` | `crates/core/src/kernel/ftp.rs`（特权执行经 `skiff_host::run`） |
 | firewall | `crates/plugin/src/firewall.rs` | `crates/core/src/kernel/firewall.rs`（同上） |
-| scheduler | `crates/app/src/tasks.rs`（`sched` 为纯逻辑，不能反向依赖 `app`） | `crates/core/src/kernel/capability.rs` |
+| scheduler | `crates/app/src/tasks/`（`sched` 为纯逻辑，不能反向依赖 `app`） | `crates/core/src/kernel/capability.rs` |
 | docker / identity / config | 判定复用 `policy` / `store` | `crates/core/src/kernel/capability.rs` |
 
 与 §3.3 的关系：内核原子能力是 `docker` / `identity` / `fs` / `net` / `exec` / `scheduler` 六项（`interop` 是插件间调用的转发面，`ftp` / `firewall` 保留但冻结）；上面三块是**产品形态面**——Docker 管理 = 内置主业（白名单/路径安全/Compose 全在 `crates/docker`），Web 管理服务 = 管理面（承载 `identity` 与 api/ui），插件体系 = 开放能力面（宿主上的第三方扩展）。`crates/docker` 独立成包正因为它是主业，不是普通适配器。
 
 **最小可用版本 = 三块核心跑通**：能登录、能管容器、能装插件且崩不了内核。支撑层跟着三块成形，不单独立项。
 
-`xtask check` 固化三类校验：**校验可选 Docker 形态 compose 里每个 `${VAR}` 都能在版本级 data.yml 的 formFields 找到同名 envKey**；校验 compose 只包含 §6 的 MVP 字段（未支持字段直接失败）；第三项是**宿主通道闸**：`app`/`core` 非测试代码出现 `Command::new` 即失败，内核文件写只允许 `xtask` 白名单 `FS_WRITE_ALLOWED` 登记的例外（白名单现为空——`catalog/mod.rs` 的 2 处流式下载已于 2026-11-27 迁回 `write_kernel_mode` 通道），新增文件或超出登记处数即失败。`.wbpkg` 的结构、哈希清单与签名输入编码由独立子命令 `xtask verify-pkg <file.wbpkg>` 校验（与内核安装路径共用同一份 `skiff_pkgfmt`）。这些是上架与安装链路最高频的失败原因，值得用代码堵住。
+`xtask check` 固化三类校验：**校验可选 Docker 形态 compose 里每个 `${VAR}` 都能在版本级 data.yml 的 formFields 找到同名 envKey**；校验 compose 只包含 §6 的 MVP 字段（未支持字段直接失败）；第三项是**宿主通道闸**：`app`/`core` 非测试代码出现 `Command::new` 即失败，内核文件写扫描面覆盖 `crates/app/src` 与 `crates/web/src`，只允许 `xtask` 白名单 `FS_WRITE_ALLOWED` 登记的例外（白名单现为空——`catalog/mod.rs` 的 2 处流式下载已于 2026-11-27 迁回 `write_kernel_mode` 通道），新增文件或超出登记处数即失败。`.wbpkg` 的结构、哈希清单与签名输入编码由独立子命令 `xtask verify-pkg <file.wbpkg>` 校验（与内核安装路径共用同一份 `skiff_pkgfmt`）。这些是上架与安装链路最高频的失败原因，值得用代码堵住。

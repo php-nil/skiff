@@ -113,7 +113,6 @@ pub async fn session(
         features: SessionFeatures {
             shell_fallback: true,
             placeholders: true,
-            plugin_iframe: true,
         },
     };
     Json(json!({ "data": data }))

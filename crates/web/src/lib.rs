@@ -96,10 +96,6 @@ pub fn router(state: Arc<AppState>) -> Router {
         )
         // 静态资源只认带安全入口前缀的写法，根路径不再兜底，避免入口收紧后残留旁路。
         .route(&format!("/{p}/static/{{*path}}"), get(assets::static_file))
-        .route(
-            &format!("/{p}/plugins/{{id}}/ui/{{*path}}"),
-            get(handlers::plugins::plugin_ui),
-        )
         // ---- JSON API v1（与 UI 共用同一套 RBAC 与审计）----
         .route("/api/v1/session", post(handlers::api::login))
         .route("/api/v1/docker/containers", get(handlers::api::containers))
@@ -112,7 +108,6 @@ pub fn router(state: Arc<AppState>) -> Router {
             post(handlers::api::restart_container),
         )
         .route("/api/v1/plugins", get(handlers::api::plugins))
-        .route("/api/v1/plugins/ui", get(handlers::api::plugin_ui_index))
         .merge(ui_json)
         // 命中路径但方法不匹配时同样走壳页判定（GET 导航可能是 POST-only 路由的形态）。
         // 必须在 `.layer(...)` 之前：它会替换各 MethodRouter 的默认 405 兜底，
@@ -275,32 +270,6 @@ mod tests {
         assert!(csp.starts_with("default-src 'self'; script-src 'self'"));
         assert!(csp.contains("frame-ancestors 'none'"));
         assert!(csp.contains("img-src 'self' data:"));
-    }
-
-    /// 插件 UI 页面由 handler 显式设 `SAMEORIGIN` 以便被面板 iframe 嵌入，
-    /// `entry_guard` 不能把它覆盖回 `DENY`，否则插件功能页在浏览器里整页被拦。
-    #[tokio::test]
-    async fn entry_guard_keeps_handler_x_frame_options() {
-        async fn framed() -> axum::response::Response {
-            let mut resp = "ok".into_response();
-            resp.headers_mut().insert(
-                axum::http::header::X_FRAME_OPTIONS,
-                axum::http::HeaderValue::from_static("SAMEORIGIN"),
-            );
-            resp
-        }
-        let app =
-            Router::new()
-                .route("/p/x", get(framed))
-                .layer(axum::middleware::from_fn_with_state(
-                    test_state(),
-                    middleware::entry_guard,
-                ));
-        let resp = app
-            .oneshot(Request::builder().uri("/p/x").body(Body::empty()).unwrap())
-            .await
-            .unwrap();
-        assert_eq!(resp.headers().get("x-frame-options").unwrap(), "SAMEORIGIN");
     }
 
     /// 非流式路由挂超时：慢 handler 必须变成 504 错误页，而不是一直挂着连接。

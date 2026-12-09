@@ -70,7 +70,7 @@ async fn prefixed_static_assets_are_served() {
         .clone()
         .oneshot(
             Request::builder()
-                .uri("/static/skiff.js")
+                .uri("/static/theme-init.js")
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -81,7 +81,7 @@ async fn prefixed_static_assets_are_served() {
         StatusCode::NOT_FOUND,
         "根路径不得再兜底静态资源"
     );
-    for uri in ["/p/static/skiff.js"] {
+    for uri in ["/p/static/theme-init.js"] {
         let resp = h
             .app
             .clone()
@@ -102,7 +102,7 @@ async fn prefixed_static_assets_are_served() {
             .await
             .unwrap();
         let text = String::from_utf8(body.to_vec()).unwrap();
-        assert!(text.contains("skiff.theme.request"), "{uri} 内容不应为空壳");
+        assert!(text.contains("skiff.theme"), "{uri} 内容不应为空壳");
     }
 }
 
@@ -124,65 +124,6 @@ fn cron_new_task_is_a_list_button_not_a_separate_view() {
     assert!(
         !views.contains(&"new"),
         "「新建任务」是按钮，不得再作为独立视图存在"
-    );
-
-    let list = include_str!("../../../../plugins/cron/ui/list.html");
-    assert!(
-        list.contains(r#"id="btn-new""#),
-        "列表页右上角必须有「新建任务」按钮"
-    );
-    assert!(
-        !list.contains("<h1"),
-        "插件页面不得渲染页面级标题（标题由内核提供）"
-    );
-
-    let js = include_str!("../../../../plugins/cron/ui/app.js");
-    assert!(
-        js.contains(r#"id="job-dialog""#),
-        "新建与编辑必须复用同一个页内弹窗"
-    );
-    assert!(
-        !js.contains("new.html"),
-        "列表页脚本不得再跳转到独立的「新建任务」页面"
-    );
-}
-
-/// 导航交互：静态脚本里不得再有悬停展开；单开手风琴、点空白不收起、Escape 回焦箭头。
-#[test]
-fn nav_js_has_no_hover_and_is_accordion() {
-    let js = include_str!("../../static/skiff.js");
-    assert!(!js.contains("mouseenter"), "导航不得再监听 hover 展开");
-    assert!(!js.contains("mouseleave"), "导航不得再监听 hover 收起");
-    assert!(!js.contains("hoverTimer"), "不得保留 320ms 悬停辅助计时器");
-    assert!(
-        !js.contains("(hover: hover)"),
-        "不得保留触摸设备/指针设备的悬停判断"
-    );
-    assert!(js.contains("function openKey"), "手风琴需要统一的单开函数");
-    assert!(
-        js.contains("g.dataset.menuKey === key"),
-        "展开一个分组前必须先收起其他分组（同一时间只开一个）"
-    );
-    assert!(
-        js.contains("sessionStorage.setItem"),
-        "展开状态应在会话内记忆"
-    );
-    assert!(
-        js.contains(r#"menu.setAttribute("hidden", "")"#),
-        "关闭面板必须写回 hidden，不能进入 Tab 顺序"
-    );
-    assert!(
-        js.contains("caret.focus()"),
-        "Escape 收起后焦点应回到箭头按钮"
-    );
-    // 点空白不收起：全局 click 只处理窄屏抽屉，不再按 `.nav-group` 关闭导航。
-    assert!(
-        !js.contains(r#"target.closest("[data-nav-group]")"#),
-        "点内容区/空白不得收起导航"
-    );
-    assert!(
-        js.contains(r#"if (e.key !== "Escape") return;"#),
-        "只有 Escape 才收起当前分组"
     );
 }
 
@@ -216,235 +157,11 @@ fn d2b_native_form_rules_skip_budding_fields() {
     );
 }
 
-/// D3：插件 iframe 要跟随面板主题；插件缺省深色，旧面板不下发主题时观感不变。
-#[test]
-fn d3_plugin_ui_adapts_to_theme_message() {
-    let css = include_str!("../../static/skiff.css");
-    let js = include_str!("../../static/skiff.js");
-    assert!(
-        css.contains("--plugin-frame: #f6f8fa;") && css.contains("--plugin-frame: #0b0d11;"),
-        "父页面 iframe 底衬必须按浅/深主题切换"
-    );
-    assert!(
-        js.contains(r#"postMessage({ type: "skiff.theme", theme: theme }, "*")"#),
-        "父页面必须向插件 iframe 广播主题"
-    );
-    assert!(
-        js.contains(r#"iframe.mount-frame, iframe.plugin-frame"#),
-        "槽位 iframe 与插件详情 iframe 都要收到主题"
-    );
-    assert!(
-        js.contains(r#"msg.type !== "skiff.theme.request""#),
-        "父页面必须响应插件主动索取主题，覆盖 iframe 先加载的时序"
-    );
-    assert!(
-        js.contains(
-            r#"window.addEventListener("load", function () { broadcastTheme(current()); });"#
-        ),
-        "父页面 window.load 后必须再次广播，避免 iframe 先加载时漏掉消息"
-    );
-
-    // 插件侧：页面 chrome 用变量，默认深色，收到 skiff.theme 才切浅色。
-    for (name, html, js) in [
-        (
-            "guard-containers",
-            include_str!("../../../../plugins/guard/ui/containers.html"),
-            include_str!("../../../../plugins/guard/ui/app.js"),
-        ),
-        (
-            "guard-events",
-            include_str!("../../../../plugins/guard/ui/events.html"),
-            include_str!("../../../../plugins/guard/ui/app.js"),
-        ),
-        (
-            "cron-list",
-            include_str!("../../../../plugins/cron/ui/list.html"),
-            include_str!("../../../../plugins/cron/ui/app.js"),
-        ),
-        (
-            "monitor-overview",
-            include_str!("../../../../plugins/monitor/ui/overview.html"),
-            include_str!("../../../../plugins/monitor/ui/app.js"),
-        ),
-        (
-            "monitor-history",
-            include_str!("../../../../plugins/monitor/ui/history.html"),
-            include_str!("../../../../plugins/monitor/ui/app.js"),
-        ),
-        (
-            "monitor-health",
-            include_str!("../../../../plugins/monitor/ui/health.html"),
-            include_str!("../../../../plugins/monitor/ui/health.js"),
-        ),
-        (
-            "monitor-network",
-            include_str!("../../../../plugins/monitor/ui/network.html"),
-            include_str!("../../../../plugins/monitor/ui/app.js"),
-        ),
-        (
-            "monitor-process",
-            include_str!("../../../../plugins/monitor/ui/process.html"),
-            include_str!("../../../../plugins/monitor/ui/app.js"),
-        ),
-        (
-            "sources-main",
-            include_str!("../../../../plugins/sources/ui/main.html"),
-            include_str!("../../../../plugins/sources/ui/app.js"),
-        ),
-        (
-            "testkit-main",
-            include_str!("../../../../plugins/testkit/ui/main.html"),
-            include_str!("../../../../plugins/testkit/ui/app.js"),
-        ),
-        (
-            "testkit-mount",
-            include_str!("../../../../plugins/testkit/ui/mount.html"),
-            include_str!("../../../../plugins/testkit/ui/mount.js"),
-        ),
-        (
-            "testkit-check",
-            include_str!("../../../../plugins/testkit/ui/check.html"),
-            include_str!("../../../../plugins/testkit/ui/app.js"),
-        ),
-        (
-            "testkit-group",
-            include_str!("../../../../plugins/testkit/ui/group.html"),
-            include_str!("../../../../plugins/testkit/ui/app.js"),
-        ),
-        (
-            "testkit-single",
-            include_str!("../../../../plugins/testkit/ui/single.html"),
-            include_str!("../../../../plugins/testkit/ui/app.js"),
-        ),
-    ] {
-        assert!(
-            html.contains(r#"html[data-theme="light"]"#),
-            "{name} 必须提供浅色主题变量覆盖"
-        );
-        assert!(
-            html.contains("background: var(--ui-bg)"),
-            "{name} 的页面底色必须走变量"
-        );
-        assert!(
-            html.contains("color-scheme: dark;"),
-            "{name} 默认必须保持深色，旧面板不下发主题时不破裂"
-        );
-        assert!(
-            js.contains(r#".type === "skiff.theme""#),
-            "{name} 必须监听父页面的主题消息"
-        );
-        assert!(
-            js.contains(r#"type: "skiff.theme.request""#),
-            "{name} 必须在脚本执行与 load 时向父页面索取主题"
-        );
-        assert!(
-            !html.contains("<h1") && !html.contains("data-plugin-title"),
-            "{name} 不得渲染页面级标题（标题统一由内核提供）"
-        );
-    }
-
-    // 共用 `ui/base.css` 的页面（ftp / firewall）：主题变量与页面底色在样式表里，
-    // 断言要落到样式表，否则「页面没有内联变量」会被误判成不合规。
-    for (name, pages, css) in [
-        (
-            "ftp",
-            [
-                include_str!("../../../../plugins/ftp/ui/accounts.html"),
-                include_str!("../../../../plugins/ftp/ui/runtime.html"),
-            ],
-            include_str!("../../../../plugins/ftp/ui/base.css"),
-        ),
-        (
-            "firewall",
-            [
-                include_str!("../../../../plugins/firewall/ui/rules.html"),
-                include_str!("../../../../plugins/firewall/ui/fail2ban.html"),
-            ],
-            include_str!("../../../../plugins/firewall/ui/base.css"),
-        ),
-    ] {
-        assert!(
-            css.contains(r#"html[data-theme="light"]"#)
-                && css.contains("color-scheme: dark;")
-                && css.contains("background: var(--ui-bg)"),
-            "{name} 的 base.css 必须提供深/浅两套变量且底色走变量"
-        );
-        for page in pages {
-            assert!(
-                page.contains(r#"href="base.css""#) && !page.contains("<h1"),
-                "{name} 的页面必须引用 base.css，且不渲染页面级标题（标题统一由内核提供）"
-            );
-        }
-    }
-
-    // 工作台插件侧：上报内容高度，父页面才能消除内外双滚动。
-    for (name, js) in [
-        ("cron", include_str!("../../../../plugins/cron/ui/app.js")),
-        ("guard", include_str!("../../../../plugins/guard/ui/app.js")),
-        (
-            "monitor",
-            include_str!("../../../../plugins/monitor/ui/app.js"),
-        ),
-        ("ftp", include_str!("../../../../plugins/ftp/ui/app.js")),
-        (
-            "sources",
-            include_str!("../../../../plugins/sources/ui/app.js"),
-        ),
-        (
-            "firewall",
-            include_str!("../../../../plugins/firewall/ui/app.js"),
-        ),
-        (
-            "testkit",
-            include_str!("../../../../plugins/testkit/ui/app.js"),
-        ),
-    ] {
-        assert!(
-            js.contains(r#"type: "skiff.height""#) && js.contains("reportHeight"),
-            "{name} 必须向父页面上报内容高度"
-        );
-    }
-}
-
-/// 主题一致性：bfcache 恢复后必须按 localStorage 重新 apply，
-/// 避免出现「localStorage=light 但 html data-theme=dark」或按钮 aria 未同步。
-#[test]
-fn d4b_theme_resyncs_after_swap_and_bfcache() {
-    let js = include_str!("../../static/skiff.js");
-    assert!(
-        js.contains("function syncFromStorage"),
-        "必须有统一的按存储值重新落地函数"
-    );
-    assert!(
-        js.contains(r#"var theme = storedTheme() || current();"#),
-        "重新落地时以 localStorage 为准"
-    );
-    assert!(
-        js.contains(r#"window.addEventListener("pageshow", syncFromStorage)"#),
-        "bfcache 前进/后退恢复时必须重新 apply"
-    );
-    assert!(
-        !js.contains("htmx"),
-        "htmx 已随旧 SSR 局部刷新端点下线，脚本里不得再留 htmx 分支"
-    );
-}
-
-/// 没有随包 schema 的旧 HTML 插件视图自动回落到 `?legacy=1`，而不是渲染失败页。
-#[test]
-fn plugin_view_falls_back_to_legacy_when_schema_missing() {
-    let js = include_str!("../../static/budding/budding-boot.js");
-    assert!(
-        js.contains("legacyUrl.searchParams.set('legacy', '1')")
-            && js.contains("location.replace(legacyUrl.pathname + legacyUrl.search)"),
-        "schema 404 时必须自动回落旧 SSR 工作台"
-    );
-}
-
 /// 任务页筛选：关键字必须随页面骨架请求带进服务端，再由表格数据源复用。
 #[test]
 fn budding_tasks_page_keeps_keyword_filter() {
     // 「关键字 → 骨架请求」的拼装已收进 `shell.rs::page_source`。
-    let source = include_str!("../../src/handlers/ui/shell.rs");
+    let source = include_str!("../../src/handlers/ui/shell/page.rs");
     assert!(
         source.contains("api(\"/tasks?limit=1&schema=true\")"),
         "任务页骨架必须由服务端产出"
@@ -459,39 +176,6 @@ fn budding_tasks_page_keeps_keyword_filter() {
         "表格数据源必须复用同一份关键字"
     );
     assert!(page.contains("清除筛选"), "必须有清除筛选入口");
-}
-
-/// 插件 UI 小回归：内置任务不渲染删除按钮；累计流量按字节自适应进位。
-#[test]
-fn plugin_ui_hides_builtin_delete_and_formats_traffic_bytes() {
-    let cron = include_str!("../../../../plugins/cron/ui/app.js");
-    assert!(
-        cron.contains("function isBuiltinTask") && cron.contains("isBuiltinTask(j.id)"),
-        "cron 列表必须按 builtin: 前缀隐藏删除按钮"
-    );
-    assert!(
-        !cron.contains("toggle + ' <button class=\"mini danger\" data-remove="),
-        "删除按钮不得再无条件渲染"
-    );
-
-    let monitor = include_str!("../../../../plugins/monitor/ui/app.js");
-    assert!(
-        monitor.contains("rate(s.net_rx_rate)") && monitor.contains("rate(s.net_tx_rate)"),
-        "历史表入站/出站都必须按速率列显示"
-    );
-    assert!(
-        monitor.contains("card(\"c-net\", rate(s.net_rx_rate))")
-            && monitor.contains("card(\"c-net-tx\", rate(s.net_tx_rate))"),
-        "概览必须拆入站/出站两张速率卡"
-    );
-    assert!(
-        !monitor.contains("bytes(s.net_tx)"),
-        "不得再把累计字节当速率展示"
-    );
-    assert!(
-        !monitor.contains("gb(s.net_tx * 1024)"),
-        "不得再把字节当 KiB 换算后拼 GiB"
-    );
 }
 
 /// UI 语义兜底回归：`hidden` 与未打开的 dialog 必须不可见，
@@ -635,7 +319,7 @@ fn budding_boot_status_table_honors_caller_empty_text() {
 fn budding_boot_json_pages_are_wired_and_parse() {
     let js = include_str!("../../static/budding/budding-boot.js");
     // 路由表已由服务端下发：资产 URL 登记处从壳脚本换到 `handlers/ui/shell.rs`。
-    let routes_src = include_str!("../../src/handlers/ui/shell.rs");
+    let routes_src = include_str!("../../src/handlers/ui/shell/mod.rs");
     for name in [
         "docker-images.json",
         "docker-networks.json",
@@ -757,7 +441,7 @@ fn budding_boot_buttons_navigate_explicitly() {
         "只换 query 的跳转不能只用 navigate（只会 pushState，不会重载内容）"
     );
     // 计数与列表共用同一 filter 口径的拼装已收进 `shell.rs::page_source`。
-    let routes_src = include_str!("../../src/handlers/ui/shell.rs");
+    let routes_src = include_str!("../../src/handlers/ui/shell/page.rs");
     assert!(
         routes_src.contains("if s.get(\"filter\") == \"error\""),
         "容器计数必须与列表用同一 filter 口径，切换后计数才同步变化"
@@ -1304,7 +988,7 @@ fn budding_boot_job_logs_page_comes_from_server() {
         assert!(!js.contains(banned), "作业日志构建器已迁出：{banned}");
     }
     // 产出端：路由表登记隐藏路由，`page_source` 指到日志端点。
-    let routes = include_str!("../../src/handlers/ui/shell.rs");
+    let routes = include_str!("../../src/handlers/ui/shell/mod.rs");
     // 路径与标签在登记表里各占一行（rustfmt 会拆行），分别断言，别锁死排版。
     for needle in ["\"/tasks/jobs/:id/logs\"", "\"作业日志\""] {
         assert!(
@@ -1406,12 +1090,12 @@ fn budding_boot_file_forms_send_typed_values_and_show_errors() {
 }
 
 /// 插件中心的三级菜单是「已安装 / 可更新」，发现入口不再出现；
-/// 商店升级包下载仍走原生 `/ui/v1`。
+/// 插件市场已下线内核升级通道与对应前端下载动作。
 #[test]
-fn budding_boot_keeps_plugin_tabs_and_store_upgrade_native() {
+fn budding_boot_keeps_plugin_tabs_and_drops_store_upgrade() {
     let js = include_str!("../../static/budding/budding-boot.js");
     // 路由映射由服务端 `/ui/v1/routes` 下发，产出端是 routes.rs 的内置页登记表。
-    let routes = include_str!("../../src/handlers/ui/shell.rs");
+    let routes = include_str!("../../src/handlers/ui/shell/mod.rs");
     assert!(
         routes.contains("(\"core/plugins/updates\", \"/plugins/updates\", PageKind::Page)"),
         "可更新必须映射到原生插件页"
@@ -1432,8 +1116,12 @@ fn budding_boot_keeps_plugin_tabs_and_store_upgrade_native() {
         "页内不得再链接已下线的发现页"
     );
     assert!(
-        js.contains("/store/upgrades/' + encodeURIComponent(version) + '/download'"),
-        "升级包下载应走 /ui/v1"
+        !js.contains("skiffUpgradeDownload"),
+        "插件市场不得再暴露内核升级下载入口"
+    );
+    assert!(
+        js.contains("skiffStoreUninstall"),
+        "插件市场行内必须提供卸载动作"
     );
 }
 
@@ -1444,7 +1132,7 @@ fn budding_boot_has_ui_theme_and_web_env_entries() {
     let js = include_str!("../../static/budding/budding-boot.js");
     let spa = include_str!("../../src/handlers/spa.rs");
     // 界面设置：路由登记 + 页面取数地址都在 routes.rs，脚本不再持有映射。
-    let routes = include_str!("../../src/handlers/ui/shell.rs");
+    let routes = include_str!("../../src/handlers/ui/shell/mod.rs");
     assert!(
         routes.contains("(\"core/settings/ui\", \"/settings/ui\", PageKind::Page)"),
         "界面设置必须映射到规范路径"
@@ -1608,7 +1296,7 @@ fn budding_boot_create_dialogs_keep_deep_links() {
     let js = include_str!("../../static/budding/budding-boot.js");
     // 深链页路由与独立表单都保留：路由与「页面结构去哪取」都在 `routes.rs`
     // （`DETAIL_ROUTES` 的 `/sites/new` + `page_source` 映射到 `/ui/v1/sites/new`）。
-    let routes_src = include_str!("../../src/handlers/ui/shell.rs");
+    let routes_src = include_str!("../../src/handlers/ui/shell/mod.rs");
     for needle in [
         "(\"/sites/new\", \"新建站点\", PageKind::Page, \"/sites\")",
         "api(\"/sites/new\")",
@@ -1793,7 +1481,7 @@ fn budding_boot_drops_pre_r3_workarounds() {
     let js = include_str!("../../static/budding/budding-boot.js");
     // T16：17 个业务语义图标全部有映射，不再只映射 clock/file/dot。
     // 图标映射随路由表迁到服务端 `shell.rs::MENU_ICONS`，断言跟到产出端。
-    let routes_src = include_str!("../../src/handlers/ui/shell.rs");
+    let routes_src = include_str!("../../src/handlers/ui/shell/mod.rs");
     for (name, glyph) in [
         ("overview", "mdi-view-dashboard"),
         ("globe", "mdi-web"),
@@ -1961,7 +1649,7 @@ fn budding_boot_uses_registered_code_component_and_full_rows() {
     );
     // 四个菜单图标使用 1.8.1 子集的原生字形，不再近似兜底或留空。
     // 图标映射随路由表迁到服务端（`routes.rs`），断言跟着转过去。
-    let routes_src = include_str!("../../src/handlers/ui/shell.rs");
+    let routes_src = include_str!("../../src/handlers/ui/shell/mod.rs");
     assert!(
         routes_src.contains(r#"("folder", "mdi-folder-outline")"#),
         "文件管理应使用原生字形"

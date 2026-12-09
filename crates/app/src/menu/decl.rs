@@ -101,10 +101,6 @@ pub(super) fn item_view(it: &skiff_pkgfmt::MenuItem) -> &str {
     it.view.as_deref().unwrap_or(it.id.as_str())
 }
 
-pub(super) fn view_file(view: &str) -> String {
-    format!("{view}.html")
-}
-
 fn builtin(key: &str, parent: &str, label: &str, icon: &str, order: i32, href: String) -> Decl {
     Decl {
         key: key.into(),
@@ -148,33 +144,7 @@ fn icon_or_dot(icon: Option<&str>) -> String {
     }
 }
 
-pub(super) fn slug(path: &str, idx: usize) -> String {
-    let stem = path
-        .rsplit('/')
-        .next()
-        .unwrap_or(path)
-        .split('.')
-        .next()
-        .unwrap_or("");
-    let mut out = String::new();
-    for c in stem.chars() {
-        if c.is_ascii_lowercase() || c.is_ascii_digit() {
-            out.push(c);
-        } else if c.is_ascii_uppercase() {
-            out.push(c.to_ascii_lowercase());
-        } else if !out.ends_with('-') {
-            out.push('-');
-        }
-    }
-    let out = out.trim_matches('-').to_string();
-    if out.is_empty() {
-        format!("ui-{idx}")
-    } else {
-        out
-    }
-}
-
-/// 插件 manifest → L2/L3 声明；老包走 legacy 降级（契约 §2.6）。
+/// 插件 manifest → L2/L3 声明；没有 `[[menu]]` 的包不进入导航。
 pub(super) fn plugin_menu_decls(
     m: &skiff_pkgfmt::Manifest,
     plugin_id: &str,
@@ -183,58 +153,6 @@ pub(super) fn plugin_menu_decls(
     role: &str,
 ) -> Vec<Decl> {
     let mut out = Vec::new();
-    if m.menu.is_empty() {
-        let Some(ui) = m.ui.first() else {
-            return out;
-        };
-        // 旧包（只声明 `[[ui]]`、没有 `[[menu]]`）统一挂到「工具」：它们没有声明归属，
-        // 内核不替它猜一级菜单。
-        let parent = L1_TOOLS.to_string();
-        let label = if ui.label.trim().is_empty() {
-            m.name.clone()
-        } else {
-            ui.label.clone()
-        };
-        let key = format!("plugin/{plugin_id}/legacy");
-        let mut children: Vec<Decl> =
-            m.ui.iter()
-                .skip(1)
-                .enumerate()
-                .map(|(i, u)| Decl {
-                    key: format!("{key}/{}", slug(&u.path, i)),
-                    parent: key.clone(),
-                    label: if u.label.trim().is_empty() {
-                        m.name.clone()
-                    } else {
-                        u.label.clone()
-                    },
-                    icon: icon_or_dot(u.icon.as_deref()),
-                    order: 1000 + i as i32 * 10,
-                    href: menu_href(prefix, &format!("{key}/{}", slug(&u.path, i))),
-                    plugin: true,
-                    pinnable: true,
-                    default_visible: true,
-                    roles: None,
-                    children: Vec::new(),
-                })
-                .collect();
-        children.sort_by(default_order);
-        out.push(Decl {
-            key,
-            parent,
-            label,
-            icon: icon_or_dot(ui.icon.as_deref()),
-            order: 1000,
-            href: menu_href(prefix, &format!("plugin/{plugin_id}/legacy")),
-            plugin: true,
-            pinnable: true,
-            default_visible: true,
-            roles: None,
-            children,
-        });
-        return out;
-    }
-
     for d in &m.menu {
         let gates_ok = d.gates.iter().all(|g| match g.as_str() {
             "docker_available" => docker_ok,
@@ -427,7 +345,7 @@ pub(super) fn declarations(state: &AppState, user: &CurrentUser) -> Vec<Decl> {
                 let mut items = vec![builtin(
                     "core/plugins/installed",
                     L1_PLUGINS,
-                    "已安装",
+                    "插件中心",
                     "list",
                     10,
                     href("plugins"),

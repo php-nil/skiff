@@ -168,35 +168,3 @@ pub async fn plugins(
         .collect();
     Ok(Json(json!({ "plugins": out })))
 }
-
-/// 插件菜单注册项（§4.1 `ui`）：前端据此以沙箱 iframe 加载。
-pub async fn plugin_ui_index(
-    State(state): State<Arc<AppState>>,
-    ApiAuthUser(user): ApiAuthUser,
-) -> Result<Json<serde_json::Value>, ApiError> {
-    handlers::require_scope(&user, Scope::PluginsRead)?;
-    let mut items = Vec::new();
-    for p in state
-        .db()
-        .list_plugins()
-        .map_err(|e| ApiError(AppError::Internal(e.to_string())))?
-    {
-        if !p.enabled {
-            continue;
-        }
-        let Ok(m) = skiff_pkgfmt::Manifest::parse(&p.manifest) else {
-            continue;
-        };
-        for entry in m.ui {
-            items.push(json!({
-                "plugin": p.id,
-                "label": entry.label,
-                "url": format!(
-                    "/{}/plugins/{}/ui/{}",
-                    state.cfg.entry_prefix, p.id, entry.path
-                ),
-            }));
-        }
-    }
-    Ok(Json(json!({ "items": items })))
-}

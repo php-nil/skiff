@@ -31,7 +31,8 @@ refresh = 60
 roles = ["admin", "operator", "viewer"]
 ```
 
-- 内核渲染 `<iframe src="/{p}/plugins/{id}/ui/{ui}?nonce=...&slot=overview.health">`。
+- **当前壳没有通用槽位渲染 API**：`[[mount]]` 只保留声明与安装校验；`/{p}/plugins/{id}/ui/*` 托管已随旧 iframe 工作台删除，以下为历史设计口径（monitor 的系统状态卡现由壳页走 `overview.health` + RPC 原生渲染）。
+- 旧设计：内核渲染 `<iframe src="/{p}/plugins/{id}/ui/{ui}?nonce=...&slot=overview.health">`。
 - 尺寸：`sm=96px`、`md=180px`、`lg=320px`；内容超出在 iframe 内滚动，不允许撑开宿主页面。
 - 刷新：`0/30/60/300` 秒；内核重设 `src`（带新 nonce）；`0` 表示只在页面打开时加载。
 - 失败降级：
@@ -121,9 +122,9 @@ roles = ["admin", "operator", "viewer"]
 ### 7.1 当前实现基线
 
 - `Manifest` 目前只有 `[[ui]]`（`UiEntry { label, path, icon }`）与 `deny_unknown_fields`，没有 `menu` / `mount`。
-- 导航数据由 `crates/app/src/menu.rs::build` 产出、`crates/web/src/handlers/ui/menu.rs` 以 JSON 下发（`GET /ui/v1/menu`）；菜单 DOM 由 budding 运行时渲染，内核不再出模板。
+- 导航数据由 `crates/app/src/menu/render.rs::build` 产出、`crates/web/src/handlers/ui/menu.rs` 以 JSON 下发（`GET /ui/v1/menu`）；菜单 DOM 由 budding 运行时渲染，内核不再出模板。
 - 一级固定为 概览 / 网站 / Docker / 插件 / 任务审计 / 工具 / 设置（见 `docs/impl/MENU_*`）与 `/ui/v1/menu` 的实际下发顺序。
-- 插件页：详情 `/{p}/plugin/{id}` 交壳页；功能页 `/{p}/plugins/{id}/{view}` 有 schema 原生渲染，否则 `?legacy=1` 走 iframe。
+- 插件页：详情 `/{p}/plugin/{id}` 交壳页；功能页 `/{p}/plugins/{id}/{view}` 一律交壳页按随包 schema 原生渲染（未声明 schema 展示错误）。
 - 设置拆为 `/{p}/settings/{security,menu,ui,audit}`；Docker 设置归 `/{p}/docker/settings`。
 
 ### 7.2 菜单键 → 规范 URL
@@ -145,7 +146,7 @@ roles = ["admin", "operator", "viewer"]
 | `core/docker/settings` | `/{p}/docker/settings` | 页面与菜单键同属 Docker 分组 |
 | `core/plugins/installed` | `/{p}/plugins` | 侧栏唯一插件入口；页内三级菜单「已安装 / 可更新」 |
 | `core/plugins/updates` | `/{p}/plugins/updates` | 只走页内三级菜单，不单独出现在侧栏 |
-| `core/plugins/store` | `/{p}/plugins/store` | 菜单名「插件市场」；目录启用时才出现；只展示插件与内核升级通道；确认页 `/{p}/plugins/store/confirm` |
+| `core/plugins/store` | `/{p}/plugins/store` | 菜单名「插件市场」；目录启用时才出现；插件列表带安装 / 升级 / 卸载行操作，不含内核升级通道；确认页 `/{p}/plugins/store/confirm` |
 | `core/tasks/scheduled` | `/{p}/tasks/schedules` | 任务审计一级 |
 | `core/tasks/jobs` | `/{p}/tasks/jobs` | 任务审计一级 |
 | `core/tasks/audit` | `/{p}/tasks/audit` | 任务审计一级；仅 operator / admin |
@@ -153,13 +154,13 @@ roles = ["admin", "operator", "viewer"]
 | `core/settings/security` | `/{p}/settings/security` | |
 | `core/settings/menu` | `/{p}/settings/menu` | |
 | `core/settings/ui` | `/{p}/settings/ui` | |
-| `plugin/<id>/<l2>[/<l3>]` | `/{p}/plugins/<id>/<view>` | 有 schema 由壳页原生渲染；`?legacy=1` 才是 iframe 工作台，与 RPC 同权限（非管理者 403） |
+| `plugin/<id>/<l2>[/<l3>]` | `/{p}/plugins/<id>/<view>` | 壳页按随包 schema 原生渲染，与 RPC 同权限（非管理者 403） |
 | 旧「应用」菜单 | 解散 | cron → `任务审计`，monitor/guard 等 → `工具`；插件信息页由壳页 `/{p}/plugin/{id}` 承载 |
 
 兼容策略：
 
 - 内核不再有第二套页面路由：所有页面都是壳页，数据走 `/ui/v1/*`；书签一律落在上表的规范 URL。
-- 插件 iframe 工作台只由显式 `?legacy=1` 打开（无随包 schema 的旧视图），正常入口始终是壳页。
+- 插件功能页没有第二套 iframe 入口：旧 iframe 工作台已删除，正常入口始终是壳页。
 - 旧「应用」菜单不再出现；`工具` 按 §1.4 渲染；`网站` 由内核固定的三个 L2 渲染。
 
 ### 7.3 官方插件应声明什么
@@ -181,11 +182,11 @@ roles = ["admin", "operator", "viewer"]
 
 - 网站一级由内核自带（网站列表 / 运行环境 / Web 服务），原 `com.skiff.nginx` 已内核化，不再声明插件菜单。
 - `files` 挂「网站」（站点级文件），cron 挂「任务审计」，其余插件挂「工具」，不再作为一级或二级「应用」的平铺项。
-- L3 的 `view` 必须对应真实存在的 `ui/<view>.html`；没有对应视图就先不声明，避免假标签。
+- L3 的 `view` 必须声明且存在对应的 `ui/schema/<name>.json`；没有对应 schema 就先不声明，避免假标签。
 
 ### 7.4 分批
 
-1. **B1 内核先行**：注册表、manifest 解析/校验、旧路由映射、旧 `[[ui]]` 降级、L1/L2 渲染；不引入 L3 与设置页。
+1. **B1 内核先行**：注册表、manifest 解析/校验、旧路由映射、旧 `[[ui]]` 仅保留形式校验（不再合成菜单）、L1/L2 渲染；不引入 L3 与设置页。
 2. **B2 高价值路径**：内核网站（网站列表 / 运行环境 / 设置 + 运行环境安装）、monitor（工具 + `overview.health` 槽位）；同时落 user_prefs 与布局切换。
 3. **B3 全量**：files/cron/guard/ftp 声明、插件中心 L2 拆分、Docker 规划页、pin/固定区与管理员默认。
 

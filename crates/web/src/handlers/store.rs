@@ -12,7 +12,6 @@ use skiff_model::Permission;
 
 use crate::error::AppError;
 use crate::handlers;
-use crate::templates::UpgradeHint;
 use skiff_app::{AppState, CurrentUser};
 
 /// 商店安装的统一审计动作：成功暂存、各类拒绝都落这一条。
@@ -25,12 +24,10 @@ const AUDIT_UPGRADE: &str = "upgrade.download";
 pub(crate) struct StoreView {
     pub snapshot: skiff_app::catalog::CatalogSnapshot,
     pub plugins: Vec<skiff_app::catalog::CatalogItem>,
-    /// 只有插件市场需要内核升级面板；Docker 应用页为 `None`。
-    pub upgrade: Option<UpgradeHint>,
     pub can_install: bool,
 }
 
-/// 拉取目录快照并装配视图（含插件行的可安装状态与升级提示）。
+/// 拉取目录快照并装配视图（含插件行的可安装状态）。
 pub(crate) async fn load_view(
     state: &Arc<AppState>,
     force: bool,
@@ -40,44 +37,12 @@ pub(crate) async fn load_view(
         return Err(AppError::NotFound("商店目录未启用".into()));
     }
     let worker = Arc::clone(state);
-    let include_upgrade = matches!(
-        scope,
-        CatalogScope::PluginsAndUpgrades | CatalogScope::KernelUpgrades | CatalogScope::All
-    );
-    let (snap, latest) = handlers::blocking_fs(move || {
-        let catalog = worker.catalog();
-        let snap = catalog.snapshot_scoped(force, scope);
-        let latest = include_upgrade.then(|| {
-            catalog.latest_upgrade(
-                skiff_app::commands::upgrade::KERNEL_VERSION,
-                skiff_app::commands::upgrade::host_arch(),
-            )
-        });
-        (snap, latest)
-    })
-    .await?;
-    let latest = latest.flatten();
+    let snap =
+        handlers::blocking_fs(move || worker.catalog().snapshot_scoped(force, scope)).await?;
 
     // 只有公钥已配置且目录没有被拒时才给安装入口：未配置公钥的目录无法完成包验签。
     let can_install = snap.key_configured
         && !matches!(snap.state, CatalogState::Rejected | CatalogState::Disabled);
-    let can_download = latest.is_some() && can_install;
-    let upgrade = latest.map(|p| UpgradeHint {
-        current: skiff_app::commands::upgrade::KERNEL_VERSION.to_string(),
-        arch: skiff_app::commands::upgrade::host_arch().to_string(),
-        available: p.entry.version.clone(),
-        channel: p.channel.clone(),
-        min_from: p.entry.min_from.clone(),
-        changelog_url: p.entry.changelog_url.clone(),
-        note: if !snap.key_configured {
-            "未配置固定公钥，不提供升级下载".into()
-        } else if matches!(snap.state, CatalogState::Rejected | CatalogState::Disabled) {
-            "目录校验失败，暂不提供升级下载".into()
-        } else {
-            String::new()
-        },
-        can_download,
-    });
     // 版本选择器：一个 id 只有一个可安装版本（未 yank、未吊销的最大版本）；
     // 与安装 POST 共用 `installable_versions`，页面显示哪个就装哪个。
     let mut plugins = snap.entries.plugins.clone();
@@ -125,7 +90,6 @@ pub(crate) async fn load_view(
     Ok(StoreView {
         snapshot: snap,
         plugins,
-        upgrade,
         can_install,
     })
 }

@@ -6,7 +6,7 @@
 > 内核 `CAP_FIREWALL_CALL` 保留为**迁移提示入口**，对所有方法统一返回 400
 > （冻结决定见 HOST_EXEC_DESIGN §五；为何不删见 `docs/impl/KERNEL_ARCH_AUDIT.md` §2 N29）。
 > 下文 §2–§6、§8 仍是防火墙插件的**行为规格**（主体/授权、作用域边界、审计口径、错误码）；
-> 现行实现：`plugins/firewall/src/main.rs`（编排与命令）、`crates/core/src/kernel/firewall.rs`
+> 现行实现：`plugins/firewall/src/`（编排与命令）、`crates/core/src/kernel/firewall.rs`
 > （冻结入口的鉴权与审计）、`crates/plugin/src/firewall.rs`（冻结入口的拒绝实现）。
 > 插件约定见 [`plugins/README.md`](../../plugins/README.md)。
 
@@ -61,7 +61,7 @@
 
 ## 3. 方法清单（api = 1.2，冻结前的动词口径）
 
-> 下列 15 个名字仍是**现行接口**——防火墙插件的 RPC 与 interop 用同名方法（`plugins/firewall/src/main.rs`），
+> 下列 15 个名字仍是**现行接口**——防火墙插件的 RPC 与 interop 用同名方法（`plugins/firewall/src/`），
 > 插件 UI 与 FTP 的登录防护都按这些名字调用。变化只在授权面：不再走 `firewall:<verb>` grants，
 > 改由 exec 的 `bin:` 授权判定。
 >
@@ -215,7 +215,7 @@
 | FW-16 | `fail2ban.start` / `stop` | `start` = `enable` + `restart` 并复核 jail（返回 `residual_jails`），`stop` = `systemctl stop`，均返回真实状态；未安装时 `start` 返回可读错误 |
 | FW-17 | `fail2ban.uninstall` | 停服务、删 `skiff-defaults.conf`、`apt-get purge`；返回 `missing`，审计 `firewall.fail2ban.uninstall` |
 
-单元测试随实现一起迁到了插件：`plugins/firewall/src/main.rs` 的 `#[cfg(test)]` 现有 9 条
+单元测试随实现一起迁到了插件：`plugins/firewall/src/main.rs`（门面）的 `#[cfg(test)]` 现有 9 条
 （nft 规则解析跳过结构行、iptables 只留 append 行、`port` 参数接受数字与 `a-b` 形式、
 `Jail list` 两种排版、托管默认值只关不启、`residual_jails` 语义、`jail_conf` 必含 `filter =`、
 jail/filter 名字字符集、`backend` 白名单）。

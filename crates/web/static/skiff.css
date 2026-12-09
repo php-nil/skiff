@@ -79,8 +79,6 @@
   --nav-row-h: 44px;
   --nav-l2-h: 32px;
   --nav-icon: 18px;
-  /* 插件 iframe 的底衬色：跟随主题，避免浅色下面板里出现一块黑底 */
-  --plugin-frame: #f6f8fa;
 
   --mono: ui-monospace, SFMono-Regular, "JetBrains Mono", Menlo, Consolas, monospace;
   --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
@@ -121,7 +119,6 @@ html[data-theme="dark"] {
   --nav-accent: #3fd3b4;
   --nav-active-soft: rgba(63, 211, 180, .10);
   --nav-hover: #1a2028;
-  --plugin-frame: #0b0d11;
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, .35);
   --shadow-md: 0 8px 24px rgba(0, 0, 0, .45);
   --shadow-pop: 0 12px 36px rgba(0, 0, 0, .55);
@@ -1117,7 +1114,7 @@ label .hint { margin: 0; }
   display: none !important;
 }
 
-/* Skiff 原生表单控件（插件 iframe、错误页等直出 HTML）。
+/* Skiff 原生表单控件（登录页、错误页等直出 HTML）。
    budding / Vuetify 把字段边框画在外层 `.v-field`，内层控件带 `.v-field__input`；
    这些规则必须跳过它，否则会框内套框、标签与输入值挤在一起（登录页尤为明显）。 */
 input[type=text]:not(.v-field__input),
@@ -1458,49 +1455,6 @@ dialog.modal.job-dialog {
 }
 .toast.show { opacity: 1; transform: none; }
 .toast.error { border-color: var(--danger-line); color: var(--danger); }
-
-/* --------------------------------------------------------------------------
-   插件 iframe / 登录 / 错误页 / 菜单设置 / L3 标签 / 固定槽位
-   -------------------------------------------------------------------------- */
-
-/* 工作台 iframe 是纯内容区：面板只保留圆角与边框，iframe 不再叠自己的内边距/外框。 */
-.workbench-panel {
-  position: relative;
-  padding: 0;
-  overflow: hidden;
-  background: var(--plugin-frame);
-}
-/* 未加载完成时的主题占位：iframe 透明前先给一句说明，避免空白块。 */
-.workbench-panel::before {
-  content: "正在加载插件界面…";
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--muted);
-  font-size: var(--fs-sm);
-  pointer-events: none;
-  /* iframe 与占位同层且位于其后，不抬起就会被不透明的 iframe 底衬盖住。 */
-  z-index: 1;
-}
-.workbench-panel:has(iframe.plugin-frame[data-loaded])::before { display: none; }
-iframe.plugin-frame {
-  display: block;
-  position: relative;
-  width: 100%;
-  /* 默认高度收敛到一屏内，避免外层与 iframe 双滚动条；
-     插件上报内容高度后由 auto-height 覆盖。 */
-  height: clamp(320px, calc(100dvh - var(--shell-h, 56px) - 190px), 70vh);
-  /* 与 skiff.js 的 200px 下限保持一致：短内容可贴合到 200px，长内容按一屏封顶。 */
-  min-height: 200px;
-  border: 0;
-  border-radius: 0;
-  /* 加载阶段的占位底色跟随主题，避免白屏/黑屏闪烁。 */
-  background: var(--plugin-frame);
-}
-/* 插件上报内容高度后由 skiff.js 写内联 height；类名只作为无脚本时的回退。 */
-iframe.plugin-frame.auto-height { height: auto; }
 
 /* ==========================================================================
    登录页 —— 左侧品牌面板 + 右侧登录区（合成一张卡片）
@@ -1897,7 +1851,7 @@ body.error-page pre { color: var(--muted); white-space: pre-wrap; overflow-wrap:
    标签按内容宽度排列并左对齐，不做等宽拉伸（`flex: 0 0 auto`），
    空间不足时整条横向滚动，文字不截断、不换行。
    相邻标签只用 1px 细分隔线；active 只由底部 2px 强调轨表达，不叠加底色/描边。
-   `--shell-h` 由 skiff.js 按顶栏实测高度写入（上下布局含二级通栏），
+   `--shell-h` 由壳页运行时按顶栏实测高度写入（上下布局含二级通栏），
    因此两种布局都能吸顶在顶栏之下，滚动时不随内容移动。 */
 .workbench-tabs {
   position: sticky;
@@ -1969,16 +1923,6 @@ body[data-layout="top"] .workbench-tabs { top: var(--shell-h, var(--topbar-h)); 
 .mount-head { display: flex; align-items: baseline; gap: var(--sp-2); flex-wrap: wrap; margin-bottom: var(--sp-2); }
 .mount-head h2 { margin: 0; font-size: var(--fs-lg); border: 0; padding: 0; }
 .mount-head .more { margin-left: auto; font-size: var(--fs-xs); }
-.mount-frame {
-  display: block;
-  width: 100%;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--plugin-frame);
-}
-.mount-sm .mount-frame { height: 96px; }
-.mount-md .mount-frame { height: 240px; }
-.mount-lg .mount-frame { height: 420px; }
 .mount-fail {
   margin-top: var(--sp-2);
   padding: 10px var(--sp-3);

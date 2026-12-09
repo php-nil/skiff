@@ -89,7 +89,7 @@ pub fn site_logs_schema(
     let mut body = vec![kit::flex(
         json!({ "gap": 8 }),
         vec![
-            kit::link("返回站点详情", format!("${{prefix}}/sites/{site_id}")),
+            kit::nav_link("返回站点详情", format!("${{prefix}}/sites/{site_id}")),
             switch("访问日志", "access"),
             switch("错误日志", "error"),
             kit::action_button("刷新", vec![json!({ "type": "skiffReload" })], "text"),

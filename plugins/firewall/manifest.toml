@@ -66,14 +66,6 @@ verbs = ["run"]
 
 # firewall 能力面已迁移：15 条方法全部走 exec 能力面编排，不再声明。
 
-[[ui]]
-label = "防火墙规则"
-path = "rules.html"
-
-[[ui]]
-label = "fail2ban"
-path = "fail2ban.html"
-
 # 挂在固定一级「工具」下；两个功能页是 L3 菜单项，不是独立 L2。
 [[menu]]
 id = "firewall"

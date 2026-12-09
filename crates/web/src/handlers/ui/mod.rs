@@ -343,12 +343,18 @@ fn plugin_item(view: skiff_app::views::plugins::PluginRow) -> PluginItem {
         requires: view.requires,
         permissions: view.permissions,
         grants: view.grants,
-        ui_path: view.ui_path,
         takedown_note: view.takedown_note,
     }
 }
 
-fn catalog_item(item: skiff_app::catalog::CatalogItem) -> StoreItem {
+fn catalog_item(
+    item: skiff_app::catalog::CatalogItem,
+    installed: Option<&skiff_store::PluginRecord>,
+    can_install: bool,
+    can_manage: bool,
+) -> StoreItem {
+    let is_installed = installed.is_some();
+    let show_install = can_install && item.installable;
     StoreItem {
         name: item.name,
         display_name: item.display_name,
@@ -364,6 +370,18 @@ fn catalog_item(item: skiff_app::catalog::CatalogItem) -> StoreItem {
         install_note: item.install_note,
         version_count: item.version_count,
         versions: item.versions.join(", "),
+        installed: is_installed,
+        installed_version: installed.map(|p| p.version.clone()).unwrap_or_default(),
+        installed_enabled: installed.is_some_and(|p| p.enabled),
+        status_label: match installed {
+            Some(p) if p.enabled => "已安装 · 已启用",
+            Some(_) => "已安装 · 已停用",
+            None => "未安装",
+        }
+        .to_string(),
+        show_install,
+        show_uninstall: is_installed && can_manage,
+        show_locked: !is_installed && !show_install,
     }
 }
 

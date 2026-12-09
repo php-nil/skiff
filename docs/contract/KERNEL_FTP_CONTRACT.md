@@ -2,7 +2,7 @@
 
 > 状态：已上线（2026-11-07，随 `v0.1.0` 发布；上线时 DB schema v11，当前基线 v15）。
 > 本文件是 `ftp` 能力面的**契约**：主体、授权、账号与权限口径、审计、错误码与测试矩阵。
-> 实现细节见 `crates/plugin/src/ftp.rs`（只读查询）与 `crates/core/src/kernel/ftp.rs`（grants/审计/探测通道）；写操作编排见 `plugins/ftp/src/main.rs`，插件实现约定见 `plugins/README.md`；
+> 实现细节见 `crates/plugin/src/ftp.rs`（只读查询）与 `crates/core/src/kernel/ftp.rs`（grants/审计/探测通道）；写操作编排见 `plugins/ftp/src/`，插件实现约定见 `plugins/README.md`；
 > 与内核能力面的关系见本文件 §1.2 与 §8。
 
 ## 0. 一页结论
@@ -25,7 +25,7 @@
 > 已迁到 `plugins/ftp` 经内核 `exec` 能力面编排（命令清单与三道闸见
 > [KERNEL_EXEC_CONTRACT.md](KERNEL_EXEC_CONTRACT.md)）。`crates/plugin/src/ftp.rs` 的写实现
 > 已删除，写方法进入 `dispatch` 返回 403 并提示更新调用方。§2.3 方法表与 §3/§4/§5 的命令
-> 编排描述保留为**迁移前的行为口径**，现行实现以插件侧 `plugins/ftp/src/main.rs` 为准。
+> 编排描述保留为**迁移前的行为口径**，现行实现以插件侧 `plugins/ftp/src/` 为准。
 
 ## 1. 背景与现状
 
@@ -74,7 +74,7 @@
 | 插件 | Supervisor 注入的 `cap::PluginId`（UDS 请求扩展） | 只可使用 manifest 声明的 `ftp` 动词 |
 | 内核 | 进程自身（原生 systemd 服务） | 执行 apt/systemctl/pure-pw；不对 Web 路由开放 |
 
-管理员不直接调用 `ftp` 能力面；管理员通过插件 UI（iframe → `skiff.rpc` → 内核 `/{prefix}/plugins/{id}/rpc` → 插件 UDS）间接操作，权限归属仍是插件主体。
+管理员不直接调用 `ftp` 能力面；管理员通过插件 UI（随包 schema → `skiffPluginRpc` → 内核 `/{prefix}/plugins/{id}/rpc` → 插件 UDS）间接操作，权限归属仍是插件主体。
 
 ### 2.2 授权链
 
@@ -248,7 +248,7 @@
 
 - 插件 id `com.skiff.ftp`，挂在「工具」下（order 50，icon `network`）；
 - 二级：`accounts`（站点账号）、`runtime`（服务状态/回收）；
-- UI 契约遵循 `docs/contract/PLUGIN_UI_CONTRACT.md`（iframe + `skiff.rpc`/`skiff.theme`/`skiff.height`，CSP `default-src 'none'; script-src 'self'; connect-src 'none'`）；
+- UI 契约遵循 `docs/contract/PLUGIN_UI_CONTRACT.md`（随包 schema 原生渲染，数据经 `skiffPluginRpc` 调 `POST /{p}/plugins/{id}/rpc`；旧 iframe / `skiff.rpc` / `skiff.theme` / `skiff.height` 已删除）；
 - 菜单契约遵循 `docs/contract/MENU_CONTRACT.md`（manifest 声明，停用即消失）。
 
 ## 11. 测试矩阵

@@ -92,8 +92,9 @@ fn positional(args: &[String]) -> Vec<String> {
 /// 1. `crates/app` 与 `crates/core` 的非测试代码**不得出现 `Command::new`**：
 ///    宿主机进程的唯一入口是 `skiff_host`（超时 / 取消 / 清理只有一份）。
 /// 2. 内核自身的文件写**只能经内核文件通道**（`AdminFs::write_kernel` 等）。
-///    这条是**白名单闸**：只允许 [`FS_WRITE_ALLOWED`] 里的文件按登记的处数直写，
-///    其余文件出现直写、或已登记文件的处数上涨都算失败。
+///    扫描面覆盖 `crates/app/src` 与 `crates/web/src`——管理面与页面层都可能直写，
+///    只扫 app 会漏掉回潮。这条是**白名单闸**：只允许 [`FS_WRITE_ALLOWED`] 里的
+///    文件按登记的处数直写，其余文件出现直写、或已登记文件的处数上涨都算失败。
 ///
 /// 插件进程的 `Command::new` 不在此列（`crates/plugin/src/supervisor.rs` 拉起
 /// 插件是进程生命周期管理，不是宿主命令执行）。
@@ -107,6 +108,10 @@ fn check_channel() -> bool {
     // 规则 1：进程执行唯一入口
     for dir in ["crates/app/src", "crates/core/src"] {
         for (file, text) in rust_files(&root.join(dir)) {
+            // 独立测试文件整份跳过：其中的子进程只服务于断言。
+            if file.file_name().and_then(|n| n.to_str()) == Some("tests.rs") {
+                continue;
+            }
             if before_tests(&text).contains("Command::new") {
                 println!(
                     "✗ {}: 出现 Command::new —— 宿主机进程只能经 skiff_host",
@@ -125,38 +130,33 @@ fn check_channel() -> bool {
     let mut files = 0usize;
     let mut unlisted: Vec<(String, usize)> = Vec::new();
     let mut grown: Vec<(String, usize, usize)> = Vec::new();
-    for (file, text) in rust_files(&root.join("crates/app/src")) {
-        let name = file
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or_default();
-        // 底层原语自身与审计兜底不算绕过：它们**就是**通道的实现。
-        if matches!(name, "atomic.rs" | "audit.rs") {
-            continue;
-        }
-        // 独立测试文件整份跳过：其中的临时文件操作不是产品路径。
-        if name == "tests.rs" {
-            continue;
-        }
-        let hits = count_fs_writes(&before_tests(&text));
-        if hits == 0 {
-            continue;
-        }
-        files += 1;
-        writes += hits;
-        // 白名单里的路径相对 `crates/app/src`，用 `/` 分隔（Windows 上 `rel` 是反斜杠）。
-        let full = rel(&root, &file).replace('\\', "/");
-        let path = full
-            .strip_prefix("crates/app/src/")
-            .unwrap_or(&full)
-            .to_string();
-        match FS_WRITE_ALLOWED
-            .iter()
-            .find(|(allowed, _)| *allowed == path)
-        {
-            Some((_, allowed)) if hits > *allowed => grown.push((path, hits, *allowed)),
-            Some(_) => {}
-            None => unlisted.push((path, hits)),
+    for dir in FS_WRITE_ROOTS.iter().copied() {
+        for (file, text) in rust_files(&root.join(dir)) {
+            // 白名单与跳过项都用 workspace 相对路径（`/` 分隔，Windows 上 `rel` 是反斜杠）。
+            let path = rel(&root, &file).replace('\\', "/");
+            // 底层原语自身与审计兜底不算绕过：它们**就是**通道的实现。
+            if FS_WRITE_PRIMITIVES.contains(&path.as_str()) {
+                continue;
+            }
+            // 独立测试文件整份跳过：其中的临时文件操作不是产品路径。
+            if file.file_name().and_then(|n| n.to_str()) == Some("tests.rs") {
+                continue;
+            }
+            let hits = count_fs_writes(&before_tests(&text));
+            if hits == 0 {
+                continue;
+            }
+            files += 1;
+            writes += hits;
+            let allowed = FS_WRITE_ALLOWED
+                .iter()
+                .find(|(allowed, _)| *allowed == path.as_str())
+                .map(|(_, baseline)| *baseline);
+            match allowed {
+                Some(baseline) if hits > baseline => grown.push((path, hits, baseline)),
+                Some(_) => {}
+                None => unlisted.push((path, hits)),
+            }
         }
     }
     if !unlisted.is_empty() {
@@ -185,23 +185,34 @@ fn check_channel() -> bool {
     }
     if ok {
         println!(
-            "✓ 内核文件写：{files} 个文件共 {writes} 处，全部在白名单内（{} 个文件）",
+            "✓ 内核文件写：app/web 共 {files} 个文件 {writes} 处，全部在白名单内（{} 个文件）",
             FS_WRITE_ALLOWED.len()
         );
     }
     ok
 }
 
+/// 规则 2 的扫描根：内核自身的文件写只可能落在管理面（`app`）与页面层（`web`）。
+///
+/// 只扫 `app` 会漏掉 `web` 的回潮——2026-12-05 `web` 直写清零后仍需要闸门守住。
+const FS_WRITE_ROOTS: &[&str] = &["crates/app/src", "crates/web/src"];
+
+/// 通道自身的底层原语与审计兜底：它们**就是**通道实现，不计入白名单。
+///
+/// 用 workspace 相对路径精确匹配，不能只比文件名——`web` 下有同名的
+/// `handlers/ui/audit.rs`，按文件名跳过会让整份页面 handler 失明。
+const FS_WRITE_PRIMITIVES: &[&str] = &["crates/app/src/atomic.rs", "crates/app/src/audit.rs"];
+
 /// 统计某个已登记文件当前的直写处数（用于「迁完必须下调基线」的校验）。
 fn count_in(root: &Path, rel_path: &str) -> usize {
-    let path = root.join("crates/app/src").join(rel_path);
+    let path = root.join(rel_path);
     let Ok(text) = std::fs::read_to_string(&path) else {
         return 0;
     };
     count_fs_writes(&before_tests(&text))
 }
 
-/// 允许直写的文件与处数白名单（路径相对 `crates/app/src`，用 `/` 分隔）。
+/// 允许直写的文件与处数白名单（路径相对 workspace 根，用 `/` 分隔）。
 ///
 /// 2026-11-27 清空：内核文件通道已放开 `max_request_bytes` 到 `MAX_FILE_BYTES`，
 /// `store_blob` 改用 `write_kernel_mode(Replace)` 一次原子替换（权限 0o600），

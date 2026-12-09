@@ -27,8 +27,8 @@
 | 文件 | `/{p}/files`（壳页回落；形态门禁 `fs_capability` 挂在 `/ui/v1/files` 子路由） | JSON 全在 `/ui/v1/files/*`：`GET ?path=&schema=true`、`/read?path=`、`/download?path=`；`POST /{write,mkdir,rename,delete,copy,chmod,chown,archive,extract}`；`POST /upload?path=&offset=`（原始字节分片，`offset` 为已写字节数）；`tree` 已下线（无消费方） |
 | 回收站 | `/{p}/files/trash`（壳页回落；`FILE_TRASH_READ` 在数据端点判定） | `GET /ui/v1/files/trash?schema=true`、`POST /ui/v1/files/trash/{restore,purge,clear}` |
 | 配额 | `/{p}/files/quotas`（壳页回落；`FILE_QUOTA_READ` 在数据端点判定） | `GET /ui/v1/files/quotas?schema=true`、`POST /ui/v1/files/quotas/{set,cancel,scan}` |
-| 插件 | `/{p}/plugins`、`/{p}/plugins/updates`、`/{p}/plugins/store`、`/{p}/plugin/{id}`、`/{p}/plugins/{id}/{view}` | `GET /{p}/plugins/{id}/schema/{view}`（视图 schema JSON，`PluginManage` 权限）、`GET /{p}/plugins/{id}/ui/{path}`（包内资源）、`POST /{p}/plugins/{id}/rpc`；`{view}` 默认交壳页原生渲染，显式 `?legacy=1` 才是内核 iframe 工作台；JSON `GET /ui/v1/plugins`、`GET /ui/v1/plugins/{id}`、`POST /ui/v1/plugins/{id}/toggle`、`POST /ui/v1/plugins/{id}/delete`、`POST /ui/v1/plugins/install/confirm` |
-| 插件市场 | `/{p}/plugins/store`、`/{p}/plugins/store/confirm` | `GET /ui/v1/store?scope=plugins&q=&category=&page=[&refresh=1]&schema=true`（`refresh=1` 强制重拉目录快照）、`POST /ui/v1/store/plugins/{id}/install`（提交 `plugin.prepare` 作业，返回 `job_id`）、`GET /ui/v1/plugins/install/{job_id}`（准备/安装作业状态与结果）、`POST /ui/v1/store/upgrades/{version}/download`（落暂存）、`POST /ui/v1/plugins/install/confirm`（提交 `plugin.install` 作业，返回 `job_id`） |
+| 插件 | `/{p}/plugins`、`/{p}/plugins/updates`、`/{p}/plugins/store`、`/{p}/plugin/{id}`、`/{p}/plugins/{id}/{view}` | `GET /{p}/plugins/{id}/schema/{view}`（视图 schema JSON，`PluginManage` 权限）、`POST /{p}/plugins/{id}/rpc`；`{view}` 一律交壳页按随包 schema 原生渲染，未声明 schema 的视图展示明确错误（无 iframe 兜底）；JSON `GET /ui/v1/plugins`、`GET /ui/v1/plugins/{id}`、`POST /ui/v1/plugins/{id}/toggle`、`POST /ui/v1/plugins/{id}/delete`、`POST /ui/v1/plugins/install/confirm` |
+| 插件市场 | `/{p}/plugins/store`、`/{p}/plugins/store/confirm` | `GET /ui/v1/store?scope=plugins&q=&category=&page=[&refresh=1]&schema=true`（`refresh=1` 强制重拉目录快照）、`POST /ui/v1/store/plugins/{id}/install`（提交 `plugin.prepare` 作业，返回 `job_id`）、`GET /ui/v1/plugins/install/{job_id}`（准备/安装作业状态与结果）、`POST /ui/v1/plugins/install/confirm`（提交 `plugin.install` 作业，返回 `job_id`）；页面不含内核升级通道 |
 | 账户与设置 | `/{p}/settings/security`、`/{p}/settings/menu`、`/{p}/settings/ui` | 读 `GET /ui/v1/settings/security`、`/settings/menu`、`/settings/docker`、`/settings/ui`；写 `POST /ui/v1/settings/menu`、`/settings/docker`、`/settings/ui`、`/settings/panel`、`/settings/keys`、`/settings/keys/{id}/delete`；本人凭据 `POST /ui/v1/account/password`、`/account/totp/setup`、`/account/totp/enable` |
 | Docker 设置 | `/{p}/docker/settings` | 复用 `GET /ui/v1/settings/docker`、`POST /ui/v1/settings/docker` |
 | 审计 | `/{p}/tasks/audit`（任务审计一级；budding 原生只读列表） | `GET /ui/v1/audit?q=&category=&limit=&cursor=`（`category` 为动作分类，见 `skiff_model::AuditCategory`；签名 keyset 游标绑定关键字 + 分类）；`AuditRead` 权限不变，viewer 403 且菜单不可见 |
@@ -37,7 +37,7 @@
 | 壳页回落 | `GET /{p}` 与 `GET /{p}/{白名单前缀}[/{rest}]`（仅 `Accept: text/html`；白名单见 §2.1） | — |
 | 静态资源 | — | `GET /{p}/static/{path}` |
 | 图标 / 探针 | — | `GET /favicon.ico`（无前缀、无鉴权；复用 `static/favicon.svg`，`image/svg+xml` + `public, max-age=86400`）、`GET /healthz`（无前缀、无鉴权） |
-| API v1 | — | `POST /api/v1/session`；`GET /api/v1/docker/containers`、`/docker/containers/{id}`、`/plugins`、`/plugins/ui`；`POST /api/v1/docker/containers/{id}/restart`（执行与审计统一走 `commands::docker::container_action`：成功 target=`name (short_id)`、detail=动词 `http_path`；失败 target=`name`、detail=错误串） |
+| API v1 | — | `POST /api/v1/session`；`GET /api/v1/docker/containers`、`/docker/containers/{id}`、`/plugins`；`POST /api/v1/docker/containers/{id}/restart`（执行与审计统一走 `commands::docker::container_action`：成功 target=`name (short_id)`、detail=动词 `http_path`；失败 target=`name`、detail=错误串） |
 
 ## 10. 变更流程
 

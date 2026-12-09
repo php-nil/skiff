@@ -212,9 +212,9 @@
 ## 6. 客户端行为（商店页）
 
 - 面板后端拉取并缓存根文档与组件；浏览器只访问面板 JSON API，不直连镜像。
-- **页面拆分**：插件商店只展示插件（并带内核升级通道），Docker 应用模板在
+- **页面拆分**：插件商店只展示插件（2026-12-09 起不再渲染内核升级通道），Docker 应用模板在
   `/{p}/docker/apps`；运行环境版本由网站运行环境页读取，不再占用商店页。
-- **按 scope 取数**：插件页只拉 `plugins`（+ `kernel_upgrades`），Docker 页只拉
+- **按 scope 取数**：插件页只拉 `plugins`，Docker 页只拉
   `docker_apps`，运行环境页只拉 `runtime_images`；根文档按 ETag/304 复用。
 - **行聚合**：同一 `id` 的多个版本聚合成一行，行上给 `version`（当前可安装/推荐）、
   `version_count` 与全部 `versions`；不再一版一行、计数虚高。

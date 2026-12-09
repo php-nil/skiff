@@ -39,18 +39,17 @@
 
 - 插件功能页以**随签名包分发的静态 schema**（`ui/schema/<view>.json`）交付：manifest 的 `[[menu.items]]` / 单视图 `[[menu]]` / `[[mount]]` 用 `schema` 字段声明，`api = "1.3"` 起生效；安装期由 `skiff-pkgfmt` 完成静态校验。
 - 校验边界（宿主侧自担，不依赖上游）：节点类型白名单、禁止外链资源与外部 URL、禁止 `api`/`url`/`html` 等绕过字段、动作白名单（`skiffPluginRpc` / `skiffPluginView` / 表单 `submit`）、节点数/深度/字节数上限。schema 本身没有网络能力。安装期静态校验之外，`GET /{p}/plugins/{id}/schema/{view}` 运行期仍会重新解析；失败按 **400 `shape.plugin_schema`** 返回（输入包内容不成立），不再归因成内核 500。
-- 数据与写操作：壳页按 schema 的 `data.<name>.method` 调 `POST /{p}/plugins/{id}/rpc`；写操作只能经 `skiffPluginRpc`，沿用 CSRF 头、权限矩阵与逐次 `plugin.rpc` 审计。schema 不允许直接写 URL。RPC 成功返回 `{ result }`，失败返回统一 JSON 错误信封（`{ error: { code, message } }`），壳页直接展示 `error.message`；旧 iframe 桥先按其 JSON 解析、再回退 HTML 文本，行为不变。
+- 数据与写操作：壳页按 schema 的 `data.<name>.method` 调 `POST /{p}/plugins/{id}/rpc`；写操作只能经 `skiffPluginRpc`，沿用 CSRF 头、权限矩阵与逐次 `plugin.rpc` 审计。schema 不允许直接写 URL。RPC 成功返回 `{ result }`，失败返回统一 JSON 错误信封（`{ error: { code, message } }`），壳页直接展示 `error.message`。
 - 绑定语法：`{{data.<path>}}` 取已取回的 RPC 数据，`{{query.<key>}}` 取地址栏参数，`when` 支持 `{{data.x}}` / `!{{data.x}}`；budding 自己的 `${row.field}` 行内插值保持原样。
 - 权限口径：`GET /{p}/plugins/{id}/{view}`、`GET /{p}/plugins/{id}/schema/{view}` 与 RPC 一致，均要求 `PluginManage`。**权限不足返回 403，不伪装成 404**（不隐藏资源存在性），因此 viewer 从旧用例的 404 变为 403，这是口径修正而非路由消失。
-- iframe 工作台只保留显式 `?legacy=1` 一条通路（`/{p}/plugins/{id}/{view}?legacy=1`）与包内静态托管 `GET /{p}/plugins/{id}/ui/{path}`；页面级 SSR 已全部删除，面板内无任何入口指向它。
-- 一次性 nonce、`skiff.rpc` / `skiff.theme` / `skiff.height` / `skiff.open`、`PLUGIN_UI_CSP` 只作用于该 iframe 工作台，与壳页 schema 渲染互不影响。
+- 旧 iframe 工作台（`?legacy=1`）、包内静态托管 `GET /{p}/plugins/{id}/ui/{path}` 与 `PLUGIN_UI_CSP` 已彻底删除；页面级 SSR 已全部删除，面板内没有任何 iframe 入口。
 - 槽位（`[[mount]]`）已支持 `schema` 声明与安装期校验；新壳仍没有通用槽位渲染 API。`overview.health` 由内核改为「取数 + 原生渲染」：`GET /ui/v1/overview` 返回启用插件的 `health_plugin`，壳页对其调 `snapshot` RPC 后用卡片渲染 CPU / 内存 / 负载 / 运行时长，失败降级为说明性 `alert`；不是 iframe，也不是通用槽位渲染器。
 - 组件缺失时不自造渲染：例如文件管理需要的树/编辑器组件仍缺。因此文件管理不做 schema 页——全盘管理、回收站、配额、上传仍只在内核「工具 → 文件管理」（`core/files`），不引入第二套文件管理器。
 - 已原生化的只读批次：guard（containers / events）、monitor（overview / history / process / network）。monitor 的进程与网络页把当前快照一次取回（RPC `all: true`，进程仍受 512 PID、连接仍受 5000 条上限），排序 / 表头筛选 / 分页交给 budding 表格本地完成；展示文案由插件派生，schema 只做绑定。两页都没有写入口。
 - 已原生化的写批次：firewall（rules / fail2ban）。表单内按钮的 `skiffPluginRpc` 会合并表单值（空值不发送），仍走 `POST /plugins/{id}/rpc`，CSRF、`PluginManage`、逐条审计不变；行内删除 / 解封用 `${row}` 插值。`skiffPluginView.query` 只接受标量，由壳页拼到同一插件页的 query，用于「查看某 jail 的封禁」这类只读下钻；schema 仍不能写 URL 或直接 `fetch`。数值字段由插件归一化（字符串 → 整数），内核参数校验不放宽。
 - ftp（accounts / runtime）同样原生：账号新建 / 重置密码改为页内表单（schema 没有弹窗与二次确认，页面已明确提示）；`status` / `sites` / `accounts` / `protection` 的展示文案与下拉选项由插件派生。防火墙插件缺失时 `protection` 返回原因、`protection.banned` 返回空列表，FTP 页面不因可选依赖而整页失败。
-- cron（list）原生：列表 + 新建/编辑共用一个 schema，`?id=` 走 `detail` 预填；`params_json` 文本域由插件解析为对象；执行/启停/删除/创建/更新仍走统一 RPC。budding 已支持 `visibleOn` / `disabledOn`，但插件 schema 白名单与动作白名单不允许 RPC 回填表单值，原生表单仍只收 5 段 cron，预设编辑器保留在旧界面 `?legacy=1`；内置与其它插件任务只读，编辑/删除由后端拒绝。
-- files（main）原生：站点级文件浏览 + 文本编辑。`list` 把当前目录拆成 `dirs` / `files` 两表（插件 schema 白名单暂不放行按行 `visibleOn`，避免对目录显示「编辑」）；文件正文经 `read_text` 返回 `text_literal`（按 budding `\${` 规则转义，避免模板求值改写正文），textarea 用原生 `readonly`，保存仍提交原文并走 `write` RPC。超过 256 KiB 或非 UTF-8 的文件只读展示并提示改用内核文件管理；语法高亮、上传、新建、重命名、删除、回收站与配额不在插件页复制。默认入口是原生页，旧完整工作台只保留显式 `?legacy=1`，菜单与列表不再链接。
+- cron（list）原生：列表 + 新建/编辑共用一个 schema，`?id=` 走 `detail` 预填；`params_json` 文本域由插件解析为对象；执行/启停/删除/创建/更新仍走统一 RPC。budding 已支持 `visibleOn` / `disabledOn`，但插件 schema 白名单与动作白名单不允许 RPC 回填表单值，原生表单仍只收 5 段 cron；预设编辑器随旧界面一并删除。内置与其它插件任务只读，编辑/删除由后端拒绝。
+- files（main）原生：站点级文件浏览 + 文本编辑。`list` 把当前目录拆成 `dirs` / `files` 两表（插件 schema 白名单暂不放行按行 `visibleOn`，避免对目录显示「编辑」）；文件正文经 `read_text` 返回 `text_literal`（按 budding `\${` 规则转义，避免模板求值改写正文），textarea 用原生 `readonly`，保存仍提交原文并走 `write` RPC。超过 256 KiB 或非 UTF-8 的文件只读展示并提示改用内核文件管理；语法高亮、上传、新建、重命名、删除、回收站与配额不在插件页复制。默认入口是原生页，旧完整工作台已删除。
 
 ### 4.5 需要补的条款（新增）
 

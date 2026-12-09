@@ -815,6 +815,7 @@ dependencies = [
  "sha2",
  "skiff-cron",
  "skiff-model",
+ "skiff-sign",
  "tar",
  "thiserror",
  "toml",
@@ -912,6 +913,15 @@ dependencies = [
  "skiff-pkgfmt",
  "skiff-wire",
  "thiserror",
+]
+
+[[package]]
+name = "skiff-sign"
+version = "0.1.0"
+dependencies = [
+ "ed25519-dalek",
+ "hex",
+ "sha2",
 ]
 
 [[package]]

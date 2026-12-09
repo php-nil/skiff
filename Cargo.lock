@@ -2029,6 +2029,7 @@ dependencies = [
  "sha2 0.10.9",
  "skiff-cron",
  "skiff-model",
+ "skiff-sign",
  "tar",
  "tempfile",
  "thiserror 1.0.69",

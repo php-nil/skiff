@@ -31,10 +31,6 @@ timeout_secs = 30
 capability = "fs"
 verbs = ["read", "list"]
 
-[[ui]]
-label = "主机监控"
-path = "overview.html"
-
 # 挂到固定一级「工具」下；系统状态卡另走 overview.health 槽位（见 [[mount]]）。
 [[menu]]
 id = "monitor"

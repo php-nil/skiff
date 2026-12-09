@@ -37,8 +37,6 @@ pub struct SessionFeatures {
     pub shell_fallback: bool,
     /// 尚未适配的页面用统一占位呈现。
     pub placeholders: bool,
-    /// 旧 SSR 插件页仍以 iframe 承载（仅兼容保留，不再是新前端入口）。
-    pub plugin_iframe: bool,
 }
 
 /// `GET /ui/v1/auth/login` 的响应数据：登录页渲染前只需要 CSRF 与入口前缀。

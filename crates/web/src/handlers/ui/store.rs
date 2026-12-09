@@ -10,9 +10,10 @@ use super::*;
 /// 商店目录只读快照。插件页与 Docker 页共用这一个端点，用 `scope` 决定分区。
 pub async fn store(
     State(state): State<Arc<AppState>>,
-    UiAuthUser(_user): UiAuthUser,
+    UiAuthUser(user): UiAuthUser,
     Query(q): Query<std::collections::HashMap<String, String>>,
 ) -> Result<Response, ApiError> {
+    let can_manage = user.can(skiff_model::Permission::PluginManage);
     let force = q.get("refresh").map(|v| v == "1").unwrap_or(false);
     let scope = if q.get("scope").map(String::as_str) == Some("docker_apps") {
         skiff_app::catalog::CatalogScope::DockerApps
@@ -81,7 +82,14 @@ pub async fn store(
         .into_iter()
         .skip(start)
         .take(PER_PAGE)
-        .map(catalog_item)
+        .map(|item| {
+            let installed = if is_docker {
+                None
+            } else {
+                state.db().plugin(&item.name).ok().flatten()
+            };
+            catalog_item(item, installed.as_ref(), view.can_install, can_manage)
+        })
         .collect();
     let sections = vec![StoreSectionItem {
         title: title.into(),
@@ -89,16 +97,6 @@ pub async fn store(
         installable: !is_docker && view.can_install,
         items: page_items,
     }];
-    let upgrade = view.upgrade.clone().map(|u| StoreUpgradeItem {
-        current: u.current,
-        arch: u.arch,
-        available: u.available,
-        channel: u.channel,
-        min_from: u.min_from,
-        changelog_url: u.changelog_url,
-        note: u.note,
-        can_download: u.can_download,
-    });
     let with_schema = q.get("schema").map(String::as_str) == Some("true");
     let mut body = json!({
         "data": {
@@ -114,6 +112,7 @@ pub async fn store(
             "allow_unsigned": snap.allow_unsigned,
             "key_configured": snap.key_configured,
             "can_install": view.can_install,
+            "can_manage": can_manage,
             "scope": if is_docker { "docker_apps" } else { "plugins" },
             "q": keyword,
             "category": active_cat,
@@ -122,7 +121,6 @@ pub async fn store(
             "pages": pages,
             "total": total,
             "sections": sections,
-            "upgrade": upgrade,
         }
     });
     if with_schema {

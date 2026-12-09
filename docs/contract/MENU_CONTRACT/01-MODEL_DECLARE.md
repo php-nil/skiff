@@ -6,21 +6,18 @@
 
 > 状态：**契约 v1 · P1/P2 已落地**。§11/§12 记录实现差异；正文其余部分仍为设计口径。
 > 适用：内核 Web UI、插件 manifest、插件中心、菜单设置、固定页槽位。
-> 基线：`crates/pkgfmt/src/manifest.rs`、`crates/app/src/menu.rs`、`crates/web/src/handlers/ui/menu.rs`、`plugins/*/manifest.toml`。
+> 基线：`crates/pkgfmt/src/manifest/`、`crates/app/src/menu/`、`crates/web/src/handlers/ui/menu.rs`、`plugins/*/manifest.toml`。
 > 契约版本：v1 · 2026-11-03（P1 同日落地，P2 同日补记）。
 >
-> **2026-11-13 原生化**：budding 后台外壳（admin + outlet）不再用 iframe 承载插件功能页；
-> 已声明 `schema`（`api = "1.3"`）的视图由壳页原生渲染；未声明的旧视图走
-> `/{p}/plugins/{id}/{view}?legacy=1` 的 iframe 工作台。
-> 菜单继续下发 `plugin/*` 入口；本文的三级归属与固定 L1 仍然有效，「内核渲染 L3 标签栏 +
-> 插件内容 iframe」只对 `?legacy=1` 工作台有效，新壳用页内按钮行承担 L3 入口。
-> 插件 UI 的交付方向改为 Schema（见 [`BUDDING_UPSTREAM_BACKLOG.md`](../../sdui/BUDDING_UPSTREAM_BACKLOG.md) T7）。
+> **2026-12-09 彻底原生化**：budding 后台外壳（admin + outlet）不再用 iframe 承载插件功能页；
+> 所有视图一律由壳页按随包 `schema`（`api = "1.3"`）原生渲染，未声明 schema 的视图展示明确错误。
+> 菜单继续下发 `plugin/*` 入口；本文的三级归属与固定 L1 仍然有效，L3 由壳页的页内按钮行承担。
 
 ## 0. 四个结论
 
 1. **三级归属**：一级 7 项由内核封闭固定（概览 / 网站 / Docker / 插件 / 任务审计 / 工具 / 设置），插件不能新增或改名一级；插件只能在固定一级下声明二级，并只为自己的二级声明三级。
-2. **L3 渲染方式**：三级由**内核渲染成工作台内的标签栏**，插件只提供被选中的内容页（iframe），不自行绘制导航 chrome。这样标签样式、当前态、权限、深链和窄屏行为都由内核统一控制。
-3. **声明入口**：插件在 `manifest.toml` 用 `[[menu]]` + `[[menu.items]]` 声明 L2/L3，用 `[[mount]]` 声明固定页槽位；仅 `[[ui]]` 的老包走明确的降级映射，不要求重打包。
+2. **L3 渲染方式**：三级由**壳页渲染成页内菜单**，插件只声明并交付 `ui/schema/<view>.json`，不自行绘制导航 chrome。标签样式、当前态、权限、深链和窄屏行为都由壳页统一控制。
+3. **声明入口**：插件在 `manifest.toml` 用 `[[menu]]` + `[[menu.items]]` 声明 L2/L3，用 `[[mount]]` 声明固定页槽位；仅 `[[ui]]` 的旧包不再有降级入口（旧 iframe 工作台已删除）。
 4. **设置作用域**：顺序、隐藏/显示、固定（pin）按**用户**保存；壳布局固定为侧栏（左右），不再作为可配置项；插件只能改声明默认值，不能读写任何用户偏好，也不能改布局实现。
 
 ---
@@ -33,7 +30,7 @@
 |---|---|---|---|
 | L1 | 功能域 / 模块入口 | 固定 7 项 | 概览、网站、Docker、插件、任务审计、工具、设置；集合与 id 不可由插件改变 |
 | L2 | 一个可独立完成的任务或工作台 | 每个 L1 内有序列表 | 系统内置项 + 插件在固定 L1 下声明项；不再允许「页内锚点」冒充 L2 |
-| L3 | 同一个工作台内的视图 / 标签 | 每个 L2 最多 12 个 | 只允许拥有该 L2 的插件声明；内核渲染标签栏，插件渲染内容 |
+| L3 | 同一个工作台内的视图 / 标签 | 每个 L2 最多 12 个 | 只允许拥有该 L2 的插件声明；壳页渲染菜单，插件只提供 schema 内容 |
 
 深度硬上限为 3；不存在 L4。一个 L2 可以有目标页，也可以有 L3；有 L3 时 L2 的默认目标等价于第一个可见 L3。
 
@@ -45,14 +42,14 @@
 | 系统内置 L2（Docker 容器等） | 内核 | 内核 | 否 |
 | 插件 L2 | 插件 manifest | 内核 | 只能改自己的声明 |
 | 插件 L3 标签栏 | 插件 manifest | 内核 | 只能改自己的 L3 |
-| L2/L3 内容页 | 插件声明 + 内核校验（schema），旧页回退 iframe | 壳页原生渲染 schema；legacy 用 iframe | 是（仅自己的 `ui/`） |
+| L2/L3 内容页 | 插件声明 + 内核校验（schema） | 壳页原生渲染 schema | 是（仅自己的 `ui/schema/`） |
 | 菜单设置、布局实现 | 内核 | 内核 | 否 |
 
 **硬规则**：插件只负责「声明菜单」与「对应菜单呈现的内容」。内核负责所有可见导航 DOM、样式、交互、当前态、权限过滤与 URL。插件不得输出导航 HTML/CSS/JS 到父页面。
 
 ### 1.3 L3 为什么由内核渲染
 
-结论：**内核渲染导航 chrome，插件只声明内容结构（schema）；旧包仍以 iframe 承载内容。**
+结论：**壳页渲染导航 chrome，插件只声明并交付内容结构（schema）；不再有 iframe 承载。**
 
 理由：
 
@@ -60,7 +57,7 @@
 - 内核统一控制：当前态、权限过滤、隐藏/排序、固定、深链都由同一份菜单注册表计算，避免插件各自实现一套。
 - 可访问性：`aria-current`、键盘方向键、Escape、焦点归还只在核心里维护一次。
 - 可迁移：内核以后把上下结构改成左右结构或调整密度，插件无需改包。
-- 安全边界清晰：插件内容始终在沙箱 iframe 里；标签栏不在 iframe 内，插件无法覆盖或伪装系统导航。
+- 安全边界清晰：插件不执行 HTML/JS，只提交受限 JSON schema；壳页用白名单节点与动作渲染，插件无法覆盖或伪装系统导航。
 
 ### 1.4 一级空态规则（「工具」）
 
@@ -116,7 +113,7 @@ pub struct Manifest {
 | `gates` | string[] | 否 | `["plugin_enabled"]` | 只能是 `plugin_enabled` / `docker_available`；多项 AND |
 | `default_visible` | bool | 否 | `true` | 默认是否出现在菜单；用户可覆盖 |
 | `pinnable` | bool | 否 | `true` | 用户是否可把它固定到「固定区」快捷条；插件不能强制固定 |
-| `view` | string | 否 | `main` | 该 L2 的默认视图名；无 L3 时是唯一视图。映射包内 `ui/<view>.html` |
+| `view` | string | 否 | `main` | 该 L2 的默认视图名；无 L3 时是唯一视图。对应 `ui/schema/<view>.json`（由 `schema` 字段指定） |
 | `items` | table[] | 否 | `[]` | L3 列表；见下 |
 
 #### L3：`[[menu.items]]`
@@ -127,7 +124,7 @@ pub struct Manifest {
 | `label` | string | 是 | — | 1–32 字符，纯文本 |
 | `order` | integer | 否 | `100` | 同一 L2 内升序 |
 | `icon` | string | 否 | `dot` | 内置图标集 |
-| `view` | string | 否 | 等于 `id` | 视图名；映射包内 `ui/<view>.html`，视图名在插件内必须唯一 |
+| `view` | string | 否 | 等于 `id` | 视图名；对应 `ui/schema/<view>.json`，视图名在插件内必须唯一 |
 
 L3 不重复声明 `roles` / `gates`：继承所属 L2。若将来需要单独控制，再增加字段，不在 v1 引入。
 
@@ -162,11 +159,11 @@ L3 不重复声明 `roles` / `gates`：继承所属 L2。若将来需要单独�
 4. 深度只能是 L2/L3；`items` 内不得再出现 `items`。（`MENU_DEPTH_EXCEEDED`）
 5. `label` 1–32 字符、去空白后非空、不得包含控制字符。（`MENU_LABEL_INVALID`）
 6. `icon` 必须在内置枚举内；未知值 warning 并降级 `dot`，不拒装。（`MENU_ICON_UNKNOWN`）
-7. `view` 必须是 `[a-z0-9][a-z0-9-]{0,31}` 的视图名；映射出的 `ui/<view>.html` 必须存在于包内 `ui/`。（`MENU_VIEW_INVALID` / `MENU_VIEW_MISSING`；同一插件内视图名重复为 `MENU_VIEW_CONFLICT`）
+7. `view` 必须是 `[a-z0-9][a-z0-9-]{0,31}` 的视图名；声明 schema 时 `ui/schema/<name>.json` 必须存在于包内（`MENU_VIEW_INVALID` / `MENU_SCHEMA_MISSING` / `MENU_VIEW_MISSING`；同一插件内视图名重复为 `MENU_VIEW_CONFLICT`）
 8. `roles` 只能包含 `viewer` / `operator` / `admin`；空数组合法。（`MENU_ROLE_INVALID`）
 9. `gates` 只能包含 `plugin_enabled` / `docker_available`；内置项额外允许 `route_available`。（`MENU_GATE_INVALID`）
 10. `order` 必须在 `-10000..=10000`；超出拒装，防止极端排序破坏默认值。（`MENU_ORDER_INVALID`）
-11. 一个插件至少声明一个 `[[ui]]`；`[[menu]]` 的 `view` 映射文件必须可托管。没有 `[[ui]]` 的插件不能声明菜单。（`MENU_NO_UI_ENTRY`）
+11. 一个插件必须至少声明一个 `[[ui]]` 入口或 schema；两者都没有的插件不能声明菜单。（`MENU_NO_UI_ENTRY`）
 12. 同一 L2 的 L3 数量 ≤12；`items` 超过则拒装。（`MENU_TOO_MANY_ITEMS`）
 
 ### 2.4 示例插件完整声明
@@ -223,9 +220,8 @@ view = "main"
 
 - 顶栏/侧栏：`工具` → `示例面板`。
 - 信息页：`/{p}/plugins/com.skiff.example`（内核渲染身份/授权/管理，见 `PLUGIN_UI_CONTRACT.md`）。
-- 工作台：内核标签栏 `总览 · 历史采样 · 设置`，内容 iframe
-  `/{p}/plugins/com.skiff.example/ui/overview.html?nonce=...&menu=plugin/com.skiff.example/panel&tab=overview`。
-- 深链：`/{p}/plugins/com.skiff.example/overview`（视图名直接寻址；`?legacy=1` 才是 iframe 工作台）。
+- 工作台：壳页原生渲染视图，L3 由页内横向菜单切换。
+- 深链：`/{p}/plugins/com.skiff.example/overview`（视图名直接寻址）。
 
 ### 2.5 插件卸载后的残留声明
 
@@ -237,20 +233,13 @@ view = "main"
 - 启动时做一次孤儿清理：删除引用了不存在 `plugin/<id>/...` 键的用户偏好。
 - 不做“墓碑菜单”：不存在“插件已卸载但菜单还在”的状态。
 
-### 2.6 旧包兼容：只有 `[[ui]].label` 如何降级
+### 2.6 旧包兼容：已删除
 
-旧包没有 `[[menu]]` 时，内核合成菜单：
+旧 iframe 工作台与 `[[ui]]` 菜单合成已彻底删除（2026-12-09）：
 
-1. `[[ui]]` 第一条 → 一个 L2：
-   - 稳定键：`plugin/<plugin-id>/legacy`。
-   - `label` = `[[ui]].label`（空则用插件 `name`）。
-   - `icon` = `[[ui]].icon`（合法时）。
-   - `parent` = 固定 `tools`：旧包没声明归属，内核不替它猜一级菜单。
-   - `order` = 固定 `1000`；同一父级内按 `plugin-id` 字典序稳定排序（不再维护官方插件次序白名单）。
-   - `roles` = 全角色；`gates` = `["plugin_enabled"]`；`pinnable` = true。
-2. `[[ui]]` 其余条目 → 该 L2 的 L3，`id = legacy-2`、`legacy-3`…，各用 `path` 对应的视图名，`label` 用各自 label。
-3. 无 `[[ui]]` 的插件：不产生菜单，只出现在插件中心。
-4. 新包一旦声明至少一个 `[[menu]]`，`[[ui]]` 条目不再参与菜单合成；`view` 统一映射 `ui/<view>.html`，旧包的默认视图 `main` 回落到原 `ui/index.html`（见 `PLUGIN_UI_CONTRACT.md` §5）。
-5. 旧包不要求重打包；升级到新包后声明替换降级结果，用户偏好按稳定键尽量保留；`legacy` 键变成孤儿后由清理任务删除。
+- 只有 `[[ui]]`、没有 `[[menu]]` 的包不产生菜单，只出现在插件中心；功能页无法打开（没有 schema）。
+- `[[ui]]` 条目不再参与菜单合成，也不再被内核托管。
+- 旧 `legacy` 菜单键不再生成；用户偏好中的孤儿键由启动清理任务删除。
+- 新包必须声明 `[[menu]]`，并为每个视图交付 `ui/schema/<view>.json`（`api = "1.3"`）。
 
 ---

@@ -31,15 +31,14 @@
 |---|---|---|
 | L1 直达（概览） | `/{p}` | budding 壳页（数据走 `GET /ui/v1/overview`） |
 | 内置 L2 | `/{p}/<l2-path>` | 如 `/{p}/docker/containers`、`/{p}/sites/runtimes`、`/{p}/plugins` |
-| 插件 L2 | `/{p}/plugins/<plugin-id>/<view>` | 有 schema 由壳页原生渲染；`?legacy=1` 才是 iframe 工作台 |
-| 插件 L3 | 同上 + 页内横向三级菜单（服务端输出原生 `btn-toggle`，`withSubnav` 前插） | 视图名直接寻址；iframe 工作台按视图名选中标签 |
+| 插件 L2 | `/{p}/plugins/<plugin-id>/<view>` | 壳页按随包 schema 原生渲染 |
+| 插件 L3 | 同上 + 页内横向三级菜单（服务端输出原生 `btn-toggle`，`withSubnav` 前插） | 视图名直接寻址，壳页菜单按视图名选中 |
 | 插件信息与管理 | `/{p}/plugin/<id>` | 壳页渲染，非插件页面 |
-| 插件 iframe 内容 | `/{p}/plugins/<id>/ui/<path>?nonce=...&menu=<l2-key>&tab=<view>` | 内核托管，非用户主入口 |
 
 - 规范 URL 是菜单身份的唯一外部表现；菜单 `href` 必须落在规范 URL 上。
-- 深链必须能在无 JS 下打开；JS 只做同页增强（更新 iframe / pushState），不能成为唯一入口。
+- 深链必须能直接打开；壳页按视图名加载对应 schema，JS 只做同页增强（pushState），不能成为唯一入口。
 - URL 中 `plugin-id` 含 `.`，不再二次编码；视图名只用 `[a-z0-9-]`。
-- 不允许把 label、`ui` 文件路径直接拼进菜单 URL。
+- 不允许把 label、schema 文件名直接拼进菜单 URL。
 
 ### 3.3 当前态判定
 
@@ -47,24 +46,21 @@
    `/{p}/plugins/<id>/<view>` → `plugin/<id>/<l2>` 且选中 `<view>`。
 2. L2 命中：该 L2 高亮；有 L3 但 URL 未带具体视图时，选中第一个可见视图。
 3. 不用「路径前缀包含」猜当前态，必须查路由表；侧栏高亮与 L3 选中都由同一份 key 驱动。
-4. 插件 iframe 内的当前态由插件按 `?menu=&tab=` 自渲染，父页面不注入。
+4. L3 当前态由 URL 视图名驱动，壳页按 `menu.items` 高亮。
 
-### 3.4 与 iframe 托管 UI 的关系
+### 3.4 与插件 UI 的关系
 
-- 插件内容仍走沙箱路由：`/{p}/plugins/<id>/ui/<path>?nonce=...`，CSP 保持
-  `frame-ancestors 'self'`、`connect-src 'none'`、`script-src 'self'` 等既有收紧项。
-- 视图切换：
-  - 默认无 JS：整页打开视图 URL，iframe 带 `?menu=&tab=`，插件按 query 渲染。
-  - 有 JS：内核更新 URL + `iframe.src`（`ui` 变化时）或 `postMessage({type:"skiff.menu", menu, tab})`（复用同一 iframe），插件可保留状态。
-- 插件不得：注入父页面样式/脚本、修改父 DOM；`target="_top"` 或跳出 iframe 伪装系统导航；
+- 插件功能页一律由壳页按随包 schema 原生渲染，不再有 iframe 托管与 `?menu=&tab=` 传递。
+- 视图切换：整页打开 `/{p}/plugins/<id>/<view>`，壳页直接换 schema；旧 `postMessage` 协议已删除。
+- 插件不得：注入父页面样式/脚本、修改父 DOM；`target="_top"` 或跳出壳页伪装系统导航；
   加载外链 CSS/JS/字体/图片（沿用 `network_egress=[]` 与 CSP）；依赖导航 DOM 结构或 CSS 类名。
-- 父页面只接受带本次 nonce 的 `skiff.rpc`，不因菜单消息放宽。
+- 壳页只使用 schema 声明的受限节点与动作，不执行插件 HTML/JS。
 
 ### 3.5 硬边界
 
 - 菜单数据只经 `/ui/v1/menu` 下发，且已过 RBAC：未授权项不得「先下发再 403」。
 - 插件 label/icon 只作文本与内置图标渲染；禁止 HTML、SVG 字符串、data URL、外链图标。
-- 插件 iframe 不能 `postMessage` 修改菜单，只能接收 `skiff.menu`。
+- 插件只提交 schema，不能修改菜单或注入父页面 DOM。
 - 内核不再渲染菜单 DOM、不再发菜单 CSS；壳层样式在 `static/skiff-shell.css`，只作用于壳页自身。
 
 ---

@@ -703,7 +703,7 @@ pub fn runtime_logs_schema(runtime_id: &str, data: &Value) -> Value {
     let mut body = vec![kit::flex(
         json!({ "gap": 8 }),
         vec![
-            kit::link(
+            kit::nav_link(
                 "返回运行环境详情",
                 format!(
                     "${{prefix}}/sites/runtimes/{}",

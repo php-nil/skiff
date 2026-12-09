@@ -23,7 +23,7 @@
 | D9 | 所有 `*_at` 单一 RFC3339 UTC；时长出秒数；不出双字段 | 数据库 epoch 秒不变，只在 `/ui/v1` 出口转换；前端用 `Intl.DateTimeFormat` 本地化 | 旧页的 `%Y-%m-%d %H:%M` 随一次性切换删除 |
 | D10 | 审计 `(ts,id)`、作业 `(created_at,id)`、文件 `(is_dir,name)` keyset；任务/站点/插件/运行环境全量上限 500 | `limit` 默认 50、上限 200；游标携带排序键与筛选指纹；非法游标 400；需补复合索引 | 列表改为「加载更多」；索引需迁移 |
 | D11 | 产物按 `budding-<ver>.min.js` / `budding-<ver>.css` 版本化入库，引用加 `?v=`；版本化请求 immutable，稳定别名 no-cache | 升级删除旧产物；CSS 必须用版本化真实文件名；`.gz` 由现有 `build.rs` 生成 | 需改 `assets.rs` 缓存策略；CSS 查询串行为待实测 |
-| D12 | CSP 保持现状，不预防性放宽 | 只在实测缺失时按最小集补 `font-src 'self' data:` / `worker-src 'self' blob:` / `'wasm-unsafe-eval'`；插件 iframe CSP 与沙箱属性不得改动 | 需要一次逐页控制台巡检；不放宽可能暴露上游缺陷 |
+| D12 | CSP 保持现状，不预防性放宽 | 只在实测缺失时按最小集补 `font-src 'self' data:` / `worker-src 'self' blob:` / `'wasm-unsafe-eval'`；插件 iframe 及其独立 CSP 已随旧工作台删除，全局 CSP 不得放宽 | 需要一次逐页控制台巡检；不放宽可能暴露上游缺陷 |
 | D13 | history 路由 + 白名单前缀回落，地址栏保持 `/{p}/sites/xxx`，不用 hash | 仅 `GET` + `Accept: text/html` + 命中 URL 契约 §2.1 白名单时返回壳页；白名单外仍 404；写请求永不回落；白名单变更同步契约与测试 | 前端未匹配路由自行渲染 404；白名单需随页面增删维护 |
 
 备查：D1 原选项为产物入库/新 crate/构建期 Node 生成；D2 为新命名空间/复用 `/api/v1`/同构内容协商；D3 为保留 SSR/重建/双轨；D4 为 basic 自建/自建 Pack/上游提供；D5 为书面授权/私库/暂不分发；D6 为保留旧页/重做/分阶段；D7 为逐页开关/一次性/长期双栈。

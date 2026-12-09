@@ -125,7 +125,7 @@
 | P2 资源与动作描述 | 选取低风险资源生成 schema 与动作元数据，提供只读目录端点 | P1 完成；字段命名冻结 | schema 快照测试；动作权限与 `Permission` 矩阵一致性表驱动测试 | 端点独立，不接 UI |
 | P3 新旧并行 | SDUI 接 1–2 个只读页，走同一命令层 | P2 完成；框架可运行 | 字段、动作、错误、权限逐项对比一致；越权动作后端仍拒绝 | 页面级开关回旧路由 |
 | P4 逐页切换 | 按 §3.3 顺序迁移，每页独立验收 | 该页 P3 对比通过 | 功能等价、权限一致、审计一致、错误可读；流式能力不退化 | 单页开关 |
-| P5 删除旧展示 | 移除页面级模板、htmx、页面级脚本与菜单渲染（askama 只留错误页与插件 iframe 工作台两个模板） | 全部内核页切换完成 | 路由表无页面级 HTML 路由；页面模板固定为 2 个；体积与内存变化**实测后**再声明 | 回退到发布 tag |
+| P5 删除旧展示 | 移除页面级模板、htmx、页面级脚本与菜单渲染（askama 只留错误页一个模板） | 全部内核页切换完成 | 路由表无页面级 HTML 路由；页面模板固定为 1 个；体积与内存变化**实测后**再声明 | 回退到发布 tag |
 
 #### P0 落地状态（2026-11-10）
 
@@ -149,7 +149,7 @@
 | 站点（9 个动作） | `crates/app/src/commands/site.rs` | 已落地；`handlers/sites.rs` 只做表单提取、CSRF、文案与跳转，审计随命令产生 |
 | 运行时（15 个动作） | `crates/app/src/commands/runtime.rs` | 已落地；Web 服务分支、共享影响面确认、Node 重建结果都以命令出参表达，handler 只渲染 |
 | Docker 资源（容器/镜像/网络/卷/Compose） | `crates/app/src/commands/docker.rs` | 已落地；`policy.check` 对象级判定、`validate_spec`/`validate_limits` 仍在写入口，命令只接收已授权目标；exec 与日志流式通道不进命令层 |
-| 文件（20 个动作 + 回收站/配额页） | 无命令模块（直连 `crates/app/src/admin_fs.rs`） | 2026-11-26 收口：原 `commands/file.rs` 的 22 个纯转发 DTO 与函数已删（生产零调用），动作表 `command` 写 `admin_fs::<方法>`，登记名由 `admin_fs::COMMANDS` 编译期核对；`authorize`/`blocking_fs`/JSON 形状仍在 handler，`FsError` 原样映射 `{ok:false,error:{code,message}}`；下载分块流不进 `AdminFs` |
+| 文件（20 个动作 + 回收站/配额页） | 无命令模块（直连 `crates/app/src/admin_fs/mod.rs`） | 2026-11-26 收口：原 `commands/file.rs` 的 22 个纯转发 DTO 与函数已删（生产零调用），动作表 `command` 写 `admin_fs::<方法>`，登记名由 `admin_fs::COMMANDS` 编译期核对；`authorize`/`blocking_fs`/JSON 形状仍在 handler，`FsError` 原样映射 `{ok:false,error:{code,message}}`；下载分块流不进 `AdminFs` |
 
 站点组的边界约定（其余组沿用）：
 

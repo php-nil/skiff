@@ -63,7 +63,7 @@ pub fn plugins_schema(data: &Value, tab: &str) -> Value {
             "还没有插件",
             vec![
                 kit::text_line("到插件市场选择已验证的插件安装。"),
-                kit::link("前往插件市场", "${prefix}/plugins/store"),
+                kit::nav_link("前往插件市场", "${prefix}/plugins/store"),
             ],
         ));
     } else {
@@ -106,7 +106,7 @@ fn plugin_card(p: &Value, can_admin: bool, include_delete: bool) -> Value {
     }
     let mut body = vec![
         kit::detail_lines(text(p, "/name"), lines),
-        kit::link(
+        kit::nav_link(
             "信息与管理页",
             format!(
                 "${{prefix}}/plugin/{}",
@@ -290,7 +290,7 @@ pub fn plugin_info_schema(data: &Value) -> Value {
         body.push(kit::alert(
             "info",
             "功能页由随包 Schema 原生渲染",
-            "已声明 schema 的功能页从左侧菜单进入，由壳页直接渲染；未声明 schema 的旧视图仍保留在旧 SSR 工作台（显式 ?legacy=1），不再作为面板内入口。",
+            "已声明 schema 的功能页从左侧菜单进入，由壳页直接渲染；未声明 schema 的视图会在插件页内提示缺失，不再有旧 SSR 工作台。",
         ));
     }
 
@@ -299,7 +299,7 @@ pub fn plugin_info_schema(data: &Value) -> Value {
     } else {
         Vec::new()
     };
-    body.push(kit::link("返回插件中心", "${prefix}/plugins"));
+    body.push(kit::nav_link("返回插件中心", "${prefix}/plugins"));
 
     kit::page_with_actions(
         format!("{} · 插件", text(&p, "/name")),

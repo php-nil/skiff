@@ -136,6 +136,33 @@ cmd_fetch() {
     echo "[fetch] 包在测试机 $REMOTE_DIR/x 下；本地只留一份清单以避免 13 MB 跨境搬运"
 }
 
+cmd_dispatch() {
+    version=0.1.0
+    publish=true
+    release_tag=v0.1.0
+    skip_plugins=false
+    ref=main
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --version) version=$2; shift 2 ;;
+            --version=*) version=${1#*=}; shift ;;
+            --no-publish) publish=false; shift ;;
+            --release-tag) release_tag=$2; shift 2 ;;
+            --release-tag=*) release_tag=${1#*=}; shift ;;
+            --skip-plugins) skip_plugins=true; shift ;;
+            --ref) ref=$2; shift 2 ;;
+            --ref=*) ref=${1#*=}; shift ;;
+            *) echo "未知参数: $1" >&2; exit 2 ;;
+        esac
+    done
+    payload=$(printf '{"ref":"%s","inputs":{"version":"%s","publish":"%s","release_tag":"%s","skip_plugins":"%s"}}' \
+        "$ref" "$version" "$publish" "$release_tag" "$skip_plugins")
+    echo "[dispatch] release.yml ref=$ref version=$version publish=$publish release_tag=$release_tag skip_plugins=$skip_plugins"
+    gh_api "/actions/workflows/release.yml/dispatches" \
+        -X POST -H "Content-Type: application/json" --data "$payload" \
+        -o /dev/null -w 'HTTP %{http_code}\n'
+}
+
 cmd_run() {
     pkg=""
     group="all"
@@ -204,6 +231,7 @@ sub=${1:-}
 case "$sub" in
     gate) cmd_gate ;;
     fetch) cmd_fetch "$@" ;;
+    dispatch) cmd_dispatch "$@" ;;
     run) cmd_run "$@" ;;
     rollback-wait) cmd_rollback_wait "$@" ;;
     *) sed -n '2,/^set -eu$/p' "$0" | sed '$d'; exit 2 ;;

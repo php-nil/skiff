@@ -29,7 +29,7 @@ skiff-plugin stamp --dir my-plugin --key k    # 用私钥派生的指纹回填 m
 
 **UI（主路径）**：插件页 → 上传 `.wbpkg` → 内核校验（结构 / 签名 / `api` 兼容 / `requires` 能力可用）→ **权限确认对话框**（权限逐条列出，可部分拒绝；拒绝项从 granted 集剔除并以 `SKIFF_GRANTED_PERMS` 注入启动环境，插件可查询以便降级适配）→ 安装 → 启用。对话框明示：**权限确认防误用不防恶意**——防恶意靠签名信任 + 降权沙箱，装插件 = 信任作者。**全程不出网，离线可用**。
 
-**装好之后怎么用**：每个已启用且有 `[[ui]]` 的插件会以自己的 `label` 出现在主界面顶栏（插件菜单），点一下直接进插件界面，不必每次经「插件」列表页中转；顶栏当前项高亮。插件界面之间也能互跳：插件发父页面消息 `skiff.open`（如 NGINX 站点页的「在文件管理里打开该目录」），面板按白名单只改地址，定位路径能否读仍由目标插件自己的 `path:` 授权根判定（口径见 [§4.2「UI 托管 / 插件间跳转」](04-plugin-package.md)）。
+**装好之后怎么用**：已启用插件通过 `[[menu]]` 把自己的二级/三级入口挂到固定一级下（`label` 即菜单名），点一下直接进功能页；功能页由壳页按随包 schema（`ui/schema/<view>.json`）原生渲染，取数只走 `POST /{p}/plugins/{id}/rpc`（CSRF + 权限 + 审计）。旧 `[[ui]]` 顶栏菜单、`skiff.open` 插件间 iframe 跳转与 `skiff.rpc` postMessage 桥已删除（口径见 [§4.2「UI 渲染」](04-plugin-package.md)）。
 
 **CLI（批量 / 无人值守）**：服务器本地执行 `skiff plugin install ./foo.wbpkg`，校验流程与 UI 完全一致；`--yes` 跳过交互确认，但权限**默认全拒**，需显式 `--grant` 指定允许的 docker / identity / fs / net 动词；管理既有 Docker 对象还须重复指定 `--resource <type:id>`，默认不含任何外部对象。
 

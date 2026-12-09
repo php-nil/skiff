@@ -58,7 +58,7 @@ vhost 生成、启停 / 删除 / 日志都由内核实现，菜单归属固定�
 
 ### 4.5 文件管理（内核内置，不再作为插件）
 
-「工具 → 文件管理」是内核持有的 fs 管理员客户端：菜单键 `core/files`（`crates/app/src/menu.rs`），
+「工具 → 文件管理」是内核持有的 fs 管理员客户端：菜单键 `core/files`（`crates/app/src/menu/`），
 壳页 `/{p}/files`（L3：回收站 / 配额），取数与写操作走 `/ui/v1/files*`（`crates/web/src/handlers/ui/files.rs`），
 IO 全经 `AdminFs` → `skiff-fs`。原 `com.skiff.files`（站点文件）插件已删除——它与内核页是同一能力的
 第二套实现，且更弱：
@@ -98,7 +98,7 @@ resource_hints = []                 # 「能调谁」由管理员在安装页勾
 
 ### 4.7 菜单与槽位归属（P2 已迁移）
 
-6 个官方插件与 testkit（共 7 个包）均为 `api = "1.3"` + `[[menu]]` + `view` + 随包 schema（`ui/schema/<view>.json`）；默认由壳页原生渲染，旧 `ui/<view>.html` 只在显式 `?legacy=1` 时使用。**菜单归属、L3 视图与槽位以 [MENU_CONTRACT/03-SLOTS_SECURITY.md](../../contract/MENU_CONTRACT/03-SLOTS_SECURITY.md) §7.3 为唯一来源，本文不复述**；插件页形态见 `docs/contract/PLUGIN_UI_CONTRACT.md`。
+6 个官方插件与 testkit（共 7 个包）均为 `api = "1.3"` + `[[menu]]` + `view` + 随包 schema（`ui/schema/<view>.json`）；一律由壳页原生渲染，旧 `ui/<view>.html` 已删除。**菜单归属、L3 视图与槽位以 [MENU_CONTRACT/03-SLOTS_SECURITY.md](../../contract/MENU_CONTRACT/03-SLOTS_SECURITY.md) §7.3 为唯一来源，本文不复述**；插件页形态见 `docs/contract/PLUGIN_UI_CONTRACT.md`。
 
 - `/{p}/plugin/<id>` 是内核信息与管理页，功能页固定 `/{p}/plugins/<id>/<view>`；老包（无 `[[menu]]`）`main` 回落 `ui/index.html`。
 - 不造「磁盘 / 执行记录 / 守护设置」等假标签：插件当前没有对应视图时不声明 L3。
@@ -148,7 +148,7 @@ verbs = ["run"]
 - **规则口径**：只管理自有作用域——nftables `inet skiff` 表的 `input` 链、iptables `SKIFF` 链；默认策略 accept。新规则带 `comment "skiff-<nanos>"` 标识，删除按 nft handle 或 iptables `-S` 序号，不触碰其它表/链。
 - **fail2ban 口径**：`fail2ban.install` 安装/复用宿主 fail2ban（新装时写 `skiff-defaults.conf` 关闭 `sshd` jail）；`start` / `stop` / `uninstall` 提供显式生命周期管理（`enable --now` / `disable --now` / `apt-get purge`），`status` 如实返回未安装/已安装未运行/运行中三态与可读原因；`jail.ensure` / `jail.remove` 管理 `/etc/fail2ban/jail.d/skiff-<jail>.conf`，改动后 `systemctl restart fail2ban`；`banned` / `ban` / `unban` 走 `fail2ban-client`。不改系统级 `jail.conf`，不删用户创建的其它 jail 文件。
 - **对外接口**：`[interop].provides` 暴露 `fail2ban.*`，FTP 等插件按需调用；调用方需 `interop:call` 与 `plugin:com.skiff.firewall`。四道闸、15s 超时与审计沿用既有 interop 契约。
-- **实现位置**：编排与命令全在 `plugins/firewall/src/main.rs`；`crates/core/src/kernel/firewall.rs` 只剩冻结入口的鉴权/审计/统一拒绝（先判授权与部署形态，越权照样落 `deny` 审计），`crates/plugin/src/firewall.rs` 只提供那条拒绝。受限形态（非 Native）仍是 503。
+- **实现位置**：编排与命令全在 `plugins/firewall/src/`；`crates/core/src/kernel/firewall.rs` 只剩冻结入口的鉴权/审计/统一拒绝（先判授权与部署形态，越权照样落 `deny` 审计），`crates/plugin/src/firewall.rs` 只提供那条拒绝。受限形态（非 Native）仍是 503。
 - **契约与验收**：行为规格（作用域、审计、错误码，主体/授权一节只对旧包成立）见 [KERNEL_FIREWALL_CONTRACT.md](../../contract/KERNEL_FIREWALL_CONTRACT.md)；回归项见 [TEST_MATRIX/06-FIREWALL_JOBS.md](../../test/TEST_MATRIX/06-FIREWALL_JOBS.md)。
 
 ### 4.10 软件源 `com.skiff.sources`

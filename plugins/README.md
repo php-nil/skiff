@@ -27,21 +27,17 @@
 - crate 名 `skiff-plugin-<x>`；包内可执行名固定 `plugin`（`skiff-plugin pack` 按 `bin/<arch>/plugin` 收）。
 - **包内自带第三方静态二进制**放插件目录 `vendor/<arch>/`（出处与许可记在 `vendor/README.md`），
   `pack.sh` 会拷进包的 `bin/<arch>/`；不要在别处散放二进制。
-- id 用 `com.skiff.<x>`；`[[menu]]` 要求 `api = "1.2"`、槽位 `[[mount]]` 要求 `"1.1"`、随包 schema 要求 `"1.3"`（官方插件均已 `"1.3"`），老包保持 `"1.0"` / `"1.1"` 并走 `[[ui]]` 降级。版本独立 semver。
+- id 用 `com.skiff.<x>`；`[[menu]]` 要求 `api = "1.2"`、槽位 `[[mount]]` 要求 `"1.1"`、随包 schema 要求 `"1.3"`（官方插件均已 `"1.3"`）。旧包不再有 `[[ui]]` 降级通路。版本独立 semver。
 - 功能页文件按视图命名：`view = "main"` → `ui/main.html`，其余 `view = "<x>"` → `ui/<x>.html`；同一插件内视图名唯一。路由分工见 `docs/contract/PLUGIN_UI_CONTRACT.md`。
 - `manifest.toml` 的 `key_id` 在源码里是 **64 个 0 的占位**：发布私钥只在打包机/CI secret，
   打包时 `skiff-plugin stamp` 在临时目录回填指纹（仓库里不含任何密钥指纹）。
 - 权限遵循最小化：guard 只要 `containers.list/inspect/restart`，
   monitor 只读 `/proc`，具体见各自 manifest。
-- 插件 UI 只经父页面 postMessage 桥取数（`skiff.rpc`），不持有面板凭据、不发同源请求。
-  菜单由 manifest 的 `[[menu]]` 声明、内核渲染；`/{p}/plugins/{id}` 是内核信息与管理页，
-  插件只负责 `/{p}/plugins/{id}/<view>` 加载的 `ui/<view>.html`。
-- **UI 资源全部同源随包分发**：插件 UI 的 CSP 是 `script-src 'self'; connect-src 'none'`，
-  CDN 与内联脚本都加载不了。第三方前端库必须把文件 vendor 进 `ui/` 并在页面里用相对路径
-  引用，同时保留其 LICENSE。
-- **插件间跳转**：发 `parent.postMessage({type:"skiff.open", nonce, plugin:"com.skiff.<x>", path})`
-  请面板切到另一插件界面（`path` 为定位建议，越权仍由目标插件 `path:` 授权根判定）。
-  目标须是「已启用且有 UI 入口」的插件，否则父页面回 `skiff.open.result {ok:false}`。
+- 插件 UI 由壳页加载随包 schema 原生渲染；取数与写操作只经 `POST /{p}/plugins/{id}/rpc`
+  （壳页的 `skiffPluginRpc`，带 CSRF、权限矩阵与逐次审计），插件不持有面板凭据。
+  菜单由 manifest 的 `[[menu]]` 声明、壳页渲染；`/{p}/plugin/{id}` 是内核信息与管理页，
+  插件只负责 `ui/schema/<view>.json`。
+- **插件间跳转**：直接使用规范 URL/菜单链接；旧 `skiff.open` postMessage 已删除。
 - **跳转 ≠ 调用**：跳转只改浏览器地址、不授予能力；要**真的执行**对方能力（目标插件须在
   manifest 声明 `[interop].provides`），用 `manifest.toml` 的 `[interop]` 声明 + SDK
   `Plugin::interop_call(target, method, params)`，由内核四道闸判定后转发到目标插件 RPC。
@@ -56,24 +52,18 @@
 
 ## 插件 UI 交互与主题
 
-- **主题协议**：插件页缺省深色（`html[data-theme="dark"]`）；父面板切换主题时向 iframe 发
-  `{type:"skiff.theme", theme:"light"|"dark"}`，插件写 `html[data-theme]` 由 CSS token 覆盖即可。
-  iframe 先于父脚本就绪时主动发 `skiff.theme.request` 索取一次；不监听消息的老插件保持深色缺省。
+- **主题**：插件页面已改由壳页按随包 schema 原生渲染，主题由壳页统一控制；旧 iframe 主题协议已随工作台删除。
 
 ## 菜单与槽位声明（P2）
 
-一级固定六项，插件只能挂到固定一级下；二级/三级都由内核渲染，插件只负责 `ui/` 内容。
+一级固定六项，插件只能挂到固定一级下；二级/三级都由内核渲染，插件只负责 `ui/schema/` 内容。
 完整规则见 `docs/contract/MENU_CONTRACT.md`，**官方插件的菜单归属、L3 视图与槽位以
 [`MENU_CONTRACT/03-SLOTS_SECURITY.md`](../docs/contract/MENU_CONTRACT/03-SLOTS_SECURITY.md) §7.3 为唯一来源**，本文不复述。
 
-cron（单视图 L2，不声明 L3；`view` 决定 `ui/<view>.html`）：
+cron（单视图 L2，不声明 L3；`view` 对应 `ui/schema/<view>.json`）：
 
 ```toml
 api = "1.3"
-
-[[ui]]
-label = "计划任务"
-path = "list.html"
 
 [[menu]]
 id = "jobs"
@@ -81,10 +71,11 @@ parent = "tasks"          # 只能是固定一级 id
 label = "任务编辑器"
 order = 20
 icon = "clock"
-view = "list"             # 单视图 L2：ui/list.html，不渲染 L3 标签栏
+view = "list"             # 单视图 L2：ui/schema/list.json，不渲染 L3 标签栏
+schema = "list.json"
 ```
 
-> cron 只有一个功能页 `ui/list.html`：右上角「新建任务」是按钮，点击在页内弹窗完成；
+> cron 只有一个功能页 `ui/schema/list.json`：右上角「新建任务」是按钮，点击在页内弹窗完成；
 > 编辑已有任务复用同一弹窗，不跳页、不与抽屉混用。内置任务不渲染删除按钮，只提供启停。
 
 > 原 `com.skiff.nginx` 已内核化，网站一级与「网站列表 / 运行环境 / 设置」由内核提供，
@@ -144,15 +135,8 @@ refresh = 30             # 0 / 30 / 60 / 300 秒
 roles = ["admin", "operator", "viewer"]
 ```
 
-插件 UI 收到 `?tab=<view>` 后可切换同一文件内的局部视图；不同 `view` 由内核更换 iframe
-文件（`ui/<view>.html`）。同一文件内切换标签时父页面只 `postMessage({type:"skiff.menu",
-nonce, menu, tab})`，不重载页面。无 L3 的 L2 不渲染标签栏。
-
-工作台外框只保留页面标题区 + 顶部 L3 通栏（吸顶、与内容区同宽），iframe 是纯内容区。
-插件应主动上报内容高度（`{type:"skiff.height", nonce, height}`），父页面只对工作台
-iframe 生效，避免「iframe 内部滚动 + 页面滚动」双滚动；旧包不发消息时维持默认高度并
-由外层滚动。主题仍用 `skiff.theme` / `skiff.theme.request`，加载阶段的 iframe 底色由
-宿主 `--plugin-frame` 提供。
+插件视图由壳页加载 `ui/schema/<view>.json` 原生渲染；L3 由 `menu.items` 驱动，无 L3 的 L2 不渲染标签栏。
+旧 iframe 工作台、`ui/<view>.html` 托管、`?tab=` 与 `skiff.height` / `skiff.theme` 协议均已删除。
 
 ## 构建与自检
 

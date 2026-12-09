@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-description = "Skiff（轻舟）· 商店清单签名协议：域前缀、key_id 与签名输入的唯一实现（Ed25519，零 I/O）"
+description = "Skiff（轻舟）· 共用 Ed25519 签名原语（key_id / 域前缀 / 签名输入 / 验签）+ 商店清单签名协议（零 I/O）"
 
 [dependencies]
 ed25519-dalek = { workspace = true }

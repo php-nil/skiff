@@ -170,7 +170,6 @@ plugins/realm/                     # 仓库内
 ├── Cargo.toml                     # skiff-plugin-realm，bin 名固定 plugin；只依赖 serde_json（无 SDK，无 RPC）
 ├── src/main.rs                    # 壳：读 config.json → 渲染 realm.toml → exec 同目录 realm
 ├── ui/schema/main.json            # 随包 Schema：壳页原生渲染（无 data 源，纯说明 + 操作指引）
-├── ui/main.html                   # 旧 iframe 工作台兜底（?legacy=1；配置走内核 CLI，状态看 supervisor）
 └── vendor/{amd64,arm64}/realm     # zhboner/realm v2.9.6 musl 静态二进制（MIT）
 
 com.skiff.realm.wbpkg              # 打包产物

@@ -93,7 +93,7 @@ sha256(公钥)`），启动或载入缓存时与当前配置不一致即丢弃�
 | `crates/app/src/catalog/cache.rs` | 缓存原子读写与 `meta.json` |
 | `crates/app/src/catalog/service.rs` | `CatalogService`：TTL 记忆、镜像退避与回退编排（联网同步/验签/下载在 `catalog/sync.rs`）|
 | `crates/web/src/handlers/store.rs` + `crates/web/src/handlers/ui/store.rs` | 只读商店数据（`/ui/v1/store`，登录即可访问），页面由 budding 壳渲染 |
-| `crates/app/src/menu.rs` | 仅 `enabled` 时追加「插件 → 商店」菜单项 |
+| `crates/app/src/menu/` | 仅 `enabled` 时追加「插件 → 商店」菜单项 |
 
 ### 11.5 已覆盖测试
 

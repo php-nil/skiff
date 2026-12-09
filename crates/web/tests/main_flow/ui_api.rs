@@ -717,7 +717,7 @@ async fn ui_v1_envelope_and_bootstrap_key_sets_are_frozen() {
     );
     assert_key_set(
         &v["data"]["features"],
-        &["shell_fallback", "placeholders", "plugin_iframe"],
+        &["shell_fallback", "placeholders"],
         "GET /ui/v1/session features",
     );
     assert_key_set(
@@ -1179,7 +1179,6 @@ async fn ui_v1_key_response_shapes_are_frozen() {
             "requires",
             "permissions",
             "grants",
-            "ui_path",
             "takedown_note",
         ],
         "plugin item",
@@ -1200,6 +1199,7 @@ async fn ui_v1_key_response_shapes_are_frozen() {
             "allow_unsigned",
             "key_configured",
             "can_install",
+            "can_manage",
             "scope",
             "q",
             "category",
@@ -1208,27 +1208,10 @@ async fn ui_v1_key_response_shapes_are_frozen() {
             "pages",
             "total",
             "sections",
-            "upgrade",
         ],
         "GET /ui/v1/store",
     );
     assert_key_set(&v["data"]["state"], &["code", "label"], "store.state");
-    if !v["data"]["upgrade"].is_null() {
-        assert_key_set(
-            &v["data"]["upgrade"],
-            &[
-                "current",
-                "arch",
-                "available",
-                "channel",
-                "min_from",
-                "changelog_url",
-                "note",
-                "can_download",
-            ],
-            "store.upgrade",
-        );
-    }
     if let Some(section) = v["data"]["sections"].as_array().and_then(|a| a.first()) {
         assert_key_set(
             section,
@@ -1251,6 +1234,13 @@ async fn ui_v1_key_response_shapes_are_frozen() {
                     "install_note",
                     "version_count",
                     "versions",
+                    "installed",
+                    "installed_version",
+                    "installed_enabled",
+                    "status_label",
+                    "show_install",
+                    "show_uninstall",
+                    "show_locked",
                 ],
                 "store.item",
             );

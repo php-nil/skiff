@@ -262,7 +262,7 @@ fs_quotas(quota_root TEXT PK, used_bytes INTEGER, updated_at)
 | 层 | 文件 | 职责 |
 | --- | --- | --- |
 | 应用装配 | `crates/app/src/lib.rs` | `AppState` 持有 `AdminFs`，提供 `admin_fs()` 访问器 |
-| 管理客户端 | `crates/app/src/admin_fs.rs` | 管理员主体调用原语；数据根硬拒；审计落 `audit` 表；256 KiB 编辑上限 |
+| 管理客户端 | `crates/app/src/admin_fs/mod.rs` | 管理员主体调用原语；数据根硬拒；审计落 `audit` 表；256 KiB 编辑上限 |
 | Web 页面/API | `crates/web/src/handlers/ui/files.rs` | 页面 `/{p}/files*`（壳页回落），JSON 全在 `/ui/v1/files/*`（含上传/下载/回收站/配额）；Admin + CSRF；形态门禁 `fs_capability` 挂子路由 |
 | 页面外壳 | `crates/web/static/budding/budding-boot.js`（`files` 页） | 平铺目录 + 面包屑，数据全走 `/ui/v1/files*`；无独立样式表 |
 | 菜单/权限 | `app/menu.rs`、`handlers/ui/files.rs` | 内置 `core/files`（L3：回收站 / 配额）；admin 且非受限形态才下发，viewer 与 `SKIFF_FORM=docker` 均无入口 |
@@ -286,7 +286,7 @@ fs_quotas(quota_root TEXT PK, used_bytes INTEGER, updated_at)
 
 ### 9.1 适配层放在 `skiff-app`
 
-`skiff-fs` 只依赖 trait，`skiff-store` 不反向依赖 `skiff-fs`；适配实现在 `crates/app/src/admin_fs.rs`：
+`skiff-fs` 只依赖 trait，`skiff-store` 不反向依赖 `skiff-fs`；适配实现在 `crates/app/src/admin_fs/mod.rs`：
 
 | trait | 适配器 | 落点 |
 | --- | --- | --- |

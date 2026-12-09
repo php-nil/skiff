@@ -89,10 +89,7 @@ pub fn section(data: &SiteDetailData, prefix: &str) -> Vec<Value> {
                 json!({ "type": "text", "props": { "text": value } }),
             ];
             if let Some(href) = href {
-                line.push(json!({
-                    "type": "link",
-                    "props": { "text": "打开文件管理", "href": href }
-                }));
+                line.push(kit::nav_link("打开文件管理", href));
             }
             kit::flex(json!({ "gap": 12, "align": "center" }), line)
         })

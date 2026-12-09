@@ -35,7 +35,7 @@
 | `src/schedule.rs` | cron / interval 求值、抖动、本地时区与 DST 处理 |
 | `src/clock.rs` | `Clock` 抽象、`SystemClock`、`ManualClock` |
 | `src/exec.rs` | 执行体 trait、票据、批次、回执、错误分类、运行记录 |
-| `src/scheduler.rs` | 调度状态机、tick 出票、结算、配额与降级、审计 |
+| `src/scheduler/{mod,engine,tick,complete}.rs` | 调度状态机、tick 出票、结算、配额与降级、审计 |
 | `src/store.rs` | `TaskStore` 抽象 + 内存实现 |
 | `src/audit.rs` | 审计动作/主体/结果/事件结构 |
 | `src/error.rs` | `TaskError` |
@@ -111,7 +111,7 @@ apply_sample(ticket, Result<Option<Value>, ExecError>, now) -> Result<Option<Pus
 | --- | --- | --- | --- |
 | D1 | 内核内置 1s `tokio::time::interval` 循环 | 只提供 `tick` 原语，由上层驱动 | 不引 tokio；便于注入时间做演算测试；1s 节拍由接线层保证 |
 | D2 | `Scheduler` trait（`&self` + `RunHandle`） | `Scheduler<S>` 结构体（`&mut self` + `RunTicket` 两段式） | 运行态与缓冲都在内存，必须可变；出票/结算避免同步阻塞 |
-| D3 | `scheduled_tasks / task_runs / task_state_changes` 三张表 | 前两张已落 SQLite（schema v10）；状态变化并入审计 | 适配器在 `crates/app/src/tasks.rs`；不单独建 `task_state_changes` |
+| D3 | `scheduled_tasks / task_runs / task_state_changes` 三张表 | 前两张已落 SQLite（schema v10）；状态变化并入审计 | 适配器在 `crates/app/src/tasks/`；不单独建 `task_state_changes` |
 | D4 | `history(id, page)` 分页 | `history(id, limit)` 倒序 | 分页由 Web/仓储层在 SQL 上做 |
 | D5 | `push` 返回 `Result<(), TaskError>` | 返回 `PushReport`（含 `outcome / signals / net_bytes`） | 让调用方知道拒收原因与丢点计量 |
 | D6 | 插件按需 ensure / 健康等待 / 熔断 / `task_pinned` | `PluginGate` 只返回状态；ensure/health 在执行体适配层 | 复用 `Supervisor` 的职责不搬进纯逻辑 crate |
@@ -232,7 +232,7 @@ cargo clippy -p skiff-sched --all-targets --locked -- -D warnings   # 通过
 - `PRAGMA user_version` 9 → 10，`SCHEMA_V10` 建表；`mark_tasks_loaded()` 保持空实现——
   运行态只在内存，重启后 `running` 直接回 `idle`，不需要状态校正列。
 
-### 8.2 仓储与 tick 装配（`crates/app/src/tasks.rs`）
+### 8.2 仓储与 tick 装配（`crates/app/src/tasks/`）
 
 - **偏离建议位置**：适配器放 `crates/app` 而非 `crates/core`。`core` 是可执行 crate（无 lib），
   而 Web 与插件 UDS 都经 `AppState` 取任务服务；`app` 是唯一同时被两者依赖的装配层，
@@ -298,13 +298,13 @@ cargo test   --manifest-path plugins/Cargo.toml --locked            # 21 passed;
 
 ### 8.6 monitor / guard 迁移（2026-11-08）
 
-- **声明**：`crates/pkgfmt/src/manifest.rs` 新增 `[[task]]`（`ManifestTask`），校验 key 唯一、
+- **声明**：`crates/pkgfmt/src/manifest/` 新增 `[[task]]`（`ManifestTask`），校验 key 唯一、
   `expr`/`interval_secs` 二选一、`sample_method` 与采样间隔配套、超时/容量/批次上限与保留入口；
   旧 `cron` 字段只解析不再读取。
-- **种入**：`crates/app/src/tasks.rs::seed_manifest_tasks` 在 `TaskService::open` 启动装配时执行，
+- **种入**：`crates/app/src/tasks/seed.rs::seed_manifest_tasks` 在 `TaskService::open` 启动装配时执行，
   并在 Web 安装/升级成功后由 `TaskService::sync_manifest_tasks` 即时补种；卸载走
   `TaskService::drop_plugin_tasks` 回收 `source=plugin:<id>` 全部任务（CLI `plugin remove`
-  在 `crates/core/src/commands.rs` 直连库删除同 source 行）。CLI 安装在运行中的内核里不触发
+  在 `crates/core/src/commands/` 直连库删除同 source 行）。CLI 安装在运行中的内核里不触发
   同步，重启后由启动装配补齐。
 - **升级刷新**（2026-11-09 补）：已存在任务不再 `continue`，而是用 `manifest_task_patch`
   比对声明与库内 spec，差异字段（`kind` / `schedule` / `payload` / `timeout_secs` / `buffer`）

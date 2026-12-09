@@ -58,9 +58,19 @@ pub fn alert(kind: &str, title: &str, text: impl Into<String>) -> Value {
     json!({ "type": "alert", "props": props })
 }
 
-/// 普通链接（页面内跳转或返回上级）。
-pub fn link(text: &str, href: impl Into<String>) -> Value {
-    json!({ "type": "link", "props": { "text": text, "href": href.into() } })
+/// 内核内页跳转：走 budding 路由的 `navigate`，不触发整页刷新。
+///
+/// 普通 `<a>` 点在壳内会整页重载（侧栏、页签状态全丢）；同源页面之间一律用本函数。
+/// 需要重新取数的同路径 query 变化（文件目录、筛选）仍交给宿主同名动作
+/// （`skiffFileOpen` / `skiffSearch`）。
+pub fn nav_link(text: &str, href: impl Into<String>) -> Value {
+    json!({
+        "type": "button",
+        "props": { "text": text, "variant": "text", "color": "primary" },
+        "onEvent": { "click": { "actions": [
+            { "type": "navigate", "props": { "url": href.into() } }
+        ] } }
+    })
 }
 
 /// 横向排布的一组节点；`props` 直接传完整 JSON 对象（gap / align / direction 任选）。

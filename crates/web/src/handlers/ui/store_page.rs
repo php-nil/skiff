@@ -1,13 +1,13 @@
-//! 商店页 Schema：目录快照、分区条目与内核升级通道。
+//! 商店页 Schema：目录快照、分区条目与安装/卸载行操作。
 //!
 //! 插件市场与 Docker 应用目录共用本模块，由 `scope` 决定标题、筛选表单与分区：
-//! - `plugins`：插件条目（可安装）+ 内核升级通道；
+//! - `plugins`：插件条目（安装 / 升级 / 卸载）；
 //! - `docker_apps`：Docker 应用模板（只读清单）。
 //!
 //! 安装确认页不在服务端：它依赖上一步 `POST /store/install` 返回的一次性 token，
 //! 只存在于浏览器内存（见 09-JSON_PAGES.md 的例外表）。
 
-use super::schema_kit::{self as kit, flag, num, text, TableOpts, API_BASE};
+use super::schema_kit::{self as kit, flag, num, text, TableOpts};
 use serde_json::{json, Value};
 
 fn filter_form(
@@ -92,44 +92,6 @@ pub fn store_schema(data: &Value, prefix: &str, scope: &str) -> Value {
         ));
     }
 
-    body.push(kit::detail_lines(
-        "目录信息",
-        vec![
-            format!(
-                "渠道：{} · seq：{}",
-                text(data, "/channel"),
-                data.pointer("/seq")
-                    .map(|v| v.to_string())
-                    .unwrap_or_else(|| "—".into())
-            ),
-            format!("拉取时间：{}", {
-                let v = text(data, "/fetched_at");
-                if v.is_empty() {
-                    "—"
-                } else {
-                    v
-                }
-            }),
-            format!("来源：{}", {
-                let v = text(data, "/source");
-                if v.is_empty() {
-                    "—"
-                } else {
-                    v
-                }
-            }),
-            format!("匹配条目：{}", num(data, "/total")),
-            format!(
-                "公钥已配置：{}",
-                if flag(data, "/key_configured") {
-                    "是"
-                } else {
-                    "否"
-                }
-            ),
-        ],
-    ));
-
     let base = if is_docker {
         format!("{prefix}/docker/apps")
     } else {
@@ -154,14 +116,13 @@ pub fn store_schema(data: &Value, prefix: &str, scope: &str) -> Value {
     if is_docker {
         body.push(kit::flex(
             json!({ "gap": 12, "wrap": true, "align": "center" }),
-            vec![kit::link(
+            vec![kit::nav_link(
                 "前往 Docker 编排（新建项目）",
                 format!("{prefix}/docker/compose"),
             )],
         ));
     }
 
-    let can_install = !is_docker && flag(data, "/can_install");
     if let Some(sections) = data.get("sections").and_then(Value::as_array) {
         for section in sections {
             let items = section
@@ -199,26 +160,30 @@ pub fn store_schema(data: &Value, prefix: &str, scope: &str) -> Value {
                     )));
                 }
             } else {
-                let mut table = kit::table(
+                let columns = if is_docker {
                     json!([
                         { "key": "display_name", "label": "名称" },
-                        { "key": "version", "label": "当前版本" },
-                        { "key": "version_count", "label": "版本数" },
-                        { "key": "versions", "label": "全部版本" },
+                        { "key": "version", "label": "版本" },
                         { "key": "categories", "label": "分类" },
-                        { "key": "compatibility", "label": "兼容性" },
-                        { "key": "updated_at", "label": "更新时间" },
                         { "key": "note", "label": "说明" },
                         { "key": "install_note", "label": "提示" }
-                    ]),
-                    json!(items),
-                    "name",
-                    TableOpts::default(),
-                );
-                if can_install {
-                    // 行操作拿不到整行数据，必须显式把安装需要的字段按 `${字段}` 传下去；
+                    ])
+                } else {
+                    json!([
+                        { "key": "display_name", "label": "名称" },
+                        { "key": "status_label", "label": "状态" },
+                        { "key": "version", "label": "版本" },
+                        { "key": "categories", "label": "分类" },
+                        { "key": "compatibility", "label": "兼容性" },
+                        { "key": "note", "label": "说明" },
+                        { "key": "install_note", "label": "提示" }
+                    ])
+                };
+                let mut table = kit::table(columns, json!(items), "name", TableOpts::default());
+                if !is_docker {
+                    // 行作用域不保证带整行，安装需要的字段必须按 `${字段}` 显式下传；
                     // 否则 `args.name` 是 undefined，请求会变成 `/store/plugins/undefined/install`。
-                    table["props"]["rowActions"] = json!([kit::action_button(
+                    let mut install = kit::action_button(
                         "${action}",
                         vec![json!({
                             "type": "skiffStoreInstall",
@@ -229,8 +194,25 @@ pub fn store_schema(data: &Value, prefix: &str, scope: &str) -> Value {
                                 "install_note": "${install_note}"
                             }
                         })],
-                        "tonal"
-                    )]);
+                        "tonal",
+                    );
+                    install["visibleOn"] = json!("${show_install}");
+                    let locked = json!({
+                        "type": "button",
+                        "props": { "text": "${action}", "variant": "text", "size": "small", "disabled": true },
+                        "visibleOn": "${show_locked}"
+                    });
+                    let mut uninstall = kit::row_button(
+                        "卸载",
+                        vec![json!({
+                            "type": "skiffStoreUninstall",
+                            "props": { "name": "${name}" }
+                        })],
+                        "danger",
+                    );
+                    uninstall["visibleOn"] = json!("${show_uninstall}");
+                    table["props"]["actionsLabel"] = json!("操作");
+                    table["props"]["rowActions"] = json!([install, locked, uninstall]);
                 }
                 table_body.push(table);
             }
@@ -274,58 +256,6 @@ pub fn store_schema(data: &Value, prefix: &str, scope: &str) -> Value {
         ));
     }
 
-    if !is_docker {
-        let upgrade = data.get("upgrade").cloned().unwrap_or(Value::Null);
-        if !upgrade.is_null() {
-            let mut upgrade_lines = vec![
-                format!(
-                    "当前版本：{}（{}）",
-                    text(&upgrade, "/current"),
-                    text(&upgrade, "/arch")
-                ),
-                format!("目录可用版本：{}", {
-                    let v = text(&upgrade, "/available");
-                    if v.is_empty() {
-                        "无"
-                    } else {
-                        v
-                    }
-                }),
-                format!("渠道：{}", text(&upgrade, "/channel")),
-                format!("最低来源版本：{}", {
-                    let v = text(&upgrade, "/min_from");
-                    if v.is_empty() {
-                        "—"
-                    } else {
-                        v
-                    }
-                }),
-            ];
-            let changelog = text(&upgrade, "/changelog_url");
-            if !changelog.is_empty() {
-                upgrade_lines.push(format!("更新说明：{changelog}"));
-            }
-            let note = text(&upgrade, "/note");
-            if !note.is_empty() {
-                upgrade_lines.push(note.to_string());
-            }
-            body.push(kit::detail_lines("内核升级通道", upgrade_lines));
-            let mut actions = Vec::new();
-            if flag(&upgrade, "/can_download") && !text(&upgrade, "/available").is_empty() {
-                actions.push(kit::action_button(
-                    &format!("下载升级包 {}", text(&upgrade, "/available")),
-                    vec![json!({ "type": "skiffUpgradeDownload",
-                           "props": { "version": text(&upgrade, "/available") } })],
-                    "tonal",
-                ));
-            }
-            if !actions.is_empty() {
-                body.push(kit::flex(json!({ "gap": 12, "wrap": true }), actions));
-            }
-        }
-    }
-
-    let _ = API_BASE;
     kit::page_with_actions(
         if is_docker {
             "Docker 应用"
@@ -335,7 +265,7 @@ pub fn store_schema(data: &Value, prefix: &str, scope: &str) -> Value {
         if is_docker {
             "目录里的 Docker 应用模板"
         } else {
-            "已验证插件目录与内核升级"
+            "已验证插件目录"
         },
         Vec::new(),
         body,
@@ -375,14 +305,20 @@ mod tests {
                     "installable": true,
                     "action": "install"
                 }]
-            }],
-            "upgrade": null
+            }]
         });
         let schema = store_schema(&data, "/p", "plugins");
         let text = serde_json::to_string(&schema).unwrap();
         assert!(text.contains("\"name\":\"${name}\""), "{text}");
         assert!(text.contains("\"version\":\"${version}\""), "{text}");
         assert!(text.contains("\"type\":\"skiffStoreInstall\""), "{text}");
+        // 卸载按钮与安装按钮按行字段互斥显隐。
+        assert!(text.contains("\"type\":\"skiffStoreUninstall\""), "{text}");
+        assert!(text.contains("\"visibleOn\":\"${show_install}\""), "{text}");
+        assert!(
+            text.contains("\"visibleOn\":\"${show_uninstall}\""),
+            "{text}"
+        );
         // 行按钮文案随条目状态在「安装 / 升级」之间切换。
         assert!(text.contains("\"text\":\"${action}\""), "{text}");
     }
@@ -401,8 +337,7 @@ mod tests {
             "page": 2,
             "pages": 3,
             "total": 60,
-            "sections": [],
-            "upgrade": null
+            "sections": []
         });
         let schema = store_schema(&data, "/p", "plugins");
         let text = serde_json::to_string(&schema).unwrap();
@@ -424,8 +359,7 @@ mod tests {
             "page": 1,
             "pages": 1,
             "total": 0,
-            "sections": [{ "title": "插件", "hint": "", "installable": false, "items": [] }],
-            "upgrade": null
+            "sections": [{ "title": "插件", "hint": "", "installable": false, "items": [] }]
         });
         let schema = store_schema(&data, "/p", "plugins");
         let text = serde_json::to_string(&schema).unwrap();
@@ -442,8 +376,7 @@ mod tests {
             "page": 1,
             "pages": 1,
             "total": 0,
-            "sections": [],
-            "upgrade": null
+            "sections": []
         });
         let schema = store_schema(&data, "/p", "docker_apps");
         let text = serde_json::to_string(&schema).unwrap();

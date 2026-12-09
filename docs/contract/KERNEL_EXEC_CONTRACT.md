@@ -370,9 +370,9 @@ stdin 用于投递密码 / 私钥 / `.pgpass` 等敏感内容——**进内存�
 | 通道（argv 拼接、`--` 分隔、透传、两种模式默认值一致、超时文案） | `crates/host/src/lib.rs`（6 例） |
 | 内核侧执行封装（作业日志、错误翻译、不替调用方结算） | `crates/app/src/host.rs`（3 例） |
 | 内核命令作业（提交 / 审计 / 结算 / 归属） | `crates/app/src/host.rs` 的 `kernel_exec_settles_the_job_and_audits` |
-| 计划任务的命令动作走 exec（作业成对出现、平台分支断言） | `crates/app/src/tasks.rs` 的 `site_backup_runs_through_an_exec_job` |
+| 计划任务的命令动作走 exec（作业成对出现、平台分支断言） | `crates/app/src/tasks/tests.rs` 的 `site_backup_runs_through_an_exec_job` |
 | 作业生命周期（提交/阶段/日志/取消/重启收尾） | `crates/app/src/jobs.rs`（7 例） |
-| 打包期收口（`bin:` 形式与包装器） | `crates/pkgfmt/src/manifest.rs` 的 `validate_resource_shapes` |
+| 打包期收口（`bin:` 形式与包装器） | `crates/pkgfmt/src/manifest/validate.rs` 的 `Manifest::validate`（`bin:` 分支） |
 | 路由稳定性 | `crates/wire/src/lib.rs` 的 `route_table_is_stable` |
 | 轻量通道（timeout 夹取、审计 detail、每插件信号量） | `crates/core/src/kernel/exec.rs`（3 例：`light_timeout_*` / `light_audit_detail_*` / `light_permits_*`） |
 | SDK 轻量调用（路由、请求体、非零退出不是 Err） | `crates/sdk/src/lib.rs` 的 `host_exec_light_posts_to_light_route` |

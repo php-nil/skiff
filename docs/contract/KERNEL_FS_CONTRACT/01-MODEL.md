@@ -31,8 +31,8 @@
 | 授权根必须是绝对路径、无 `..`；创建看父目录、读取看目标 | `crates/plugin/src/fsgrant.rs:75-124` |
 | 删除禁止删授权根本身；改名禁止覆盖目标、禁止在 `data/` 与宿主路径间搬运 | `crates/plugin/src/capability.rs` 的 `fs_remove` / `fs_rename` |
 | 官方插件按需申请 verbs（`guard` read/write/list、`monitor` read/list、`sources` read/write、`testkit` read/list），按 256 KiB 分页读写 | `plugins/guard/manifest.toml:32-33`、`plugins/monitor/manifest.toml:29-30`、`plugins/sources/manifest.toml:29-30`、`plugins/testkit/manifest.toml:23-24` |
-| 内核站点页只有**只读**目录浏览（`?tab=dir`），无写入接口 | `crates/app/src/sites.rs:331-349,770-812` |
-| 站点删除是整目录 `remove_dir_all`，没有回收站 | `crates/app/src/sites.rs:2523-2558` |
+| 内核站点页只有读模型（`TABS` 五个 tab 都是读 + schema 表单），无直接文件写入接口 | `crates/web/src/handlers/ui/site_page.rs` |
+| 站点删除是整目录删除（`remove_tree_kernel`），没有回收站 | `crates/app/src/sites/crud/site.rs` 的 `delete_site` |
 | 审计表只有 `ts/actor/ip/action/target/result/detail` | `crates/store/src/model.rs:28-38`、`crates/store/src/db/audit.rs:7-24` |
 | 无 `copy` / `stat` / 分页流式（仅 offset/max_bytes）/ 路径锁 / 配额 / 回收站 | 全仓搜索无对应实现 |
 
@@ -68,12 +68,12 @@
   3. 现行实现中 `plugin::capability::has_perm` 就是精确匹配——本条规定是把既有行为写成契约，不改变任何运行时判定。
   （对照：`ftp` / `firewall` 允许 `<cap>:*`，因为它们的动作集合固定且都不触碰任意路径。判定入口统一为 `skiff_model::Grant::permits` / `permits_wildcard`。）
 
-**内核自身也是主体，不是例外。** 站点 vhost、证书、`daemon.json` 这些写入由内核发起，没有「谁是授权方」的问题，但同样必须留痕——否则「谁在什么时候改了系统配置」就答不上来。落点是 `AdminFs::write_kernel` / `remove_kernel`（`crates/app/src/admin_fs.rs`）：
+**内核自身也是主体，不是例外。** 站点 vhost、证书、`daemon.json` 这些写入由内核发起，没有「谁是授权方」的问题，但同样必须留痕——否则「谁在什么时候改了系统配置」就答不上来。落点是 `AdminFs::write_kernel` / `remove_kernel`（`crates/app/src/admin_fs/mod.rs`）：
 
 - 走**同一个** `Fs` 实例：同一套临时文件 + rename 原子替换、同一份路径代数、同一张 `audit` 表；
 - 主体固定 `Principal::kernel("system")`（= 无授权根限制 + 受保护写 + **可写内核受保护前缀**）——**这是 `system` 独有的**，管理员与插件都拿不到；内核维护自己的 `config.toml` 与 `data/` 必须能写，否则面板保存设置与启动期写回 `entry_prefix` 会被自己的守卫拒掉；
 - `remove_kernel` 一律 `permanent=true`：系统配置删掉就删掉，进回收站只会让「删了但还在」误导排障；
-- 业务模块**不得**直接 `std::fs::write` / `remove_file` / `rename`；`cargo run -p xtask -- check-channel` 把这条做成 CI 闸门——只放行 `xtask` 白名单 `FS_WRITE_ALLOWED` 登记的例外（白名单现为空——原 C15 的 `catalog/mod.rs` 2 处流式下载已于 2026-11-27 迁回 `write_kernel_mode` 通道），新增文件或超出登记处数即失败。
+- 业务模块**不得**直接 `std::fs::write` / `remove_file` / `rename`；`cargo run -p xtask -- check-channel` 把这条做成 CI 闸门——扫描面覆盖 `crates/app/src` 与 `crates/web/src`，只放行 `xtask` 白名单 `FS_WRITE_ALLOWED` 登记的例外（白名单现为空——原 C15 的 `catalog/mod.rs` 2 处流式下载已于 2026-11-27 迁回 `write_kernel_mode` 通道），新增文件或超出登记处数即失败。
 
 ### 2.2 为什么「插件无限制读写」不成立
 

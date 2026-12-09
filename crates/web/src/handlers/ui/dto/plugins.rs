@@ -1,4 +1,4 @@
-//! 插件与商店：插件列表 / 授权 / 菜单声明、商店条目、升级与安装确认。
+//! 插件与商店：插件列表 / 授权 / 菜单声明、商店条目与安装确认。
 
 #[allow(unused_imports)]
 use super::super::*;
@@ -29,7 +29,6 @@ pub struct PluginItem {
     pub requires: String,
     pub permissions: String,
     pub grants: String,
-    pub ui_path: String,
     pub takedown_note: String,
 }
 
@@ -92,6 +91,16 @@ pub struct StoreItem {
     pub version_count: usize,
     /// 全部版本（降序，逗号分隔）。
     pub versions: String,
+    /// 是否已安装（按插件 id 命中本地记录）。
+    pub installed: bool,
+    pub installed_version: String,
+    pub installed_enabled: bool,
+    /// 已安装状态文案；未安装为「未安装」。
+    pub status_label: String,
+    /// 行操作显隐：安装/升级、卸载、禁用安装。
+    pub show_install: bool,
+    pub show_uninstall: bool,
+    pub show_locked: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -100,18 +109,6 @@ pub struct StoreSectionItem {
     pub hint: String,
     pub installable: bool,
     pub items: Vec<StoreItem>,
-}
-
-#[derive(Debug, Serialize)]
-pub struct StoreUpgradeItem {
-    pub current: String,
-    pub arch: String,
-    pub available: String,
-    pub channel: String,
-    pub min_from: String,
-    pub changelog_url: String,
-    pub note: String,
-    pub can_download: bool,
 }
 
 #[derive(Debug, Deserialize)]

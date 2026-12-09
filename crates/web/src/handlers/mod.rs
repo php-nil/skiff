@@ -27,7 +27,6 @@ use axum::http::request::Parts;
 use axum::response::{Html, IntoResponse, Redirect, Response};
 
 use crate::error::AppError;
-use crate::templates::PageCtx;
 use crate::util::form_first;
 use skiff_app::{AppState, ClientInfo, CurrentUser};
 
@@ -68,50 +67,6 @@ pub fn audit_db(
             "审计写入失败（操作已按原结果继续）"
         );
     }
-}
-
-pub fn page_ctx(state: &AppState, user: &CurrentUser, active: &str) -> PageCtx {
-    let nav_plugins = nav_plugins(state, active);
-    let is_admin = user.can(skiff_model::Permission::Admin);
-    let (flash_notice, flash_error) = match state.take_flash(&user.session_id) {
-        Some(msg) => match msg.kind {
-            skiff_app::FlashKind::Notice => (msg.text, String::new()),
-            skiff_app::FlashKind::Error => (String::new(), msg.text),
-        },
-        None => (String::new(), String::new()),
-    };
-    PageCtx {
-        prefix: state.cfg.entry_prefix.clone(),
-        username: user.user.username.clone(),
-        role: user.role().to_string(),
-        csrf: state.csrf_token(&user.session_token),
-        dev_http: state.cfg.dev_http,
-        version: state.version.clone(),
-        docker_ok: state.docker().available(),
-        must_change: user.must_change_password(),
-        active: active.to_string(),
-        menu: skiff_app::menu::build(state, user, active),
-        is_admin,
-        nav_plugins,
-        flash_notice,
-        flash_error,
-    }
-}
-
-/// 插件页的 `skiff.open` 白名单：**已启用且有 UI 入口**的插件。
-///
-/// DB 读失败或某个 manifest 解析失败时跳过该项（少一条白名单不影响页面渲染，
-/// 坏包也不该拖垮整页）。
-pub fn nav_plugins(state: &AppState, active: &str) -> Vec<crate::templates::PluginNav> {
-    skiff_app::menu::enabled_ui_plugins(state)
-        .into_iter()
-        .map(|p| crate::templates::PluginNav {
-            // 详情页把 active 记作 `plugin:<id>`，其余页面不会命中。
-            active: active == format!("plugin:{}", p.id),
-            id: p.id,
-            label: p.label,
-        })
-        .collect()
 }
 
 pub fn render<T: Template>(t: T) -> Result<Response, AppError> {

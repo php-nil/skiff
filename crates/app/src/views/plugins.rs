@@ -25,8 +25,6 @@ pub struct PluginRow {
     pub signed: bool,
     pub reduced: bool,
     pub running: bool,
-    /// manifest `[[ui]]` 的第一个入口（相对 `ui/` 的路径）；空串表示无 UI。
-    pub ui_path: String,
     /// 已安装版本被服务端撤包/吊销时的提示（来自本地签名索引快照，不触网）。
     pub takedown_note: String,
 }
@@ -41,7 +39,6 @@ pub fn plugin_row(
         .as_ref()
         .map(|m| !m.requires_full_sandbox)
         .unwrap_or(true);
-    let ui = manifest.as_ref().and_then(|m| m.ui.first());
     Ok(PluginRow {
         id: p.id.clone(),
         name: p.name.clone(),
@@ -67,7 +64,6 @@ pub fn plugin_row(
         signed,
         reduced,
         running: false,
-        ui_path: ui.map(|u| u.path.clone()).unwrap_or_default(),
         takedown_note: {
             // 已装版本被撤包时给出明确升级指向：有可安装新版本就报版本号，
             // 没有就说明当前无可装版本（不把用户留到点「安装」才被拒）。

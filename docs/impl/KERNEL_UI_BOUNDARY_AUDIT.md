@@ -1,7 +1,7 @@
 # 内核业务层 ↔ UI 层边界审计（SSR + `/ui/v1` · 未闭环）
 
-> 状态：只读审计（2026-11-14）；**批次 0（拆 `ui_api.rs` → `handlers/ui/*` 及 0.2–0.8 各项）已落地**（见 `docs/changes/2026-11-14.md`）；**2026-11-21 复核**：SSR 页面已随壳页迁移全部下线（`templates.rs` 只剩错误页与插件 iframe 工作台），原「SSR 与 `/ui/v1` 两套编排」类问题随之失效，已删。本文件只保留**未闭环问题、待决策批次与未验证项**。
-> 范围：`crates/web`（`/ui/v1` JSON handler、插件 iframe 工作台）、`crates/app` 命令层、`crates/plugin`/`crates/pkgfmt` 的插件 UI 边界、`crates/web/static` 的壳页与静态资源。
+> 状态：只读审计（2026-11-14）；**批次 0（拆 `ui_api.rs` → `handlers/ui/*` 及 0.2–0.8 各项）已落地**（见 `docs/changes/2026-11-14.md`）；**2026-11-21 复核**：SSR 页面已随壳页迁移全部下线；**2026-12-09**：插件 iframe 工作台已彻底删除，`templates.rs` 只剩错误页。本文件只保留**未闭环问题、待决策批次与未验证项**。
+> 范围：`crates/web`（`/ui/v1` JSON handler）、`crates/app` 命令层、`crates/plugin`/`crates/pkgfmt` 的插件 UI 边界、`crates/web/static` 的壳页与静态资源。
 > 相关契约：[DESIGN.md](../DESIGN.md)（分层与依赖方向）、[URL_CONTRACT.md](../contract/URL_CONTRACT.md)、[SDUI_BUDDING_INTEGRATION.md](../sdui/SDUI_BUDDING_INTEGRATION.md)、[PLUGIN_UI_CONTRACT.md](../contract/PLUGIN_UI_CONTRACT.md)、[MENU_CONTRACT.md](../contract/MENU_CONTRACT.md)。
 
 ## 1. 依赖方向现状
@@ -29,4 +29,3 @@
 
 1. **budding pack 漏文件时的前端行为**：`budding-boot.js` 有 `try/catch`，实际是静默降级还是控制台报错，未实测。
 2. **`KERNEL_API` 版本门覆盖面**：任务门与商店安装走 `api_compatible`；直接 `.wbpkg` 上传安装没有 API 版本校验，是否有启动期兜底未验证。
-3. **插件 iframe 工作台与 `/ui/v1` 的菜单口径**：无 schema 的旧插件走 `plugin_view.html` 时，三级菜单由模板侧装配、壳页由 `/ui/v1/menu` 装配，两条路径未做一致性断言。

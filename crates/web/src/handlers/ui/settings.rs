@@ -426,9 +426,11 @@ pub async fn settings_password_update(
         )
         .map_err(AppError::Internal)?;
     // 首启文件改密成功后删除（与 SSR 改密一致）。
+    // 内核文件写只走 `AdminFs`（`remove_kernel`），不直连 `std::fs`——否则绕开
+    // `skiff-fs` 的审计与路径代数，事后查不到这次删除。
     let initial = state.cfg.data_dir.join("initial-admin.txt");
     if initial.exists() {
-        if let Err(e) = std::fs::remove_file(&initial) {
+        if let Err(e) = state.admin_fs().remove_kernel(&initial) {
             tracing::debug!(path = %initial.display(), error = %e, "删除首启口令文件失败");
         }
     }

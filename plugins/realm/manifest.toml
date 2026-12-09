@@ -25,10 +25,6 @@ memory_limit_mb = 512
 requires_cap_net_bind_service = false
 max_restarts = 3
 
-[[ui]]
-label = "Realm 转发"
-path = "main.html"
-
 # 菜单：工具一级下的单视图 L2（归属见 MENU_CONTRACT/03-SLOTS_SECURITY.md §7.3）。
 [[menu]]
 id = "realm"
@@ -37,8 +33,7 @@ label = "Realm 转发"
 order = 40
 icon = "network"
 view = "main"
-# 原生渲染：没有 schema 时壳页会整页跳到 ?legacy=1 旧 iframe 工作台，
-# 打开插件会掉出面板；随包 schema 让说明页在壳内渲染。
+# 插件没有 RPC 面，说明页完全由随包 schema 在壳内原生渲染。
 schema = "main.json"
 
 # 内核代管配置：值是 JSON 数组字符串（text 字段），壳负责解析与校验。

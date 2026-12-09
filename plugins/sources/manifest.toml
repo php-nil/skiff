@@ -42,10 +42,6 @@ verbs = ["read", "write"]
 capability = "exec"
 verbs = ["run"]
 
-[[ui]]
-label = "软件源"
-path = "main.html"
-
 [[menu]]
 id = "sources"
 parent = "tools"

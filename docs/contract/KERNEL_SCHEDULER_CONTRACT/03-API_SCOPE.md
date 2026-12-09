@@ -39,7 +39,7 @@ trait Scheduler {
 - 插件任务不能指定 `kind=builtin:*`，不能跨插件调用，不能修改 `enabled` 以外的内核字段。
 - `kind` 只由内核维护：manifest `[[task]]` 的 `method` 变化时，内核在升级同步里补 `kind`；
   插件 RPC 传 `patch.kind` 一律拒绝（契约只允许内核改派执行体）。
-- `payload` ≤ 4 KiB（沿用 cron 现有 4 KiB 口径，`plugins/cron/src/main.rs:25,327-341`）。
+- `payload` ≤ 4 KiB（沿用 cron 现有 4 KiB 口径，`plugins/cron/src/`）。
 
 ### 10.3 HTTP 管理面
 
@@ -54,7 +54,7 @@ trait Scheduler {
 | `/ui/v1/tasks/{id}/delete` | POST | Admin + CSRF | 删除 |
 
 - 深链：`/{p}/tasks/schedules`、`/{p}/tasks/schedules/{id}`；超管菜单归属「任务审计」一级（内核页，不占插件槽位）。
-- 插件 UI 深链 `/{p}/plugins/com.skiff.cron/jobs`（cron 若仍无 schema，则由壳页补 `?legacy=1` 打开 iframe），数据来自 scheduler API。
+- 插件 UI 深链 `/{p}/plugins/com.skiff.cron/jobs`，由壳页按随包 schema 原生渲染，数据来自 scheduler API。
 - 所有写操作带 CSRF、审计；错误内联返回，不吞异常。
 
 ## 11. 权限与页面
@@ -86,7 +86,7 @@ trait Scheduler {
 - manifest `[[task]]`：内核在启动装配与 Web 安装/升级成功后按声明种任务；插件卸载（或 manifest 升级后不再声明）时回收 `source=plugin:<id>` 的孤儿任务。种子任务以 `created_by=system:manifest` 标记，只回收这类「内核声明种入」的任务，插件自己经 RPC 建的任务不动。
 - `monitor` 的 `samples.jsonl`：P1 保留历史文件只读展示；新采样由 `sample` 出点进内核缓冲，`execute` 批次**追加**到同一 JSONL 文件，超 480 行压缩回 240 行；不做旧 `samples.json` 数据合并。
 - `guard` 的 `state.json` events：保留；`reconcile` 任务不依赖旧 tick。
-- 站点备份：内置任务 `builtin:site-backup:<域名>`（`crates/app/src/tasks.rs`），打包走 `host.exec` 作业；站点详情页只管开关与计划。恢复（2026-11-21）同样走执行体：预检 → 恢复前快照 → 解包三步，作业目标复用同一 `builtin:site-backup:<域名>`，因此恢复与调度器打包天然互斥。
+- 站点备份：内置任务 `builtin:site-backup:<域名>`（`crates/app/src/tasks/`），打包走 `host.exec` 作业；站点详情页只管开关与计划。恢复（2026-11-21）同样走执行体：预检 → 恢复前快照 → 解包三步，作业目标复用同一 `builtin:site-backup:<域名>`，因此恢复与调度器打包天然互斥。
 
 ## 13. 测试矩阵与失败注入
 

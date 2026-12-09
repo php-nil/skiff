@@ -24,21 +24,21 @@
 | C12 | 隐藏偏好 | 隐藏项不渲染，但保留排序位置 | 集成 |
 | C13 | 布局切换 | 同一菜单键/URL 集合，`data-layout` 变化，结构不变 | 集成 |
 | C14 | 深链 | `/{p}/m/...` 命中正确 L1/L2/L3 当前态 | 集成 |
-| C15 | L3 无 JS | iframe query 含 `menu`/`tab`，`tab` = 视图名，插件可渲染 | 集成/浏览器 |
+| C15 | L3 深链 | 直接打开 `/{p}/plugins/<id>/<view>` 200，壳页按视图名加载 schema 并选中菜单 | 集成/浏览器 |
 | C16 | 槽位失败 | monitor 禁用后概览回退原生健康块；页面 200 | 集成 |
 | C17 | 卸载清理 | 插件删除后菜单消失；`user_prefs` 无该前缀 | 单测/集成 |
 | C18 | 悬停 | hover 不展开；click 才展开；Escape 关闭并还焦点 | 浏览器 |
 | C19 | 窄屏 | ≤860px 折叠；无 hover 浮层；L3 横向滚动 | 浏览器 |
-| C20 | CSP | 菜单页无内联脚本/外链；插件 iframe CSP 仍收紧 | 集成/静态扫描 |
+| C20 | CSP | 页面无内联脚本/外链；全局 CSP 不放松 | 集成/静态扫描 |
 
 ### 8.2 需要补的单测/集成测试方向
 
-- `manifest` 单测：新增字段解析、所有错误码、旧 `[[ui]]` 合成。
+- `manifest` 单测：新增字段解析、所有错误码、旧 `[[ui]]` 仅保留形式校验。
 - 纯函数注册表测试：`builtin + plugin declarations → effective tree`，覆盖 role/gate/hidden/order/merge/uninstall。
 - Web 集成：用临时 DB 种插件记录 + manifest，GET `/{p}`、`/{p}/m/...`，断言 DOM 与当前态。
 - 设置集成：POST 菜单偏好（CSRF）→ 重新 GET 断言顺序/隐藏/布局；越权用户不能改别人。
 - 槽位集成：插件禁用/模拟加载超时 → 回退块；`overview.health` 不破坏原生数据块。
-- 浏览器：桌面上下/左右、窄屏、键盘、hover 不展开、Escape、焦点归还、L3 切换后 iframe URL。
+- 浏览器：窄屏、键盘、hover 不展开、Escape、焦点归还、L3 切换后 URL 与 schema 内容。
 - 安全：恶意 label（HTML）、外部 icon、`target.ui` 越界、伪造 `core` 键、重复键、越权角色。
 
 口径沿用仓库规则：本地只跑 `cargo fmt --all` 与 `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings`（编译级），用例结果以 CI 的 `cargo test --workspace --locked` 为准（`AGENTS.md` §4.3）。
@@ -51,18 +51,18 @@
 
 - 扩展 `skiff-pkgfmt::Manifest`：`[[menu]]` / `[[menu.items]]` / `[[mount]]` 结构 + 校验 + 错误码。
 - 内核新增内置菜单注册表（六 L1、Docker/插件/设置内置 L2；规划项标 `route_available=false`）。
-- 用注册表替换原 `handlers::nav()` 的硬编码（已落地：现由 `skiff_app::menu` 产出、`GET /ui/v1/menu` 下发）；保留旧 `active` → 新键映射；旧 `[[ui]]` 降级。
+- 用注册表替换原 `handlers::nav()` 的硬编码（已落地：现由 `skiff_app::menu` 产出、`GET /ui/v1/menu` 下发）；保留旧 `active` → 新键映射；旧 `[[ui]]` 不再合成。
 - 产出：现有页面仍可打开；导航结构变为六 L1；工具空态可验收；网站内核固定 L2 可验收；所有契约单测通过。
 - 风险：`deny_unknown_fields` 导致旧内核不识别新包（预期）；当前「应用」入口消失需同步测试与文档；旧 active 映射漏项会丢当前态。
 
 ### P2：L3、设置与槽位
 
 - 新增 `user_prefs` 表（schema v2）与菜单设置页 `/settings/menu`。
-- 内核 L3 标签栏 + 规范 URL + iframe `menu/tab` + `skiff.menu` 消息。
+- 壳页 L3 菜单 + 规范 URL + 随包 schema 加载（旧 iframe `menu/tab` 与 `skiff.menu` 消息已删除）。
 - 上下/左右布局（同一 DOM，`data-layout`），窄屏折叠与交互修正（点击展开、无 hover 打开）。
 - monitor 等官方插件声明 L2+L3；monitor 声明 `overview.health` 槽位；概览页接入槽位失败降级。
-- 产出：工具 → 主机监控 → L3 切换 → iframe 内容；排序/隐藏/布局保存生效；概览可显示 monitor 健康槽位。
-- 风险：iframe 状态保持与无 JS 降级；用户偏好合并；槽位加载超时的视觉抖动；CSP 回归。
+- 产出：工具 → 主机监控 → L3 切换 → schema 原生内容；排序/隐藏/布局保存生效；概览可显示 monitor 健康槽位。
+- 风险：整页切换的状态保持；用户偏好合并；槽位加载超时的视觉抖动；CSP 回归。
 
 ### P3：全量迁移与规划项
 
@@ -83,11 +83,10 @@
 - 影响：导航始终是六项；测试要覆盖空态；与旧「应用 0 项隐藏」规则相反，需确认。
 - 若选自动隐藏：六项固定会退化为动态集合，与「一级固定」冲突。
 
-### Q2. L3 切换是同一 iframe 内消息切换，还是每个 L3 独立 iframe/页面？
+### Q2. L3 切换如何实现？
 
-- 推荐：**同一 iframe + `tab` query + `skiff.menu` 消息**；`ui` 不同时才换 `src`。
-- 理由：保留插件内部状态、避免每次切标签重建 iframe、深链仍可用。
-- 影响：插件 UI 必须监听 `skiff.menu` 或读 query；如果插件坚持多 HTML 文件，也能通过 `ui` 字段工作，但状态不保留。
+- **已决（2026-12-09）**：整页打开规范 URL `/{p}/plugins/<id>/<view>`，壳页按视图名加载对应 schema；不再使用 iframe、`tab` query 或 `skiff.menu` 消息。
+- 理由：schema 本身不含插件脚本状态；统一由壳页渲染，避免一套持久 iframe 协议与旧工作台耦合。
 
 ### Q3. 菜单偏好只做按用户，还是管理员需要全局策略/锁定？
 

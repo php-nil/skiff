@@ -6,8 +6,8 @@
 > 一句话结论：`/{p}/plugin/{id}` 是内核渲染的插件信息与管理页；插件只负责 `/{p}/plugins/{id}/<view>` 里的功能内容。
 >
 > **原生化**：插件功能页由**随包 Schema 原生渲染**（`api = "1.3"` 起，`ui/schema/<name>.json`，
-> 安装期静态校验）。没有 schema 的旧视图回落到内核 iframe 工作台，入口是显式 `?legacy=1`；
-> iframe 沙箱、CSP、nonce 与 postMessage 桥接只对这条兼容路径有效，新壳的安全边界见 §4.0。
+> 安装期静态校验）。旧 iframe 工作台与 `[[ui]]` 旧包入口已彻底删除：未声明 schema 的视图
+> 由壳页展示明确错误，不再回落到 SSR / iframe。新壳的安全边界见 §4.0。
 
 ## 1. 路由分工
 
@@ -17,17 +17,17 @@
 |---|---|---|---|
 | `/{p}/plugins/{installed,discover,updates}`、`/{p}/plugins/store` | GET | 内核 | 插件中心（已安装 / 发现 / 可更新 / 商店） |
 | `/{p}/plugin/{id}` | GET | 壳页 | **插件信息与管理页**：数据来自 `GET /ui/v1/plugins/{id}` |
-| `/{p}/plugins/{id}/{view}` | GET | 壳页 / 内核 | **插件功能页**：默认交壳页（有 schema 原生渲染）；`?legacy=1` 才是内核 iframe 工作台 |
+| `/{p}/plugins/{id}/{view}` | GET | 壳页 | **插件功能页**：交壳页读取随包 schema 原生渲染；未声明 schema 的视图展示明确错误 |
 | `/{p}/plugins/{id}/schema/{view}` | GET | 内核 | 返回该视图的随包 schema JSON（`application/json`，`no-store`）；要求 `PluginManage`，与 RPC 同权限；运行期解析失败返回 400（`shape.plugin_schema`） |
-| `/{p}/plugins/{id}/ui/{path}` | GET | 插件 | 托管静态资源（HTML/CSS/JS/图片），带 CSP，不允许目录穿越；legacy iframe 使用；要求 `PluginManage`（与 schema/RPC 同口径） |
 | `/{p}/plugins/{id}/rpc` | POST | 内核代发 | 父页面代发插件 RPC，需要 CSRF 头与管理员权限，逐次审计；成功 `{ result }`，失败统一 JSON 错误信封 |
 
 约定：
 
-- `/{p}/plugin/{id}` **不再承载 iframe**，也不再接受 `?menu=` 选择视图。
-- 功能页的唯一入口是 `/{p}/plugins/{id}/{view}`：默认壳页，`?legacy=1` 是 iframe 工作台。
-- **权限口径**：功能页、schema 端点、`ui/{path}` 静态资源与 `POST /rpc` 一致，均要求 `PluginManage`；不允许「页面只要登录、取数才 403」。
-- 静态段 `ui` / `rpc` / `schema` 优先于 `{view}`；`toggle` / `delete` / `remove` 已改由 `/ui/v1` 承担，仍作为保留字禁止用作视图名（安装期校验）。
+- `/{p}/plugin/{id}` **不承载 iframe**，也不接受 `?menu=` 选择视图。
+- 功能页的唯一入口是 `/{p}/plugins/{id}/{view}`，一律由壳页按 schema 渲染。
+- **权限口径**：功能页、schema 端点与 `POST /rpc` 一致，均要求 `PluginManage`；不允许「页面只要登录、取数才 403」。
+- 插件包内 `ui/` 只再读取 `ui/schema/`；`ui/<view>.html`、`ui/app.js` 等旧 HTML 资源不再托管，`/{p}/plugins/{id}/ui/{path}` 路由已删除。
+- 静态段 `rpc` / `schema` 优先于 `{view}`；`toggle` / `delete` / `remove` 已改由 `/ui/v1` 承担，仍作为保留字禁止用作视图名（安装期校验）。
 - `{view}` 只允许 `[a-z0-9][a-z0-9-]{0,31}`。
 
 ## 2. manifest 声明模型
@@ -43,15 +43,15 @@
 | `[[menu.items]]` | `id` | string | — | L3 稳定局部 id |
 | `[[menu.items]]` | `view` | string | 等于 `id` | 该 L3 的视图名 |
 | `[[menu.items]]` | `schema` | string | — | 该视图的 schema 文件名（相对 `ui/schema/`） |
-| `[[ui]]` | `path` | string | — | 旧包入口 / 插件中心元数据，不参与视图解析（见 §5） |
-| `[[mount]]` | `ui` | string | — | 旧 HTML 槽位文件，直接相对 `ui/`，不经视图映射 |
+| `[[ui]]` | `path` | string | — | **已废弃**：不再参与视图解析，也不再有静态托管；仅保留 manifest 形式兼容 |
+| `[[mount]]` | `ui` | string | — | 旧 HTML 槽位文件（随包保留；当前壳没有通用槽位渲染 API，见 §5） |
 | `[[mount]]` | `schema` | string | — | 槽位 schema 文件名；与 `ui` 二选一 |
 
-视图 → 内容映射（schema 优先；未声明 schema 时才要求 HTML）：
+视图 → 内容映射（只认 schema）：
 
 ```text
 {view} + schema = "x.json" → ui/schema/x.json（壳页原生渲染）
-{view}                     → ui/{view}.html（旧 SSR / iframe）
+{view} 未声明 schema       → 壳页展示「该视图没有随包 schema」
 ```
 
 ### 2.2 校验与错误码
@@ -69,43 +69,44 @@
 | schema 含未知节点、外链、`api`/`url`/`html`、未允许动作或超限 | `MENU_SCHEMA_INVALID` |
 | 旧包无 `[[ui]]` 且无 schema 却声明菜单/槽位 | `MENU_NO_UI_ENTRY` / `MOUNT_NO_UI_ENTRY` |
 
-### 2.3 未知视图与不可见视图
+### 2.3 未知视图与权限
 
-- 请求的 `{view}` 不在有效视图集合内 → **404**，不回退到 `main`。
-- 视图所属 L2 对当前角色不可见（`roles` / `gates`）→ **404**，不渲染后再做 403。
-- 插件未启用 / 不存在 → 404。
-- 有效视图存在但包内文件缺失（正常情况下安装期已拦）→ 404，不返回目录列表。
+- 功能页 `/{p}/plugins/{id}/{view}` 恒为壳页 200；`{view}` 是否可用由 `GET /schema/{view}` 判定。
+- 请求的 `{view}` 不在有效视图集合内 → schema **404**，壳页展示「该视图没有随包 schema」，不回退到 `main`。
+- 插件未启用 / 不存在 → 功能页仍是壳页，schema **404**。
+- 视图对当前角色不可见：功能页、schema 与 RPC 同权限，非管理者 **403**（不会先渲染再处处 403）。
+- 有效视图存在但包内 schema 缺失（正常情况下安装期已拦）→ schema **404**，不返回目录列表。
 
 ### 2.4 示例
 
 ```toml
-api = "1.2"
-
-[[ui]]
-label = "示例面板"
-path = "main.html"
+api = "1.3"
 
 [[menu]]
 id = "panel"
 parent = "tools"
 label = "示例面板"
-view = "main"          # 单视图 L2：ui/main.html，不渲染标签栏
+view = "main"          # 单视图 L2：ui/schema/main.json
+schema = "main.json"
 
 [[menu]]
 id = "jobs"
 parent = "tools"
 label = "任务"
 view = "list"          # L2 默认视图（无 L3 时的唯一视图）
+schema = "list.json"
 
   [[menu.items]]
   id = "list"
   label = "任务列表"
-  view = "list"        # ui/list.html
+  view = "list"
+  schema = "list.json"
 
   [[menu.items]]
-  id = "new"
-  label = "新建任务"
-  view = "new"         # ui/new.html
+  id = "detail"
+  label = "任务详情"
+  view = "detail"
+  schema = "detail.json"
 ```
 
 ### 2.5 Schema 视图
@@ -209,62 +210,24 @@ view = "list"          # L2 默认视图（无 L3 时的唯一视图）
 - **限额**：单文件 128 KiB、节点 512、嵌套 16 层、字符串 8 KiB、数据源 8 个。
 - 组件缺失时不自造渲染，记入上游清单并给占位。
 
-- **托管静态资源要求登录**：`GET /{p}/plugins/{id}/ui/{path}` 与 schema / RPC 同口径要 `PluginManage`；插件 UI 只由已登录面板页以 iframe 加载，同源子资源请求自带会话 Cookie，插件 SDK 无匿名加载依赖。
+- **托管静态资源已删除**：`GET /{p}/plugins/{id}/ui/{path}` 与 `plugin_view.html` 随旧工作台一并移除；插件包内只再读取 `ui/schema/`。
 
-### 4.1 iframe 工作台沙箱与 CSP（legacy，仅 `?legacy=1`）
+### 4.1 页面级标题
 
-内核仍为该工作台渲染外框（`plugin_view.html`），插件内容在 iframe 中：
-
-```html
-<iframe sandbox="allow-scripts allow-modals allow-forms"
-        src="/{p}/plugins/{id}/ui/{view}.html?nonce=...&menu=<l2-key>&tab=<view>">
-```
-
-- **不授予** `allow-same-origin`：iframe 为 opaque origin，拿不到面板 Cookie，也不能读写父页面 DOM。
-- `allow-forms` 允许插件内表单提交（仍受 `form-action 'none'` 限制，不会跳出沙箱发请求）。
-- `allow-scripts` 允许插件运行自身脚本；脚本只能从包内加载。
-- 每次打开生成一次性 `nonce`，父页面只代发携带该 nonce 的 `skiff.rpc`。
-
-托管响应头（`PLUGIN_UI_CSP`）：
-
-```text
-default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline';
-img-src 'self' data:; connect-src 'none'; form-action 'none'; base-uri 'none';
-object-src 'none'; frame-ancestors 'self'
-```
-
-- 禁止内联 `<script>`、外部脚本、外链样式、`fetch/XHR/WebSocket`。
-- 主题只能通过 `postMessage` 跟随父面板（`skiff.theme` / `skiff.theme.request`），不读 `localStorage` 作为唯一来源。
-- 高度：插件主动上报 `{ type: "skiff.height", nonce, height }`；父页面只接受带 `data-workbench-frame` 的工作台 iframe（固定槽位不受影响），把高度裁剪到 320–20000px 后写入 iframe。旧包不发消息时维持 CSS 默认 `70vh` / 最小 360px，由外层滚动。
-- 加载占位：工作台 iframe 与面板使用 `--plugin-frame` 主题底色，加载阶段不出现白屏/黑屏闪烁；插件自身仍以缺省深色渲染，收到 `skiff.theme` 后切换。
-- 切换 L3 或 `ui` 文件时父页面清空上报高度，等新页面重新上报。
-- 跨插件跳转使用 `skiff.open`，目标必须在父页面 `data-plugins` 白名单（已启用且有 UI 入口）内。
-
-### 4.2 页面级标题
-
-**页面级标题（插件名 + 视图名）由内核单一提供，插件不得渲染。** 父页面已经画好标题与 L3 标签栏，插件页内再写 `<h1>插件名 · 视图名</h1>` 只会重复。
-
-- 插件只保留**区块小标题**（`<h2>` / `<h3>`、卡片标题、表头）与功能说明文字。
-- 第三方插件如确需保留自己的页面标题，必须标记 `data-plugin-title`；内核托管 HTML 时会在 `</head>` 前注入规则 `[data-plugin-title]{display:none!important}`，在 iframe 内统一隐藏。
-- 内核只认显式标记，**不做**「隐藏第一个 h1」这类启发式，避免误伤区块小标题。
-- 该抑制由内核在 `plugin_ui` 托管层注入，覆盖所有 `.html` 资源；CSS / JS / 图片等非 HTML 资源不注入。
+**页面级标题（插件名 + 视图名）由内核壳页单一提供，插件不得渲染。** 旧 HTML 页面与标题抑制注入已随 iframe 工作台删除；schema 视图只渲染壳页给出的标题与内容区块。
 
 ## 5. 旧包兼容
 
-| 旧包形态 | 新语义 |
+旧 iframe 工作台与 `[[ui]]` 合成已**彻底删除**：
+
+| 旧包形态 | 当前行为 |
 |---|---|
-| 只有 `[[ui]]`，无 `[[menu]]` | 合成 L2 `legacy`；默认视图 `main` 指向第一条 `[[ui]].path`（老包通常是 `ui/index.html`） |
-| 多条 `[[ui]]` | 第一条 → `main`；其余 → `legacy-2`、`legacy-3`… 作为 L3，各自 `path` |
-| 旧深链视图名 `legacy`（`/{p}/plugins/{id}/legacy?legacy=1`） | 升级为声明式后落到首个可见 L2，不 404 |
-| 新包声明 `[[menu]]` | `[[ui]]` 不再参与视图解析；`[[ui]].path` 仅用于插件中心元数据 |
-| `api = "1.3"` 且视图声明 `schema` | 壳页原生渲染 schema；同名 HTML 仍可经 `?legacy=1` 打开，但不是面板入口 |
-| `api <= "1.2"` | 继续 HTML + iframe：功能页只能在显式 `?legacy=1` 下打开（壳页 schema 404 时自动回跳） |
+| 只有 `[[ui]]`，无 `[[menu]]` | 不进入导航；没有可声明的 schema，功能页无法打开 |
+| 旧深链视图名 `legacy` | 404 |
+| `api <= "1.2"` | 不再提供 HTML + iframe 兜底；官方包均已升级到 `api = "1.3"` + 随包 schema |
+| 声明 `[[menu]]` 但视图没有 schema | 壳页展示「该视图没有随包 schema」，不回跳 |
 
-**何时废弃 `ui/index.html`**
-
-1. 当前阶段（`api <= 1.1` 的包）继续支持 `ui/index.html`，内核按 `main` 回落。
-2. 官方 6 插件 + testkit（7 个包）已全部迁移到 `ui/schema/<view>.json`（`api = "1.3"`）；同名 `ui/<view>.html` 仅保留给 legacy SSR（`?legacy=1`）继续验证 iframe 沙箱与 postMessage 桥，不再作为面板内入口。新包不得再以 `index.html` 作为默认视图。
-3. 当内核声明不再兼容 API 1.x（`SUPPORTED_API_MAJOR` 移除 1）时，同步删除 legacy `[[ui]]` 合成与 `main → index.html` 回落；届时安装期直接拒绝旧包。
+`ui/<view>.html` 仅作为历史包内容保留说明，不再被内核托管或路由；新包只应交付 `ui/schema/<view>.json`。
 
 ## 6. 与菜单契约的衔接
 
@@ -276,7 +239,7 @@ object-src 'none'; frame-ancestors 'self'
 
 上述内容一律以 [`docs/contract/MENU_CONTRACT.md`](MENU_CONTRACT.md) 为准。本文只增加两项约束：
 
-1. L3 的 `tab` 参数值是**视图名**，不再是任意字符串。
+1. L3 视图由 URL 路径里的**视图名**直接定位，不再有 `tab=` 参数。
 2. 插件功能页存在规范的 `/{p}/plugins/{id}/{view}` 路由，与 `/{p}/m/...` 深链等价。
 
 ## 7. 测试矩阵
@@ -285,19 +248,16 @@ object-src 'none'; frame-ancestors 'self'
 |---|---|---|---|
 | U1 | 信息页字段 | 含标识、版本/API、运行状态、指纹、签名、沙箱、能力、权限、授权、互操作、关联菜单、日志入口 | 集成 |
 | U2 | 信息页动作 | 含 `toggle` / `remove` 表单与 `next` 回跳；停用后无「打开功能界面」 | 集成 |
-| U3 | 信息页不嵌 iframe | 无 `data-workbench-frame` | 集成 |
+| U3 | 信息页不嵌 iframe | 无 `data-workbench-frame`、无 `iframe` | 集成 |
 | U4 | 规范功能页（schema） | `/{p}/plugins/{id}/main` 200；壳页加载 `schema` 并渲染，无 iframe | 集成 |
-| U15 | 旧 HTML 功能页（legacy） | 未声明 schema 的视图 `?legacy=1` 200，iframe 为 `ui/main.html` | 集成 |
 | U16 | schema 安全 | 外链 / `api` / 未知节点 / 未允许动作 / 超限在安装期失败；`GET /schema/{view}` 无权限 403、未知视图 404 | 单测/集成 |
-| U17 | 权限一致 | 功能页、schema、旧 SSR 深链与 RPC 对同一角色结论一致 | 集成 |
-| U5 | 多视图 | `/{p}/plugins/{id}/check` 200，标签栏含 `main/check/group`，`tab=check` | 集成 |
+| U17 | 权限一致 | 功能页、schema 与 RPC 对同一角色结论一致 | 集成 |
+| U5 | 多视图 | `/{p}/plugins/{id}/check` 200；壳页按 `menu.items` 渲染三级菜单并选中 `check` | 集成 |
 | U6 | 单视图 | 无 L3 时 200 且不渲染标签栏；深链 `/<l2>/<l2-view>` 可用 | 集成 |
-| U7 | 未知视图 | 404，不回退 `main` | 集成 |
-| U8 | 角色不可见视图 | 404 | 集成 |
-| U9 | 旧包回落 | 只有 `[[ui]].path=index.html` 时 `/main` 加载 `ui/index.html`，无标签栏 | 集成 |
+| U7 | 未知视图 | 壳页 200，但 schema 请求 404 后展示「该视图没有随包 schema」，不回退 `main` | 集成 |
+| U8 | 角色不可见视图 | viewer 访问功能页 403 | 集成 |
 | U10 | `view` 声明校验 | 非法/重复/文件缺失在安装期失败 | 单测 |
-| U11 | 槽位 | 旧 SSR 概览的 `overview.actions` 渲染，`data-slot` / nonce 正确；新壳目前只原生渲染 `overview.health`（走插件 RPC），`actions` / `side` 未接 | 集成 |
+| U11 | 槽位 | 当前壳没有通用槽位渲染 API；旧 `[[mount]]` 只保留 manifest 形式 | 说明 |
 | U18 | 测试台 schema | testkit 三个视图 `/main` `/check` `/group` 由壳页原生渲染（无 iframe），三级菜单来自 `menu.items`；`/single` 无三级菜单；`inspect` 动作能把成功与失败分支的原始响应摊开 | 集成/人工 |
-| U12 | 主题与 CSP | 插件 HTML/JS 含主题监听；CSP 无 `connect-src` 放行、无外链、无内联 script | 静态扫描 |
-| U13 | 停用/卸载同步 | 菜单、槽位、功能入口消失；信息页仍可访问以恢复/卸载 | 集成 |
-| U14 | 页面级标题 | 官方/测试插件 `ui/*.html` 无 `<h1>`；托管 HTML 注入 `data-kernel-title-guard`，区块小标题不受影响 | 集成/静态 |
+| U13 | 停用/卸载同步 | 菜单、功能入口消失；信息页仍可访问以恢复/卸载 | 集成 |
+| U14 | 页面级标题 | 壳页统一渲染标题；schema 视图不重复渲染页面级标题 | 集成 |

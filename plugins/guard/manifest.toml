@@ -32,10 +32,6 @@ verbs = ["containers.list", "containers.inspect", "containers.restart"]
 capability = "fs"
 verbs = ["read", "write", "list"]
 
-[[ui]]
-label = "容器守护"
-path = "containers.html"
-
 # 工具 → 容器守护：容器 / 事件两个视图（PLUGIN_UI_CONTRACT §3.2）。
 [[menu]]
 id = "guard"

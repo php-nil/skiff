@@ -841,7 +841,6 @@ async fn ui_session_returns_identity_csrf_and_prefix() {
     assert_eq!(v["data"]["api_version"], "v1");
     assert_eq!(v["data"]["features"]["shell_fallback"], true);
     assert_eq!(v["data"]["features"]["placeholders"], true);
-    assert_eq!(v["data"]["features"]["plugin_iframe"], true);
     // CSRF 与页面写路径同源：sha256(secret:session token)，不新造第二种生成方式。
     assert_eq!(
         v["data"]["csrf_token"],

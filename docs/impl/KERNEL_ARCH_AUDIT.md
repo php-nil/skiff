@@ -1,6 +1,6 @@
 # 内核自身架构体检（七维审计）
 
-> 状态：只留**未处理**项——七维结论、非问题清单、未闭环、搁置项、未验证项。已处理条目随处理完即删，过程与判据见 `docs/changes/`。最近复核 2026-12-05。**编号不回收**：`C` 系列收口即删故有跳号，`N` 系列一旦登记永久占用（防重复讨论）。  
+> 状态：只留**未处理**项——七维结论、非问题清单、未闭环、搁置项、未验证项。已处理条目随处理完即删，过程与判据见 `docs/changes/`。最近复核 2026-12-08。**编号不回收**：`C` 系列收口即删故有跳号，`N` 系列一旦登记永久占用（防重复讨论）。  
 > 范围：`crates/`（18 crate）、`xtask/`、`tools/skiff-server`；不含前端/模板/静态资源实现细节，不逐个点评官方插件，但插件**体系**（manifest、签名、Supervisor、能力面划分）在范围内。  
 > 关系：[ARCH\_REVIEW.md](../archive/ARCH_REVIEW.md) 是历史六轮审查（只读存档）；[KERNEL\_UI\_BOUNDARY\_AUDIT.md](KERNEL_UI_BOUNDARY_AUDIT.md) 是内核↔UI 边界专项。  
 > 方法：逐 crate 读 `Cargo.toml` 与模块树、按关键词定位并核对源码；本地只跑编译级门禁（`fmt` / `clippy` / `xtask check-channel`），行为用例以 CI 为准；行数与体量一律取 **HEAD**。
@@ -9,11 +9,11 @@
 
 基线事实：无依赖环（`app`/`web`/`core` 单向）、全仓无 Cargo feature 开关、生产路径 `unwrap/expect` 均在不变量之后、零 `TODO`/`FIXME`、未闭环问题 **0**。
 
-**总判断：分层与防错纪律良好。** 四项单一来源（插件↔内核协议 `skiff-wire`、TOFU `plugin::trust::resolve`、动词→Docker `Docker::execute`、角色→权限 `skiff_model::Permission`）与分层禁令在最近三轮全量复扫中零违规；内核文件写通道已收口（`xtask check-channel` 白名单 0 文件 0 处）；能力面 HTTP 形状全部归位 `core`，`plugin` 不依赖 HTTP 框架；两个易复发的「第二份清单」已固化单一来源：`RUNTIME_INDEX_KINDS` 在 `skiff-server` 的 `build.rs`，审计分类命名空间在 `skiff_model::AuditCategory`。
+**总判断：分层与防错纪律良好。** 四项单一来源（插件↔内核协议 `skiff-wire`、TOFU `plugin::trust::resolve`、动词→Docker `Docker::execute`、角色→权限 `skiff_model::Permission`）与分层禁令在最近三轮全量复扫中零违规；内核文件写通道已收口（`xtask check-channel` 白名单 0 文件 0 处，扫描面覆盖 `crates/app/src` 与 `crates/web/src`）；能力面 HTTP 形状全部归位 `core`，`plugin` 不依赖 HTTP 框架；两个易复发的「第二份清单」已固化单一来源：`RUNTIME_INDEX_KINDS` 在 `skiff-server` 的 `build.rs`，审计分类命名空间在 `skiff_model::AuditCategory`。
 
 | 维度        | 结论                    | 关键证据                                                                                                                                                                                                                                          |
 | --------- | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1 模块划分    | **合理，无过热文件**          | 2026-12-05 拆分后最大文件：`catalog/service.rs` 810、`catalog/sync.rs` 585、`catalog/view.rs` 416、`supervisor.rs` 974（含测试，体已拆出 `supervisor/{spawn,output}.rs`）；`menu/` 目录 7 文件（最大 `decl.rs` 623 行）；`ui/dto/` 按域拆 13 文件；`store/src/db.rs` 已拆为连接/迁移驱动/DDL/用例 |                                    |
+| 1 模块划分    | **无 1000+ 行生产文件** | 2026-12-05 生产代码（剔除 `tests.rs` 与 `#[cfg(test)]`）最大单文件：`app/sites/spec.rs` 946、`sdk/src/lib.rs` 924、`app/sites/runtime/jobs/extension.rs` 890、`fs/src/ops/mutate.rs` 827、`web/handlers/ui/files.rs` 821；第二 workspace 最大 `plugins/cron/src/ops.rs` 349。原 22 份 1000+ 行文件（`crates/` 17 + `plugins/` 5）已按单一关注点拆为目录（`.rs` → `dir/`，纯移动、行为零改动、对外 `pub` 接口不变），拆分清单见 `docs/changes/2026-12-05.md` |
 | 2 职责边界    | **主线清楚，靠命名与注释维持**     | `app` 不含表现层；`/ui/v1` 行装配读 `app/src/views/*`；`web` 无 `state` 别名                                                                                                                                                                                |
 | 3 依赖关系    | **无环、无 feature 分叉**   | 依赖表见 `docs/sections/08-engineering.md`；`app` 仅对 `tools/skiff-server` 有 dev-dependency                                                                                                                                                         |
 | 4 复用性     | **主要重复已收口**           | 宿主机执行→`skiff_host`；权限通配→`Grant::permits`；路径代数→`skiff_model::path`；签名协议→`skiff-sign`；插件生命周期→`app/commands/plugin.rs`；列表分页→`ui::paginate`；UI 输出端六件→`ui/schema_kit.rs`；百分号编码→`web/util.rs::encode_uri_component`；容量格式化→`web/util.rs::human_size` |
@@ -47,7 +47,7 @@
 | N20 | `model` 含 path.rs/exec.rs/verb.rs 非纯数据                                                         | 路径代数只在 model 是 AGENTS.md §4.1 有意设计；model 零内部依赖                              |
 | N21 | `model/src/scope.rs` 与 `fs/src/subject.rs`/`plugin/src/fsops.rs` scope 同名                      | token scope vs 文件系统路径 scope，无语义歧义                                           |
 | N22 | `store/src/db/` 子模块拆分依据不一致                                                                     | 每处不一致都有领域理由（按表/按业务域/按执行车道）                                                  |
-| N23 | `core/src/commands.rs` 含站点属主对齐等业务                                                              | core 是可执行 crate（无 lib target），CLI 命令天然在此                                    |
+| N23 | `core/src/commands/` 含站点属主对齐等业务                                                              | core 是可执行 crate（无 lib target），CLI 命令天然在此                                    |
 | N24 | `sdk/src/bin/skiff-plugin.rs` pack/stamp 与 pkgfmt 重叠                                           | SDK CLI 面向插件作者，pkgfmt 是内核侧库；复用而非复制                                          |
 | N25 | `skiff-server::HttpUpstream` 与 `app::UreqTransport` 各封装一份 ureq                                 | 需求形状不同（上游版本 vs 条件 GET），分属发布工具与内核装配层                                         |
 | N26 | 展示文案分三处（views 预拼 / labels 纯枚举 / handler 状态文案）                                                  | **已决策口径**（AGENTS.md §4.1），统一无行为收益；仅当出现第二消费方或改漏时才立项                          |
@@ -57,21 +57,20 @@
 | N30 | `commands/store.rs` 与 `commands/upgrade.rs` 各有一个 `cleanup_stale_incoming`                      | 目录与扩展名不同，两行适配 + 业务日志；合并加三参数更绕                                               |
 | N31 | `handlers/ui/mod.rs` 的 `#![allow(unused_imports)]` + 子模块 `use super::*`                        | ui prelude 写法，40 子模块头部省十几行；若 ui 子模块降到 10 个以内再改                              |
 | N32 | `routes.rs` 的 `fn enc` 是 `encode_uri_component` 一行包装                                           | 局分别名让调用侧读作 `enc(value)`，不是第二份实现                                             |
+| N33 | 两套签名协议（商店清单 vs 插件包）各自保留签名输入与验签 | `key_id` 已于 2026-12-08 收成 `skiff-sign` 单一来源；验签语义不同（`verify` vs `verify_strict`、弱公钥拒绝、错误类型），不合并 |
+| N34 | 插件侧 `relative_ago`（cron·guard）各一份 | 18 行纯展示格式化，零漂移、无第三份；规则稳定，等第二次变更或第三份再抽；`exec_ok`/`exec_any` 已于 2026-12-08 收进 `plugins/common` |
+| N35 | `app/menu/workbench::plugin_primary_key` 仅测试用 | `workbench_tabs` 已于 2026-12-08 删除；`plugin_primary_key` 由菜单键用例消费，保留观察 |
 
 ## 3. 搁置项（原因与重启条件）
 
 **条件只认可判定的事实**：数字阈值，或已发生的事件（出现第二个消费方、接入第二种传输、实际事故）。满足任一条即做，不必等复审；既改不动条件也不打算做的，直接写「不做」并说清代价。行数取**工作区实测并标注日期**。
 
-| 搁置项                                 | 当前实测（2026-11-28） | 触发线 | 重启条件                                          |
+| 搁置项                                 | 当前实测（2026-12-05） | 触发线 | 重启条件                                          |
 | ----------------------------------- | ---------------- | --- | --------------------------------------------- |
 | **C16** 标识符词法 `[A-Za-z0-9._-]` 七份副本 | —                | —   | ① `sched` 因其它原因需要 `skiff_model`；② 该词法规则需第二次修改 |
-
-
-
-> **已完成项（已删除）**：C8 `menu.rs` 拆分 → ✅ 2026-11-28 完成（2018 行 → `menu/` 目录 7 文件：`mod.rs` 447 / `decl.rs` 623 / `prefs.rs` 206 / `render.rs` 187 / `settings.rs` 194 / `workbench.rs` 410 / `mount.rs` 102，行为零改动，对外 pub 接口完全兼容）；C8 `routes.rs` 正名 → ✅ 2026-11-28 完成（`handlers/ui/routes.rs` 1250 行 → `shell.rs`；模块声明 `mod routes` → `mod shell`、`.merge(routes::router())` → `.merge(shell::router())`；`ui/mod.rs` 的 `pub use dto::*` 降级为 `pub(crate) use dto::*`——crate 内部子模块照常从父级 re-export 取 dto 类型，外部 crate 不再能从 `handlers::ui::SiteItem` 等路径拿到 dto 类型；shell.rs 显式引 `use super::dto::MenuViewData`，budding.rs 测试 include_str 路径同步更新 9 处）；C17 `sites/runtime.rs`/`sites/crud.rs` 拆分 → ✅ 2026-11-28 完成（拆为 `runtime/{mod,jobs,php}` + `crud/{mod,vhost,tls}`，行为零改动，附带修复 6 个已存在的路径错误）；C14 `site_page.rs` SDUI Schema 拆分 → ✅ 2026-11-28 完成（898 行 → `site_page/` 目录 6 文件：`site_page.rs` 237 / `overview.rs` 150 / `config.rs` 140 / `domains.rs` 52 / `ssl.rs` 113 / `backup.rs` 158，按 tab 拆分，`site_btn`/`site_write_action` 提升为 `pub(crate)` 供子模块复用，对外 `pub` 接口 `site_page_schema` / `sites_page_schema` / `site_create_fields` 完全不变，调用方 `sites.rs`、`sites_extra_page.rs` 无需改路径）；C8 已完成部分：`tasks/builtins.rs` 从 tasks.rs 拆出、`runtime_catalog.rs` 归位 `sites/runtime_catalog.rs`、`catalog/store.rs`→`catalog/cache.rs`（消弭「store」三义）。
 
 ## 4. 未验证项
 
 1. **审计写入的实际阻塞概率**：`Db` 的 50ms 等待告警在真实负载下是否触发未采集日志；已验证的是「写库失败必落 `audit-fallback.jsonl`」兜底。
-2. **站点域行数占比**：只按文件归属统计过，未做函数级归属；`runtime_catalog` 已归位 `sites/runtime_catalog.rs`，现属站点域。
+2. **站点域行数占比**：只按文件归属统计过，未做函数级归属；`runtime_catalog` 已归位 `sites/runtime_catalog/`，现属站点域。
 3. **`web` 之外是否还有死依赖**：已由 `audit.yml` 的 `cargo machete` 报告 job 周期性机检（根 workspace 与 plugins/ 各一遍，不拦门，人工甄别宏/测试依赖误报后清理）。

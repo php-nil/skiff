@@ -246,7 +246,7 @@ pub fn container_detail_schema(data: &ContainerDetailData) -> Value {
     }
 
     // 日志只需 DockerRead，与详情读取同权限；终端才需要 DockerExec。
-    let mut actions = vec![kit::link(
+    let mut actions = vec![kit::nav_link(
         "查看日志",
         format!(
             "${{prefix}}/docker/containers/{}/logs",
@@ -254,7 +254,7 @@ pub fn container_detail_schema(data: &ContainerDetailData) -> Value {
         ),
     )];
     if data.can_exec {
-        actions.push(kit::link(
+        actions.push(kit::nav_link(
             "打开终端",
             format!(
                 "${{prefix}}/docker/containers/{}/terminal",
@@ -471,7 +471,7 @@ pub fn container_logs_schema(
     let mut body = vec![kit::flex(
         json!({ "gap": 8 }),
         vec![
-            kit::link(
+            kit::nav_link(
                 "返回容器详情",
                 format!(
                     "${{prefix}}/docker/containers/{}",

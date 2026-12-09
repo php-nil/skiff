@@ -6,9 +6,11 @@
 
 use ed25519_dalek::{Signature, Signer, SigningKey as DalekSigningKey, VerifyingKey};
 use rand::rngs::OsRng;
-use sha2::{Digest, Sha256};
 
 use crate::{PkgError, Result};
+
+/// 密钥指纹与 `skiff-sign` 同源（`sha256(公钥 32 字节)`），不另行实现。
+pub use skiff_sign::key_id_of;
 
 pub const SIG_DOMAIN: &[u8] = b"SKIFF-WBPKG-v1\0";
 
@@ -50,12 +52,6 @@ impl SigningKey {
     pub fn sign(&self, msg: &[u8]) -> Vec<u8> {
         self.inner.sign(msg).to_bytes().to_vec()
     }
-}
-
-pub fn key_id_of(public_bytes: &[u8]) -> String {
-    let mut h = Sha256::new();
-    h.update(public_bytes);
-    hex::encode(h.finalize())
 }
 
 pub fn decode_public_key(public_hex: &str) -> Result<VerifyingKey> {

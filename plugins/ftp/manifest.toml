@@ -94,10 +94,6 @@ verbs = [
 capability = "interop"
 verbs = ["call"]
 
-[[ui]]
-label = "FTP 管理"
-path = "accounts.html"
-
 # 工具 → FTP 管理：账号 / 运行状态两个视图（PLUGIN_UI_CONTRACT §3.2）。
 [[menu]]
 id = "ftp"

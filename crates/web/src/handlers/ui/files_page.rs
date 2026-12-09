@@ -70,6 +70,18 @@ fn row_action_groups() -> (Vec<Value>, Value) {
     )
 }
 
+/// 目录跳转按钮：统一走 `skiffFileOpen(dir=true)`，由壳层改地址并重取数据。
+fn open_dir_button(label: &str, path: &str) -> Value {
+    kit::action_button(
+        label,
+        vec![json!({
+            "type": "skiffFileOpen",
+            "props": { "path": path, "dir": true }
+        })],
+        "text",
+    )
+}
+
 /// 目录页：位置卡（面包屑 + 根）+ 目录内容 + 操作工具栏。
 pub fn files_schema(data: &Value, can_admin: bool) -> Value {
     let path = text(data, "/path");
@@ -82,19 +94,13 @@ pub fn files_schema(data: &Value, can_admin: bool) -> Value {
         ));
     }
 
-    let mut crumbs = vec![kit::link(
-        "根目录",
-        format!("${{prefix}}/files?path={}", encode_uri_component("/")),
-    )];
+    let mut crumbs = vec![open_dir_button("根目录", "/")];
     let mut acc = String::new();
     for seg in path.split('/').filter(|s| !s.is_empty()) {
         acc.push('/');
         acc.push_str(seg);
         crumbs.push(kit::text_line("/"));
-        crumbs.push(kit::link(
-            seg,
-            format!("${{prefix}}/files?path={}", encode_uri_component(&acc)),
-        ));
+        crumbs.push(open_dir_button(seg, &acc));
     }
     let roots = rows(data, "/roots");
     let roots_node = if roots.is_empty() {
@@ -104,15 +110,7 @@ pub fn files_schema(data: &Value, can_admin: bool) -> Value {
             json!({ "gap": 12 }),
             roots
                 .iter()
-                .map(|r| {
-                    kit::link(
-                        text(r, "/label"),
-                        format!(
-                            "${{prefix}}/files?path={}",
-                            encode_uri_component(text(r, "/path"))
-                        ),
-                    )
-                })
+                .map(|r| open_dir_button(text(r, "/label"), text(r, "/path")))
                 .collect(),
         )
     };
@@ -130,16 +128,16 @@ pub fn files_schema(data: &Value, can_admin: bool) -> Value {
         nav.push(kit::action_button(
             "上级目录",
             vec![json!({
-                "type": "navigate",
-                "props": { "url": format!("${{prefix}}/files?path={}", encode_uri_component(&parent)) }
+                "type": "skiffFileOpen",
+                "props": { "path": parent, "dir": true }
             })],
             "tonal",
         ));
     }
     nav.push(kit::action_button("刷新", vec![kit::reload_page()], "text"));
     if can_admin {
-        nav.push(kit::link("回收站", "${prefix}/files/trash"));
-        nav.push(kit::link("配额管理", "${prefix}/files/quotas"));
+        nav.push(kit::nav_link("回收站", "${prefix}/files/trash"));
+        nav.push(kit::nav_link("配额管理", "${prefix}/files/quotas"));
     }
     body.push(kit::card(
         "位置",
@@ -342,10 +340,7 @@ pub fn file_view_schema(data: &Value) -> Value {
     let mut body = vec![kit::flex(
         json!({ "gap": 12 }),
         vec![
-            kit::link(
-                "返回目录",
-                format!("${{prefix}}/files?path={}", encode_uri_component(&parent)),
-            ),
+            open_dir_button("返回目录", &parent),
             kit::action_button(
                 "下载",
                 vec![json!({ "type": "skiffFileDownload", "props": { "path": path } })],

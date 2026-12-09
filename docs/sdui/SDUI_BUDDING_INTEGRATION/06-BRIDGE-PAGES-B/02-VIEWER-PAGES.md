@@ -28,6 +28,6 @@
 - 容器日志：`GET /{p}/docker/containers/{id}/logs` 从旧 SSR SSE 页改为 budding 日志页（尾部快照 + 刷新，不做实时流）；SSE 流只保留在 `GET /{p}/containers/{id}/logs/stream`，供旧 SSR 详情页 `data-src` 跟随。新增 `GET /ui/v1/containers/{id}/logs?tail=`（策略同旧 SSE：`Verb::ContainerLogs` → `DockerRead`；`tail` 默认 500、上限 2000），容器详情新增「查看日志」入口，旧版链接收窄为「资源限制编辑」。
 - 运行环境日志：`GET /{p}/sites/runtimes/{id}/logs` 壳页 + `GET /ui/v1/runtimes/{id}/logs?tail=&schema=true`（Admin，复用 `AppState::runtime_logs`）；入口是详情页的「日志」子视图（§5.14 第二十三批已改为原生页，占位页与 `/runtimes/{id}/logs.json` 旧抽屉接口都已不存在）。
 - 前端统一用 `code` 组件（`language: 'plaintext'`、固定高度、行号、可复制），刷新走页面内容重取（壳不动）；不新增 SSE/WS 契约，也不在前端造分页或流式缓冲。
-- `?legacy=1` 现状：仅插件 iframe 工作台与站点日志旧 SSR 两处保留（前者是插件嵌入兼容，后者是无 JS 兜底）；本轮未新增 legacy 分支。
+- `?legacy=1` 已随插件 iframe 工作台删除；本轮不再保留任何 legacy 页面分支。
 - 验证：`main_flow` 覆盖「页面交壳 + JSON 未认证 401 / 无 Docker 503 / viewer 403 / 实例不存在 400」；无头浏览器实测三个页面（容器日志错误页、运行环境日志错误页、运行环境详情页）均无 iframe、无脚本错误。
 

@@ -28,7 +28,7 @@ plugins/
 │   ├── Cargo.toml          # name = skiff-plugin-guard，[[bin]] name = "plugin"
 │   ├── manifest.toml       # key_id = 64 个 0 的占位（打包时回填）
 │   ├── src/main.rs
-│   └── ui/                 # containers.html / events.html + 随包 schema（默认原生渲染，?legacy=1 才走 iframe）
+│   └── ui/                 # 随包 schema（壳页原生渲染）
 ├── monitor/                # com.skiff.monitor
 ├── cron/                   # com.skiff.cron（调度收归内核：consumes / provides 均为空）
 ├── firewall/               # com.skiff.firewall（firewall 能力面 + provides fail2ban.*）
@@ -41,7 +41,7 @@ plugins/
 
 - crate 名 `skiff-plugin-<x>`；包内可执行名固定 `plugin`（`skiff-plugin pack` 按 `bin/{arch}/plugin` 收）。
 - id 用 `com.skiff.<x>`；版本独立 semver；`api` 按所用特性取最低值（`[[mount]]` 1.1 / `[[menu]]` 1.2 / 随包 schema 1.3，官方插件均已 1.3），内核并行兼容 N-1 主版本。
-- 插件 UI 只经父页面 postMessage 桥取数（`skiff.rpc` / `skiff.rpc.result`），不携带面板凭据、不发同源请求；`[[ui]].label` 直接进主界面顶栏菜单，插件间切换用面板级消息 `skiff.open`（只改地址，不授予能力）。
+- 插件 UI 由壳页加载随包 schema 原生渲染，数据与写操作只经 `POST /{p}/plugins/{id}/rpc`（CSRF + 权限 + 审计），不携带面板凭据、不发同源请求；菜单入口取 `[[menu]]` 声明，旧 `[[ui]]` 顶栏菜单与 `skiff.open` / `skiff.rpc` postMessage 桥已删除。
 - **第三方前端库必须 vendor 进 `ui/`**：插件 UI 的 CSP 是 `script-src 'self'; connect-src 'none'`，CDN 与内联脚本都加载不了。
 - **仓库里不含任何密钥的指纹**：manifest `key_id` 是 64 个 0 的占位，打包时才用 `skiff-plugin stamp --key` 在**临时目录**回填；私钥只在 CI secret 或离线发布机。
 

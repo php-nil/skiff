@@ -86,9 +86,9 @@ manifest 升到 `api = "1.2"` 后，路由契约变为：
 | --- | --- | --- |
 | `GET /{p}/plugin/{id}` | 内核渲染的信息 + 管理页 | 5 个插件均 200；版本/API、签名与指纹、沙箱、授权、启停、卸载、关联菜单、日志入口齐全 |
 | `GET /{p}/plugins/{id}/main` | 默认功能页（`ui/main.html`） | 该行原以 files 插件实测；插件已删除，待随 `sources`（单视图 `main`）复验 |
-| `GET /{p}/plugins/{id}/<view>` | 声明的 L3 视图 | cron `list`/`new`、guard `containers`/`events`、monitor `overview`/`history` 200，标签栏 2 项；testkit `main`/`check`/`group` 200，标签栏 3 项 |
-| `GET /{p}/plugins/{id}/<未知>` | 未知视图 | 404，文案「插件 com.skiff.monitor 不存在视图 nope，或该视图对当前角色不可见」 |
-| `GET /{p}/plugins/{id}/<view>?legacy=1` | iframe 工作台（无 schema 的旧视图） | cron `jobs`/`list`/`new`、testkit `main`/`check`/`single` 全 200 且标签栏项数正确 |
+| `GET /{p}/plugins/{id}/<view>` | 声明的 L3 视图 | cron `list`、guard `containers`/`events`、monitor `overview`/`history` 200，壳页三级菜单项数正确；testkit `main`/`check`/`group` 200 |
+| `GET /{p}/plugins/{id}/<未知>` | 未知视图 | 壳页 200，但 `schema` 请求 404，页面展示「该视图没有随包 schema」 |
+| `GET /{p}/plugins/{id}/ui/<path>` | 旧 iframe 静态资源（路由已删除） | 不再返回插件 HTML/CSS/JS；路径落 SPA 壳页（浏览器 HTML 导航）或 404 |
 
 testkit 实测：`ping` / `state` / `probe` RPC 200；`interop_cron` 200（`jobs:[], ok:true`）；
 `fail` HTTP 400 且文案含 `-32602`；`fs_read /etc/passwd` 400（「内核返回 HTTP 403：路径不在

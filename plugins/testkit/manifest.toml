@@ -53,10 +53,6 @@ capacity_bytes = 4096
 enabled = false
 timeout_secs = 10
 
-[[ui]]
-label = "插件架构测试台"
-path = "main.html"
-
 # 多视图 L2：main / check / group（PLUGIN_UI_CONTRACT §2.1）。
 # 每个视图一个 schema：壳页按 menu.items 渲染三级菜单，插件自己不出标签栏。
 [[menu]]

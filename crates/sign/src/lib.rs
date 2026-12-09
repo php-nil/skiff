@@ -1,9 +1,12 @@
-//! 商店清单签名协议的唯一实现。
+//! 共用 Ed25519 签名原语 + 商店清单签名协议。
 //!
 //! 背景：内核 `app/catalog/verify.rs` 与发布工具 `tools/skiff-server/src/sign.rs`
 //! 曾各写一份 `key_id_of` 与签名输入前缀，靠注释约定一致——这正是 wire 当年
-//! SDK/内核双份漂移的同款模式。这里把「域前缀 + key_id + 签名输入」收成唯一来源，
+//! SDK/内核双份漂移的同款模式。这里把「key_id + 域前缀 + 签名输入」收成唯一来源，
 //! 两侧都从这里取值；协议变更只改这一处。
+//!
+//! `key_id_of` 是域无关的密钥指纹（`sha256(公钥 32 字节)`），`skiff-pkgfmt` 的插件包
+//! 签名也复用它；`SIGNING_DOMAIN` / `signing_input` / 验签仍是商店清单专用。
 
 use ed25519_dalek::{Signature, Verifier, VerifyingKey};
 use sha2::{Digest, Sha256};
@@ -11,7 +14,7 @@ use sha2::{Digest, Sha256};
 /// 签名域前缀（含结尾 NUL）：与其它签名用途隔离，防止跨域复用。
 pub const SIGNING_DOMAIN: &[u8] = b"SKIFF-SERVER-MANIFEST-v1\0";
 
-/// `key_id = sha256(公钥 32 字节)` 的小写十六进制。
+/// `key_id = sha256(公钥 32 字节)` 的小写十六进制；商店清单与插件包共用。
 pub fn key_id_of(public_key: &[u8; 32]) -> String {
     hex::encode(Sha256::digest(public_key))
 }

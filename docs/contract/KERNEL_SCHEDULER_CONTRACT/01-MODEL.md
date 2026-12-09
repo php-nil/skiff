@@ -26,8 +26,8 @@
 | 事实 | 位置 | 影响 |
 | --- | --- | --- |
 | 内核每 30s 巡检一次，按 manifest 的 `cron` 表达式调用插件 `tick` | `crates/core/src/server.rs:111-202` | 分辨率 30s；调度单位是「插件」而不是「任务」，无法表达超时/重试/并发/缓冲 |
-| `cron` 插件自己持有 `jobs.json`、自己判断表达式、自己调 `interop:call` | `plugins/cron/src/main.rs:1-12,189-253` | 计时器在插件里；任务事实源在插件私有文件；内核无法统一审计与保活 |
-| `monitor` 靠 manifest `cron = ["*/5 * * * *"]` 被调 `tick` 后落盘 `samples.json` | `plugins/monitor/manifest.toml:13-14`、`plugins/monitor/src/main.rs:6,119-144` | 采样与落盘耦合在同一 tick；两次执行之间没有内核缓冲 |
+| `cron` 插件自己持有 `jobs.json`、自己判断表达式、自己调 `interop:call` | `plugins/cron/src/` | 计时器在插件里；任务事实源在插件私有文件；内核无法统一审计与保活 |
+| `monitor` 靠 manifest `cron = ["*/5 * * * *"]` 被调 `tick` 后落盘 `samples.json` | `plugins/monitor/manifest.toml:13-14`、`plugins/monitor/src/` | 采样与落盘耦合在同一 tick；两次执行之间没有内核缓冲 |
 | `guard` 每分钟 `tick` 全量列出容器 | `plugins/guard/src/main.rs:3,123` | 有 docker events 时仍做全量对账，缺少「事件为主、定时对账」的分层 |
 | 审计表只有 `actor/ip/action/target/result/detail` | `crates/store/src/model.rs:28-38` | 没有 request id、耗时、重试次数，任务失败定位弱 |
 
@@ -98,7 +98,7 @@
 | `plugin:<id>` | 插件自用 | 卸载插件（删除数据）时级联删除任务 |
 | `system` | 内核自用 | 不随业务对象删除 |
 
-> 推荐：`source` 由内核根据创建入口注入，调用方不可伪造；这与现有 `_interop.caller` 的防伪造口径一致（`plugins/cron/src/main.rs:88-98`）。
+> 推荐：`source` 由内核根据创建入口注入，调用方不可伪造；这与现有 `_interop.caller` 的防伪造口径一致（`plugins/cron/src/`）。
 
 ### 3.3 `schedule`
 

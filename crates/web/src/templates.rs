@@ -1,60 +1,10 @@
 //! askama 模板上下文。模板文件在 `crates/web/templates/`（见 `askama.toml`）。
 //!
-//! 壳页已全部迁到 budding 运行时，内核只剩两类 askama 页面：
-//! 错误页（`error.html`）与插件 iframe 工作台（`plugin_view.html`，页面自带
-//! L3 标签栏，没有 schema 的旧插件视图走它）。
+//! 壳页已全部迁到 budding 运行时，内核只剩错误页（`error.html`）。
 
 use askama::Template;
 
-/// 插件工作台页面共用的头部上下文。
-#[derive(Debug, Clone)]
-pub struct PageCtx {
-    pub prefix: String,
-    pub username: String,
-    pub role: String,
-    pub csrf: String,
-    pub dev_http: bool,
-    pub version: String,
-    pub docker_ok: bool,
-    pub must_change: bool,
-    pub active: String,
-    /// 合并后的三级菜单（固定一级 + 内置二级 + 插件声明 + 用户偏好）。
-    pub menu: skiff_app::menu::PageMenu,
-    /// 是否管理员。
-    pub is_admin: bool,
-    /// 顶栏「插件菜单」：已启用且有 UI 入口的插件（manifest `[[ui]].label` 当菜单名）。
-    /// 同时被插件页当 `skiff.open` 白名单。
-    pub nav_plugins: Vec<PluginNav>,
-    /// 服务端一次性提示：本次渲染消费，用于写操作后的反馈。
-    pub flash_notice: String,
-    pub flash_error: String,
-}
-
-/// 内核升级只读段：当前版本 vs 渠道可用版本，手动下载入口。
-#[derive(Debug, Clone, Default)]
-pub struct UpgradeHint {
-    pub current: String,
-    pub arch: String,
-    /// 渠道里高于当前版本的可用版本；空表示「无可用升级」。
-    pub available: String,
-    pub channel: String,
-    pub min_from: String,
-    pub changelog_url: String,
-    /// 空态/不可下载时的一句提示。
-    pub note: String,
-    /// 是否显示下载按钮（有可用版本、公钥已配置且目录未被拒）。
-    pub can_download: bool,
-}
-
-/// 顶栏里的一条插件菜单项。
-#[derive(Debug, Clone)]
-pub struct PluginNav {
-    pub id: String,
-    pub label: String,
-    /// 当前页是否就是这个插件（`active` 记作 `plugin:<id>`）。
-    pub active: bool,
-}
-
+/// 容器列表一行。
 #[derive(Debug, Clone)]
 pub struct ContainerRowView {
     pub id: String,
@@ -67,13 +17,6 @@ pub struct ContainerRowView {
     pub protected: bool,
     /// 内核托管但缺少保护标签的存量容器（页面提示需重建后生效）。
     pub unprotected_kernel: bool,
-}
-
-#[derive(Debug, Clone)]
-pub struct PluginView {
-    pub id: String,
-    pub name: String,
-    pub running: bool,
 }
 
 /// 站点详情页的备份区块。`task_id` 为空表示尚未建立任务（关闭态）。
@@ -187,48 +130,6 @@ pub struct ComposeProjectView {
     pub managed: bool,
     pub services: usize,
     pub running: usize,
-}
-
-#[derive(Template, Debug, Clone)]
-#[template(path = "plugin_view.html")]
-pub struct PluginViewPage {
-    pub ctx: PageCtx,
-    pub plugin: PluginView,
-    /// 返回插件信息页。
-    pub info_href: String,
-    /// 沙箱 iframe 的 URL（已带 `?nonce=`，跨插件跳转时另带 `&open=`）
-    pub iframe_src: String,
-    pub rpc_url: String,
-    pub nonce: String,
-    /// 允许 iframe 请求跳转的目标插件白名单（逗号分隔的 id），供 `skiff.open` 校验
-    pub nav_plugins: String,
-    /// 工作台标题（声明菜单取 L2 label，否则沿用 `[[ui]].label`）。
-    pub workbench_title: String,
-    /// L3 标签栏；为空表示该页没有三级菜单（单视图 L2 / 老包）。
-    pub tabs: Vec<TabView>,
-    /// L2 稳定键 `plugin/<id>/<l2>`；老包为 `plugin/<id>/legacy`。
-    pub menu_key: String,
-    /// 当前 L3 局部 id；无 L3 时为空，模板按它标记 `aria-current`。
-    pub active_l3: String,
-    /// 当前传给插件的 `tab` 值。
-    pub active_tab: String,
-    /// 当前加载的 `ui/` 相对路径（供 JS 判断是否要切换文件）。
-    pub active_ui: String,
-    pub error: String,
-}
-
-/// 工作台 L3 标签（L3 标签栏由内核渲染，插件只渲染 iframe 内容）。
-#[derive(Debug, Clone)]
-pub struct TabView {
-    pub key: String,
-    pub local: String,
-    pub label: String,
-    pub href: String,
-    pub tab: String,
-    pub ui: String,
-    /// 该标签对应的 iframe URL（已带 nonce/menu/tab）。
-    pub src: String,
-    pub active: bool,
 }
 
 #[derive(Debug, Clone, Default)]

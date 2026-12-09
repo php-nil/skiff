@@ -1,7 +1,7 @@
 # 源管理：软件包源与容器镜像源
 
 > 一句话：**清单是数据，测速是本机此刻的观测，选择权在用户**。三者分开存、分开展示，谁都不替谁下结论。
-> 相关：[RUNTIME_PROVISION_SPEED.md](RUNTIME_PROVISION_SPEED.md)（安装耗时的分层解法）｜[HOST_EXEC_DESIGN.md](../plugin/HOST_EXEC_DESIGN.md)（插件能力边界）｜实现：`crates/app/src/runtime_catalog.rs`、`crates/app/src/docker_daemon.rs`
+> 相关：[RUNTIME_PROVISION_SPEED.md](RUNTIME_PROVISION_SPEED.md)（安装耗时的分层解法）｜[HOST_EXEC_DESIGN.md](../plugin/HOST_EXEC_DESIGN.md)（插件能力边界）｜实现：`crates/app/src/sites/runtime_catalog/`、`crates/app/src/docker_daemon.rs`
 
 ## 1. 前提：为什么"算出结论"这条路不成立
 
@@ -106,7 +106,7 @@
 
 ## 6. UI 形态
 
-一页两卡（apk / registry），由**原生 schema** `ui/schema/main.json` 渲染；旧 `ui/main.html` 只在 `?legacy=1` 时保留，用于 iframe 沙箱/postMessage 桥的兼容验证，不再是面板入口（没有 schema 时壳页会退回 legacy，而 legacy 桥不带 nonce，RPC 永远无响应——表现为「读取中…」）。每表三列：名称、源根/地址、实测。规则：
+一页两卡（apk / registry），由**原生 schema** `ui/schema/main.json` 渲染；旧 `ui/main.html` 与 iframe 兼容入口已删除。每表三列：名称、源根/地址、实测。规则：
 
 - **三态分开**：「未测」是灰字，「不可用」带失败原因，「慢」照常显示速率。什么都不显示等于让用户猜。
 - 每行的实测格必须同时显示**采样字节数与耗时**（`2.98 MB / 0.31 s`），否则缓存命中会被当成带宽。

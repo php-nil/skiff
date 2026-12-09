@@ -33,14 +33,14 @@
 |---|---|---|
 | Web 源码 | 49 个文件、14,675 行 | 不含模板与静态资产 |
 | 处理器 | 164 个 `pub async fn` | 绝大多数是 `/ui/v1` 的 JSON 端点；写路径已拆为「解析 → 命令 → 响应」 |
-| 模板 | 2 个 `.html`、2 个 askama `Template` 结构体 | 只剩错误页与插件 iframe 工作台；壳页由 `handlers::spa` 字符串拼装 |
+| 模板 | 1 个 `.html`、1 个 askama `Template` 结构体 | 只剩错误页；壳页由 `handlers::spa` 字符串拼装，插件 iframe 工作台已删除 |
 | 表单解析 | 0 处 `parse_form`、0 个 `<form>` | 页面级表单提交已随旧 SSR 删除；设置类写入口收 JSON body 后转 `HashMap<String, Vec<String>>` 复用既有校验 |
 | 重定向 / flash | 0 处 `flash_redirect`（重定向+flash 的组合函数已删） | `/ui/v1` 写入口直接返回结果信封；`AppState::push_flash`/`take_flash` 仍保留，只服务设置类写入口的一次性提示 |
 | 审计调用 | Web 3 处、App 17 处 `.audit(...)` | 写审计在命令层；Web 剩余为 panic、会话、任务与作业 |
 | 授权判定 | 4 处 `policy.check`、10 处 `require_permission`、30 处 `user.can`、2 个中间件提取器 | 写路径统一到 `web::authz`；其余用于对象级、读端点与按钮显隐 |
 | 查询参数 | 15 处 `Query<HashMap<String, String>>` | 只读筛选与游标，契约见 URL 契约 §8 |
 | 内联脚本 | 3 个 `<script>` 块（分布在 2 个模板） | 无独立手写页面脚本；壳页与业务全部走 `budding/budding-boot.js` |
-| 静态资产 | `budding/*`（壳页运行时与分包）、`skiff-shell.css`、`theme-init.js`、`form-enter-submit.js`；`skiff.css`/`skiff.js` 仅插件 iframe 工作台在用；`htmx`（2026-11-19）、`files.js`（2026-11-18）、`xterm`（2026-11-19，改由 `budding-terminal` 自带）已删除 | 由 `rust-embed` 打包 |
+| 静态资产 | `budding/*`（壳页运行时与分包）、`skiff.css`（登录/错误页）、`skiff-shell.css`、`theme-init.js`、`form-enter-submit.js`；`skiff.js` 已随插件 iframe 工作台删除；`htmx`（2026-11-19）、`files.js`（2026-11-18）、`xterm`（2026-11-19，改由 `budding-terminal` 自带）已删除 | 由 `rust-embed` 打包 |
 | 菜单模块 | `app/menu.rs`（声明解析、排序、偏好写库）；`web/menu.rs` 兼容层已于 2026-11-19 删除，web 直接消费 `skiff_app::menu` | 菜单树只在这一处产出，`/ui/v1/menu` 是唯一出口 |
 
 ### 1.2 三类归类
@@ -55,7 +55,7 @@
 | 资源读模型字段语义 | `app` 的 `RuntimeView`、`Job` 等 | 业务逻辑 | 内核（字段稳定、无展示语义） |
 | 页面视图模型与格式化 | `web::templates` 的 `*View`、`human_size`、`truncate`、`"—"`/「未知」占位 | 展示逻辑 | SDUI |
 | 状态到样式/文案的映射 | `state_label`、`state_class`（ok/warn/danger/muted）、`type_label` | 展示逻辑 | SDUI |
-| 模板与页面脚本 | 只剩错误页与插件 iframe 工作台两个 askama 模板（页面级 SSR 与 htmx 已删除） | 展示逻辑 | SDUI |
+| 模板与页面脚本 | 只剩错误页一个 askama 模板（页面级 SSR、htmx 与插件 iframe 工作台已删除） | 展示逻辑 | SDUI |
 | 表单控件、字段级错误高亮 | `site_error_text` 把错误映射到字段名 | 展示逻辑 | SDUI（内核只给 `field`） |
 | 重定向、PRG、flash 提示 | `FlashKind` / `FlashMessage`（`skiff-app`，写入口的一次性提示） | 展示逻辑 | SDUI（内核改为直接返回结果） |
 | 导航与菜单渲染、偏好排布 | `app/menu.rs` 的 `build`/`settings_view`/`apply_action` | 展示逻辑（含少量授权） | 声明与授权留内核，渲染归 SDUI |

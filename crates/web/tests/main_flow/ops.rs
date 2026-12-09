@@ -1095,7 +1095,9 @@ fn web_install_progress_has_single_persisted_source() {
             "sites runtime",
             concat!(
                 include_str!("../../../app/src/sites/runtime/mod.rs"),
-                include_str!("../../../app/src/sites/runtime/jobs.rs"),
+                include_str!("../../../app/src/sites/runtime/jobs/extension.rs"),
+                include_str!("../../../app/src/sites/runtime/jobs/install.rs"),
+                include_str!("../../../app/src/sites/runtime/jobs/job.rs"),
                 include_str!("../../../app/src/sites/runtime/php.rs"),
             ),
         ),

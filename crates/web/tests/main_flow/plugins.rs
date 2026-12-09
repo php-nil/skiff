@@ -438,129 +438,6 @@ async fn plugin_confirm_runs_install_as_job_and_reports_success() {
     assert_eq!(poll["data"]["redirect_to"], "/p/plugins", "{body}");
 }
 
-/// 插件功能页的两条 UI 约定（跨插件跳转 + 顶栏插件菜单）：
-/// 1. `?open=` 只作为「定位建议」被清洗后原样透传（控制字符清掉、百分号编码）；
-/// 2. `data-plugins` 白名单只含「已启用且有 UI 入口」的插件——iframe 的
-///    `skiff.open` 只能往这些目标跳，跳转本身不授予任何能力。
-///
-/// 信息页与功能页的拆分见 `docs/contract/PLUGIN_UI_CONTRACT.md`：`/plugin/{id}` 只由
-/// 内核渲染信息与管理，功能界面固定落在 `/plugins/{id}/<view>`。
-#[tokio::test]
-async fn plugin_info_and_view_split_passes_open_hint_and_whitelists_enabled_plugins() {
-    use skiff_store::PluginRecord;
-
-    let h = harness();
-    let token = login(&h.app, "admin", "pw-test-123").await;
-
-    let manifest = |id: &str, label: &str| {
-        format!(
-            r#"id = "{id}"
-name = "{label}"
-version = "0.1.0"
-key_id = "0000000000000000000000000000000000000000000000000000000000000000"
-api = "1.0"
-requires = ["docker"]
-[[permissions]]
-capability = "docker"
-verbs = ["list"]
-[[ui]]
-label = "{label}"
-path = "index.html"
-"#
-        )
-    };
-    let seed = |id: &str, label: &str, enabled: bool| PluginRecord {
-        id: id.into(),
-        name: label.into(),
-        version: "0.1.0".into(),
-        api: "1.0".into(),
-        key_id: "0".repeat(64),
-        manifest: manifest(id, label),
-        enabled,
-        status: if enabled { "enabled" } else { "disabled" }.into(),
-        status_detail: String::new(),
-        active_version: "0.1.0".into(),
-        installed_at: 0,
-        grants: vec![],
-    };
-    // 一个启用、一个停用：后者不得出现在白名单里。
-    h.state
-        .db()
-        .upsert_plugin(&seed("com.example.ui", "示例界面", true))
-        .unwrap();
-    h.state
-        .db()
-        .upsert_plugin(&seed("com.example.off", "已停用界面", false))
-        .unwrap();
-
-    // 信息与管理数据由 `/ui/v1/plugins/{id}` 承载：身份 / 授权 / 管理动作与功能页入口
-    // 在同一份快照里，工作台不嵌信息页。
-    let (status, _, body) =
-        get_ui(&h.app, "/ui/v1/plugins/com.example.ui", Some(&token), None).await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    let v: serde_json::Value = serde_json::from_str(&body).unwrap();
-    let data = &v["data"];
-    assert_eq!(data["can_admin"], true);
-    assert!(data["grants"].is_array(), "{body}");
-    assert_eq!(data["entry_href"], "/p/plugins/com.example.ui/main");
-    assert!(
-        body.contains("/p/plugins/com.example.ui/legacy"),
-        "关联菜单深链必须给出: {body}"
-    );
-    let (status, html) = get_page(
-        &h.app,
-        "/p/plugins/com.example.ui/main?legacy=1&open=%2Fvar%2Fwww%2Fsite%20one",
-        &token,
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK);
-
-    // open 建议按 RFC 3986 百分号编码后进 iframe src
-    assert!(
-        html.contains("open=%2Fvar%2Fwww%2Fsite%20one"),
-        "open 建议应编码后透传: {html}"
-    );
-    // 白名单只含启用的那个插件
-    assert!(
-        html.contains(r#"data-plugins="com.example.ui""#),
-        "白名单应只含已启用且有 UI 的插件: {html}"
-    );
-    // 沙箱属性必须下发：没有它「opaque origin / 不持面板凭据」只是文案。
-    // `allow-forms` 是给插件 UI 的原生表单提交事件（新建目录/跳转对话框），
-    // CSP `form-action 'none'` 仍阻断任何真实导航。
-    assert!(
-        html.contains(r#"sandbox="allow-scripts allow-modals allow-forms""#),
-        "插件 iframe 必须带 sandbox: {html}"
-    );
-    // 壳层导航（顶栏应用菜单）由 budding 壳页负责，工作台宿主页只渲染 L3 标签栏与
-    // iframe：不得再出现旧的顶栏菜单或启停表单。
-    assert!(!html.contains(r#"class="nav-plugin"#), "{html}");
-    assert!(
-        !html.contains(r#"action="/p/plugins/com.example.ui/toggle""#),
-        "工作台不得承载停用/启用动作: {html}"
-    );
-
-    // 控制字符（%0A）必须被清掉，否则会被拼进 URL / 日志
-    let resp = h
-        .app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .uri("/p/plugins/com.example.ui/main?legacy=1&open=%2Fetc%2F%0Apasswd")
-                .header(header::COOKIE, format!("skiff_dev_session={token}"))
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(resp.status(), StatusCode::OK);
-    let html = body_text(resp).await;
-    assert!(
-        html.contains("open=%2Fetc%2Fpasswd") && !html.contains("%0A"),
-        "定位串里的控制字符应被清掉: {html}"
-    );
-}
-
 #[tokio::test]
 async fn uninstall_cleanup_removes_plugin_keys_from_user_prefs() {
     let h = harness();
@@ -593,143 +470,7 @@ async fn uninstall_cleanup_removes_plugin_keys_from_user_prefs() {
     );
 }
 
-/// L3 标签栏由内核渲染，多个标签共用同一个 iframe（`menu` + `tab` 参数）。
-///
-/// 契约：`view` 决定 iframe 加载的包内文件（`ui/<view>.html`），视图名在插件内唯一；
-/// 没有 L3 的 L2 只有隐式主视图，**不渲染**标签栏。
-#[tokio::test]
-async fn l3_tabs_render_share_iframe_and_deep_link() {
-    let h = harness();
-    let manifest = r#"id = "com.example.tabs"
-name = "Tabs Demo"
-version = "0.1.0"
-key_id = "0000000000000000000000000000000000000000000000000000000000000000"
-api = "1.2"
-requires_full_sandbox = false
-[[ui]]
-label = "演示"
-path = "main.html"
-[[menu]]
-id = "sites"
-parent = "sites"
-label = "站点管理"
-order = 10
-icon = "globe"
-roles = ["operator", "admin"]
-view = "main"
-[[menu.items]]
-id = "list"
-label = "站点列表"
-order = 10
-icon = "list"
-view = "list"
-[[menu.items]]
-id = "backup"
-label = "备份"
-order = 20
-icon = "archive"
-view = "backup"
-[[menu]]
-id = "info"
-parent = "sites"
-label = "单视图信息"
-order = 20
-icon = "globe"
-view = "info"
-"#
-    .to_string();
-    seed_declared_plugin(h.state.db().as_ref(), manifest, true);
-    let admin = login(&h.app, "admin", "pw-test-123").await;
-    let viewer = login(&h.app, "viewer", "pw-test-123").await;
-    let base = "/p/plugins/com.example.tabs";
-
-    // 默认 L2：选中第一个可见 L3，iframe 同时带 `menu`（完整稳定键）与 `tab`。
-    let (status, html) = get_page(&h.app, &format!("{base}/sites?legacy=1"), &admin).await;
-    assert_eq!(status, StatusCode::OK);
-    assert!(
-        html.contains(r#"data-menu="plugin/com.example.tabs/sites""#),
-        "{html}"
-    );
-    assert!(
-        html.contains(r#"class="workbench-tabs""#),
-        "应渲染内核 L3 标签栏"
-    );
-    let bar_pos = html.find(r#"class="workbench-tabs""#).unwrap();
-    let panel_pos = html
-        .find(r#"class="panel workbench-panel""#)
-        .expect("工作台内容面板");
-    assert!(
-        bar_pos < panel_pos,
-        "L3 标签栏必须在页面标题区下方、内容面板之外: {html}"
-    );
-    assert!(html.contains(r#"data-local="list""#) && html.contains(r#"data-local="backup""#));
-    assert!(html.contains("tab=list"), "默认取第一个 L3 的 view");
-    assert!(
-        html.contains("/p/plugins/com.example.tabs/ui/list.html?nonce="),
-        "默认 iframe 必须加载 ui/list.html: {html}"
-    );
-    // 标签 href 指向原生视图路由（无 `?legacy=1`）：壳页在 schema 404 时自己补回参数。
-    assert!(
-        html.contains(r#"href="/p/plugins/com.example.tabs/backup""#),
-        "{html}"
-    );
-    let pos = html.find(r#"data-local="list""#).unwrap();
-    let around = &html[pos.saturating_sub(200)..(pos + 700).min(html.len())];
-    assert!(
-        around.contains(r#"aria-current="page""#),
-        "默认应选中第一个 L3: {around}"
-    );
-
-    // L3 切换：视图名直接寻址，iframe 的 tab 跟着变，仍复用同一个 iframe DOM。
-    let (status, html) = get_page(&h.app, &format!("{base}/backup?legacy=1"), &admin).await;
-    assert_eq!(status, StatusCode::OK);
-    assert!(html.contains("tab=backup"), "{html}");
-    assert!(
-        html.contains("/p/plugins/com.example.tabs/ui/backup.html?nonce="),
-        "切换后 iframe 必须换成 ui/backup.html: {html}"
-    );
-    let pos = html.find(r#"data-local="backup""#).unwrap();
-    let around = &html[pos.saturating_sub(220)..(pos + 700).min(html.len())];
-    assert!(
-        around.contains(r#"aria-current="page""#),
-        "备份标签应标记当前态: {around}"
-    );
-    assert_eq!(
-        html.matches("data-workbench-frame").count(),
-        1,
-        "只有一份 iframe"
-    );
-
-    // 不存在的视图直接 404；角色过滤在菜单层完成（不是渲染后 403）。
-    let (status, _) = get_page(&h.app, &format!("{base}/nope?legacy=1"), &admin).await;
-    assert_eq!(status, StatusCode::NOT_FOUND);
-    // viewer 被 `PluginManage` 前置挡住 → 403（与 RPC 同权限），不是视图不存在。
-    // 这里刻意不把权限不足伪装成 404：功能页权限口径必须与对应 RPC 一致。
-    let (status, _) = get_page(&h.app, &format!("{base}/list?legacy=1"), &viewer).await;
-    assert_eq!(status, StatusCode::FORBIDDEN);
-
-    // 无 L3 的 L2：隐式主视图，不渲染标签栏。
-    let (status, html) =
-        get_page(&h.app, "/p/plugins/com.example.tabs/info?legacy=1", &admin).await;
-    assert_eq!(status, StatusCode::OK);
-    assert!(
-        html.contains("/p/plugins/com.example.tabs/ui/info.html?nonce="),
-        "单视图 L2 必须加载 ui/info.html: {html}"
-    );
-    assert!(
-        !html.contains(r#"class="workbench-tabs""#),
-        "无 L3 时内核不得渲染标签栏: {html}"
-    );
-
-    // 不带 `?legacy=1` 的规范路由一律交 budding 壳页（原生优先，不再默认 SSR）。
-    let (status, html) = get_html(&h.app, &format!("{base}/sites"), &admin).await;
-    assert_eq!(status, StatusCode::OK);
-    assert!(html.contains(r#"id="skiff-root""#), "{html}");
-    assert!(!html.contains("data-workbench-frame"), "{html}");
-}
-
-/// 任何直接导航到插件功能页都只能拿到原生占位页，DOM 里不得出现 iframe；
-/// 旧 SSR 工作台只接受显式 `?legacy=1`（兼容嵌入），不再作为产品入口。
+/// 任何直接导航到插件功能页都必须落到壳页，DOM 里不得出现 iframe。
 #[tokio::test]
 async fn plugin_view_document_navigation_serves_shell_placeholder() {
     let h = harness();
@@ -882,173 +623,6 @@ view = "list"
     }
 }
 
-/// 内核兜底：第三方插件托管 HTML 会被注入标题抑制规则，残留的
-/// `data-plugin-title` 页面标题在 iframe 内不显示（标题统一由内核提供）。
-#[tokio::test]
-async fn plugin_ui_html_gets_kernel_title_guard() {
-    let h = harness();
-    let manifest = r#"id = "com.example.title"
-name = "Title Demo"
-version = "0.1.0"
-key_id = "0000000000000000000000000000000000000000000000000000000000000000"
-api = "1.2"
-requires_full_sandbox = false
-[[ui]]
-label = "标题演示"
-path = "plain.html"
-[[menu]]
-id = "plain"
-parent = "tools"
-label = "标题演示"
-view = "plain"
-"#
-    .to_string();
-    seed_declared_plugin(h.state.db().as_ref(), manifest, true);
-    let ui_dir = h
-        .data_dir
-        .join("plugins/com.example.title/versions/0.1.0/ui");
-    std::fs::create_dir_all(&ui_dir).unwrap();
-    std::fs::write(
-        ui_dir.join("plain.html"),
-        "<!doctype html><html><head><title>第三方标题</title></head>\
-         <body><h1 data-plugin-title>第三方标题</h1><h2>区块小标题</h2></body></html>",
-    )
-    .unwrap();
-
-    let admin = login(&h.app, "admin", "pw-test-123").await;
-    let resp = h
-        .app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .uri("/p/plugins/com.example.title/ui/plain.html")
-                .header(header::COOKIE, format!("skiff_dev_session={admin}"))
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(resp.status(), StatusCode::OK);
-    assert_eq!(
-        resp.headers()
-            .get(header::CONTENT_TYPE)
-            .and_then(|v| v.to_str().ok()),
-        Some("text/html"),
-        "HTML 必须按 text/html 托管"
-    );
-    let html = body_text(resp).await;
-    assert!(
-        html.contains("data-kernel-title-guard")
-            && html.contains("[data-plugin-title]{display:none!important}"),
-        "托管 HTML 必须注入内核标题抑制规则: {html}"
-    );
-    assert!(
-        html.contains("<h2>区块小标题</h2>"),
-        "注入不得误伤区块小标题: {html}"
-    );
-
-    // 插件 UI 静态资源与 schema / RPC 同权限：viewer 403，未登录 401。
-    let viewer = login(&h.app, "viewer", "pw-test-123").await;
-    let resp = h
-        .app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .uri("/p/plugins/com.example.title/ui/plain.html")
-                .header(header::COOKIE, format!("skiff_dev_session={viewer}"))
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(
-        resp.status(),
-        StatusCode::FORBIDDEN,
-        "viewer 读取插件 UI 必须 403（与 schema/RPC 同口径）"
-    );
-    let resp = h
-        .app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .uri("/p/plugins/com.example.title/ui/plain.html")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(
-        resp.status(),
-        StatusCode::SEE_OTHER,
-        "未登录读取插件 UI 必须 303 到登录页，不得匿名下发静态资源"
-    );
-    assert!(
-        resp.headers()
-            .get(header::LOCATION)
-            .and_then(|v| v.to_str().ok())
-            .map(|v| v.starts_with("/p/login?next="))
-            .unwrap_or(false),
-        "未登录必须带登录回跳地址"
-    );
-}
-
-/// 旧包兼容：只有 `[[ui]]` 的老包，默认视图 `main` 指向原有 `ui/index.html`；
-/// 未知视图 404，且不渲染标签栏。
-#[tokio::test]
-async fn legacy_ui_only_package_maps_main_to_index_html() {
-    let h = harness();
-    seed_plugin(
-        h.state.db().as_ref(),
-        "com.example.legacy",
-        "旧包界面",
-        "旧包界面",
-        true,
-    );
-    let admin = login(&h.app, "admin", "pw-test-123").await;
-
-    let (status, html) = get_page(
-        &h.app,
-        "/p/plugins/com.example.legacy/main?legacy=1",
-        &admin,
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK);
-    assert!(
-        html.contains("/p/plugins/com.example.legacy/ui/index.html?nonce="),
-        "旧包 main 必须回落 ui/index.html: {html}"
-    );
-    assert!(
-        !html.contains(r#"class="workbench-tabs""#),
-        "旧包单入口不得渲染标签栏: {html}"
-    );
-    let (status, _) = get_page(
-        &h.app,
-        "/p/plugins/com.example.legacy/other?legacy=1",
-        &admin,
-    )
-    .await;
-    assert_eq!(status, StatusCode::NOT_FOUND);
-
-    // 信息与管理数据走 `/ui/v1/plugins/{id}`（壳页渲染）：必须给出 main 入口与旧包菜单深链。
-    let (status, _, body) = get_ui(
-        &h.app,
-        "/ui/v1/plugins/com.example.legacy",
-        Some(&admin),
-        None,
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    let v: serde_json::Value = serde_json::from_str(&body).unwrap();
-    assert_eq!(
-        v["data"]["entry_href"],
-        "/p/plugins/com.example.legacy/main"
-    );
-    assert!(
-        body.contains("/p/plugins/com.example.legacy/legacy"),
-        "旧包菜单深链必须出现在关联菜单里: {body}"
-    );
-}
-
 /// 官方测试插件 `com.skiff.testkit`：多视图 L2 + 单视图对照 + 概览槽位。
 /// manifest 随包断言防止测试台与契约漂移。
 #[tokio::test]
@@ -1058,7 +632,7 @@ async fn testkit_plugin_covers_multi_view_single_view_and_slot() {
     assert_eq!(m.id, "com.skiff.testkit");
     assert_eq!(m.version, "0.1.0");
     // 功能页走随包 schema 需要 api 1.3：测试台必须跟新壳一起演进，否则它验证的是
-    // 一套面板里已经看不到的旧界面（HTML/iframe 只留给 `?legacy=1`）。
+    // 一套面板里已经看不到的旧界面。
     assert_eq!(m.api, "1.3");
     assert_eq!(m.menu.len(), 2, "必须同时覆盖多视图与单视图两种 L2");
     assert_eq!(
@@ -1070,7 +644,7 @@ async fn testkit_plugin_covers_multi_view_single_view_and_slot() {
         m.menu[1].items.is_empty() && m.menu[1].view == "single",
         "对照 L2 必须是无 L3 的单视图"
     );
-    // 四个视图都要有自己的 schema：缺一个就会在壳内回落到旧 SSR 工作台。
+    // 四个视图都必须声明随包 schema。
     for view in ["main", "check", "group", "single"] {
         let expect = format!("{view}.json");
         assert_eq!(
@@ -1120,42 +694,6 @@ async fn testkit_plugin_covers_multi_view_single_view_and_slot() {
     let v: serde_json::Value = serde_json::from_str(&body).unwrap();
     assert_eq!(v["data"]["plugin"]["name"], "插件架构测试台");
     assert_eq!(v["data"]["entry_href"], "/p/plugins/com.skiff.testkit/main");
-
-    let (status, html) = get_page(
-        &h.app,
-        "/p/plugins/com.skiff.testkit/check?legacy=1",
-        &admin,
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK);
-    assert!(
-        html.contains(r#"class="workbench-tabs""#),
-        "多视图 L2 必须渲染标签栏: {html}"
-    );
-    for local in ["main", "check", "group"] {
-        assert!(html.contains(&format!(r#"data-local="{local}""#)), "{html}");
-    }
-    assert!(html.contains("tab=check"), "{html}");
-    assert!(
-        html.contains("/p/plugins/com.skiff.testkit/ui/check.html?nonce="),
-        "{html}"
-    );
-
-    let (status, html) = get_page(
-        &h.app,
-        "/p/plugins/com.skiff.testkit/single?legacy=1",
-        &admin,
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK);
-    assert!(
-        html.contains("/p/plugins/com.skiff.testkit/ui/single.html?nonce="),
-        "{html}"
-    );
-    assert!(
-        !html.contains(r#"class="workbench-tabs""#),
-        "单视图 L2 不得渲染标签栏: {html}"
-    );
 
     // 概览槽位由 budding 壳页按 `/ui/v1/overview` 的 `health_plugin` 拉取：
     // 服务端不再渲染槽位 HTML，这里只确认入口页是壳页。
@@ -1259,8 +797,7 @@ async fn official_packages_declare_usable_install_defaults() {
     }
     assert!(cron.cron.is_empty(), "cron 插件不得再声明自建 cron 计时器");
 
-    // realm 是纯 exec_replace 插件（无 RPC 面），页面内容只能靠随包 schema：
-    // 不声明 schema 时壳页会整页跳到 `?legacy=1` 旧 iframe 工作台，打开插件掉出面板。
+    // realm 是纯 exec_replace 插件（无 RPC 面），页面内容只能靠随包 schema 在壳内原生渲染。
     let realm =
         skiff_pkgfmt::Manifest::parse(include_str!("../../../../plugins/realm/manifest.toml"))
             .expect("realm manifest 必须可解析");
@@ -1422,8 +959,8 @@ async fn ui_store_keeps_auth_and_frozen_fields() {
     assert_eq!(data["sections"].as_array().unwrap().len(), 1);
     assert_eq!(data["sections"][0]["title"], "插件");
     assert!(data["sections"][0]["items"].is_array());
-    // 无镜像 / 无缓存时没有可升级条目，升级面板为空。
-    assert!(data["upgrade"].is_null());
+    // 插件市场不再暴露内核升级通道；升级包下载端点仍保留给既有测试与内部调用。
+    assert!(data.get("upgrade").is_none());
 }
 
 /// 升级包下载：未认证 401、缺 CSRF 403、viewer 403；管理员在无固定公钥时不假成功。
@@ -1584,7 +1121,6 @@ async fn ui_plugins_list_and_info_freeze_fields() {
     assert_eq!(data["plugins"][0]["status"]["code"], "enabled");
     assert_eq!(data["plugins"][0]["status"]["label"], "已启用 · 未运行");
     assert!(data["plugins"][0]["key_id"].is_string());
-    assert!(data["plugins"][0]["ui_path"].is_string());
 
     let viewer = login(&h.app, "viewer", "pw-test-123").await;
     let (status, _, body) = get_ui(&h.app, "/ui/v1/plugins", Some(&viewer), None).await;
@@ -1598,10 +1134,8 @@ async fn ui_plugins_list_and_info_freeze_fields() {
     let v: serde_json::Value = serde_json::from_str(&body).unwrap();
     let data = &v["data"];
     assert_eq!(data["plugin"]["id"], "com.example.ui");
-    assert!(data["entry_href"]
-        .as_str()
-        .unwrap()
-        .starts_with("/p/plugins/"));
+    // 只有 `[[ui]]`、没有 `[[menu]]` 的旧包不再合成入口：entry_href 为空。
+    assert!(data["entry_href"].as_str().unwrap().is_empty());
     assert!(data["menus"].is_array());
     assert!(data["grants"].is_array());
     assert_eq!(data["can_admin"], true);

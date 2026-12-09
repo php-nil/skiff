@@ -5,7 +5,6 @@
 //! 不再自己拼导航（旧的 `handlers::nav` 已删除）。
 
 mod decl;
-mod mount;
 mod prefs;
 mod render;
 mod settings;
@@ -13,14 +12,11 @@ mod workbench;
 
 // --- 外部（web crate 等）需要的 pub 接口 ---
 pub use decl::sort_items;
-pub use mount::{mount_views, MountView};
 pub use render::{build, MenuEmpty, MenuGroup, MenuLink, PageMenu};
 pub use settings::{
     apply_action, cleanup_plugin_prefs, settings_view, SettingsGroup, SettingsItem,
 };
-pub use workbench::{
-    default_plugin_view, plugin_info_menu, resolve_plugin_view, TabItem, WorkbenchTabs,
-};
+pub use workbench::{plugin_info_menu, resolve_plugin_view, TabItem, WorkbenchTabs};
 
 /// 偏好表内的键；仅 `menu.prefs` 一行，JSON 内容由本模块解释。
 pub const PREFS_KEY: &str = "menu.prefs";
@@ -47,44 +43,6 @@ impl From<skiff_store::StoreError> for MenuError {
     fn from(e: skiff_store::StoreError) -> Self {
         MenuError::Store(e)
     }
-}
-
-/// 顶栏「应用」菜单与插件挂载共用的条目。
-#[derive(Debug, Clone)]
-pub struct UiPluginEntry {
-    pub id: String,
-    /// manifest 里的插件名。
-    pub name: String,
-    /// 首个 `[[ui]]` 的展示名；未填时回落插件名。
-    pub label: String,
-}
-
-/// 已启用且有 UI 入口的插件（顶栏「应用」菜单与插件挂载的公共数据源）。
-///
-/// 只列已启用、带 `[[ui]]` 的插件。入口归属完全由 manifest 的 `parent` 决定，
-/// 这里不做任何「某个插件例外」的硬过滤。DB 读失败或 manifest 解析失败时跳过该项，
-/// 坏包不拖垮整站导航。
-pub fn enabled_ui_plugins(state: &crate::AppState) -> Vec<UiPluginEntry> {
-    let Ok(list) = state.db().list_plugins() else {
-        return Vec::new();
-    };
-    list.iter()
-        .filter(|p| p.enabled)
-        .filter_map(|p| {
-            let m = skiff_pkgfmt::Manifest::parse(&p.manifest).ok()?;
-            let ui = m.ui.first()?;
-            let label = if ui.label.is_empty() {
-                p.name.clone()
-            } else {
-                ui.label.clone()
-            };
-            Some(UiPluginEntry {
-                id: p.id.clone(),
-                name: p.name.clone(),
-                label,
-            })
-        })
-        .collect()
 }
 
 /// 旧 `active` 字符串 → 新菜单键（契约 §7.2）。未知值原样返回。
@@ -139,7 +97,7 @@ mod tests {
     use super::*;
     use std::collections::BTreeMap;
 
-    use decl::{plugin_menu_decls, Decl, L1_OVERVIEW, L1_TOOLS};
+    use decl::{plugin_menu_decls, Decl, L1_OVERVIEW};
     use prefs::{effective_hidden, MenuPrefs};
 
     fn menu_decl(key: &str) -> skiff_pkgfmt::ManifestMenu {
@@ -157,52 +115,6 @@ mod tests {
             schema: None,
             items: Vec::new(),
         }
-    }
-
-    #[test]
-    fn plugin_keys_are_namespaced_and_legacy_maps() {
-        // 旧包没有 `[[menu]]`：内核只做「一级 = 工具 + 视图平铺」，不替它猜归属
-        // （曾经的 `com.skiff.nginx → 网站` 特例已随插件内核化删除）。
-        let m = skiff_pkgfmt::Manifest {
-            id: "com.example.legacy".into(),
-            name: "Legacy".into(),
-            version: "1.0.0".into(),
-            key_id: "0".repeat(64),
-            api: "1.0".into(),
-            run: Default::default(),
-            resident_reason: None,
-            requires_full_sandbox: true,
-            requires: Vec::new(),
-            permissions: Vec::new(),
-            network_egress: Vec::new(),
-            ui: vec![skiff_pkgfmt::UiEntry {
-                label: "旧视图".into(),
-                path: "index.html".into(),
-                icon: Some("globe".into()),
-            }],
-            menu: Vec::new(),
-            mount: Vec::new(),
-            resource_hints: Vec::new(),
-            required_resources: Vec::new(),
-            interop: Default::default(),
-            idle_timeout_sec: 300,
-            max_restarts: 3,
-            config_schema: BTreeMap::new(),
-            exec_replace: false,
-            requires_cap_net_bind_service: false,
-            task: Vec::new(),
-            cron: Vec::new(),
-            memory_limit_mb: None,
-            pids_limit: None,
-        };
-        let decls = plugin_menu_decls(&m, "com.example.legacy", "p", true, "admin");
-        assert_eq!(decls.len(), 1);
-        assert_eq!(decls[0].key, "plugin/com.example.legacy/legacy");
-        assert_eq!(decls[0].parent, L1_TOOLS);
-        assert_eq!(
-            workbench::plugin_primary_key("com.example.legacy", &m),
-            decls[0].key
-        );
     }
 
     #[test]

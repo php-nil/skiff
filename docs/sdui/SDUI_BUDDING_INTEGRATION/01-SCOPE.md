@@ -64,7 +64,7 @@ D7 定案为**一次性切换**：所有内核页面同批交付，不存在「�
 | 站点 / 运行环境 / Docker | 3 | 表单字段多，先冻结字段码与错误回填 |
 | 设置 / 菜单 | 4 | 依赖菜单壳与 admin Pack（D4） |
 | 文件管理 | 5 | 依赖 §6.1 的框架阻塞项全部解除（D6） |
-| 插件功能页 | 6 | 随包 schema（`ui/schema/<view>.json`）原生渲染；没有 schema 的旧包回落 `?legacy=1` iframe 工作台（§4.4） |
+| 插件功能页 | 6 | 随包 schema（`ui/schema/<view>.json`）原生渲染；未声明 schema 的视图展示明确错误（旧 iframe 工作台已删除，§4.4） |
 
 ---
 
@@ -102,7 +102,7 @@ D13 已定案（2026-11-12）：采用 **history 路由 + 白名单前缀回落*
 
 - 页面仍走 `/{p}/...`：`GET /{p}` 与各资源页返回同一个 budding 壳，登录态由前端调用 `/ui/v1/session` 判定，401 时渲染登录视图。
 - 数据走 `/ui/v1/...`（D2），位于入口前缀之外，与 `/api/v1` 并列。
-- 插件功能页 `/{p}/plugins/{id}/{view}` 由壳页加载随包 schema（`GET /{p}/plugins/{id}/schema/{view}`）原生渲染；旧 SSR/iframe 工作台只接受显式 `?legacy=1` 的兼容请求（不做 `Sec-Fetch-Dest` 判断：反代可能剥离该头）。功能页与 RPC 同权限（`PluginManage`），viewer 不再能打开页面后处处 403。
+- 插件功能页 `/{p}/plugins/{id}/{view}` 由壳页加载随包 schema（`GET /{p}/plugins/{id}/schema/{view}`）原生渲染；未声明 schema 的视图在页内展示明确错误，没有 SSR/iframe 兜底。功能页与 RPC 同权限（`PluginManage`），viewer 不再能打开页面后处处 403。
 
 两种承载方式：
 
@@ -130,7 +130,7 @@ D13 已定案（2026-11-12）：采用 **history 路由 + 白名单前缀回落*
 - **页面结构从哪来**：路由的 `schema` 只有三取值——`skiff:page`（问 `GET /ui/v1/page?path=&search=`，服务端回答端点 URL 或资产 URL）、静态资产 URL、`skiff:<special>`（终端 / 安装确认 / 插件视图，形态离不开浏览器）。壳脚本按标记分派，不再持有「路径 → 端点」的映射。
 - **壳层 chrome（2026-11-17 起）**：`bar: false` 关掉 budding 默认顶栏（品牌 / 页面标题 / 账号 / 退出登录），`breadcrumbs: false` 关掉整块原生面包屑（1.8.4 起 `content.breadcrumbs` 插槽已移除，只能用该 props）。账号与退出登录移入「设置」页「当前账号」区块（仍走 `POST /ui/v1/session/logout` 与同一 CSRF 头）；固定页插件槽位（`[[mount]]`）的 schema 渲染待槽位 API 落地，当前仍不渲染。
 - **页内三级菜单（2026-12-02 改为页面输出）**：`GET /ui/v1/page` 直接返回可渲染的 budding 节点 `subnav`（原生 `btn-toggle`：`modelValue`=当前项绝对地址、`items`=`{label,value}`、`change`→内置 `navigate`）；壳脚本 `withSubnav` 只把它前插到页面 schema 的 `body` 首块。壳脚本不判断路径、不拼样式、不插入 DOM、不覆写 `history`、不用 MutationObserver 补挂；外观全部来自组件 props，**不写自定义 CSS**，**是菜单就全量平铺**——没有子视图（或只有一个）就整块不出现。
-- **三级子视图登记**：核心页 L3 只在服务端 `handlers/ui/shell/` 的 `SUBVIEWS` 登记（隐藏路由与 `subnav` 匹配同源），模式支持参数段（`:id`）与 `blocked` 排除（`/sites/new` 等）。口径与路径同前：Web 服务 → 状态 / 配置 / 日志 / 模块（`/{p}/sites/web/{,config,logs,modules}`）；站点详情 → 概览 / 域名 / 配置 / 证书 / 备份 / 日志（`/{p}/sites/<域名>/{,domains,config,ssl,backup,logs}`）；运行环境详情 → 基础信息 / 配置 / 扩展 / 站点 / 管理 / 日志（`/{p}/sites/runtimes/<id>/{,config,extensions,sites,manage,logs}`）。数据仍由一次父接口取齐，切子视图只换渲染块。插件多视图同样在 `/ui/v1/page` 里按插件元数据算好（`/plugins/<id>/<view>`），壳脚本零分支；随包 schema 缺失的旧插件视图回落到 `/{p}/plugins/{id}/{view}?legacy=1` 的 iframe 工作台。
+- **三级子视图登记**：核心页 L3 只在服务端 `handlers/ui/shell/` 的 `SUBVIEWS` 登记（隐藏路由与 `subnav` 匹配同源），模式支持参数段（`:id`）与 `blocked` 排除（`/sites/new` 等）。口径与路径同前：Web 服务 → 状态 / 配置 / 日志 / 模块（`/{p}/sites/web/{,config,logs,modules}`）；站点详情 → 概览 / 域名 / 配置 / 证书 / 备份 / 日志（`/{p}/sites/<域名>/{,domains,config,ssl,backup,logs}`）；运行环境详情 → 基础信息 / 配置 / 扩展 / 站点 / 管理 / 日志（`/{p}/sites/runtimes/<id>/{,config,extensions,sites,manage,logs}`）。数据仍由一次父接口取齐，切子视图只换渲染块。插件多视图同样在 `/ui/v1/page` 里按插件元数据算好（`/plugins/<id>/<view>`），壳脚本零分支；随包 schema 缺失的视图直接展示错误，不再回落 iframe。
 - **图标**：1.8.0 起 budding 官方包自带 `Budding Icons` 子集字体，壳页 `<link>` 引入宿主入库的版本化图标 CSS/woff2（§2.4）；1.9.4 子集为 `budding-icons-1.9.4.woff2`（4,048 B）与 `css`（4,753 B，随 catalog 重生成）；菜单语义名直接映射到 mdi 名（含 `mdi-image-outline` / `mdi-harddisk` / `mdi-folder-outline`），不再做近似兜底或留空。
 - **侧栏品牌标记（2026-12-04 改用原生字段）**：1.9.0 起 `admin` 支持 `brandLogo`（`mdi-` 前缀按图标名渲染，其余按图片地址渲染）；壳页直接传 `brandLogo: <前缀>/static/favicon.svg`，与浏览器标签页、登录页同一图形，不再用 CSS 覆写 `.bud-admin__mark`。
 
@@ -184,8 +184,8 @@ base-uri 'none'; form-action 'self'; object-src 'none'
 - 不因「框架可能用到」预先放开任何指令。
 - CSS 由运行时插同源 `<link>`，`style-src 'self'` 可满足；Vuetify 内联样式依赖现有 `'unsafe-inline'`。
 - `connect-src 'self'` 已覆盖同源 JSON 与轮询；`ws(s)://同源` 的实际浏览器行为**待实测**。
-- 插件 iframe 的独立 CSP（`PLUGIN_UI_CSP`）与沙箱属性**不得改动**；父页放宽不会传递到子页，也不得为此修改子页策略。
-- 回归测试（2026-11-12）：`middleware::tests::global_csp_directives_are_not_loosened` 逐条冻结全局指令集，`handlers::plugins::tests::plugin_ui_csp_is_frozen` 与 `plugin_iframe_sandbox_is_frozen` 冻结插件侧 CSP 与沙箱属性。
+- 插件 iframe 的独立 CSP 与沙箱属性脚本已随工作台删除；壳页 schema 渲染不加载插件 HTML，安全边界见 `PLUGIN_UI_CONTRACT` §4.0。
+- 回归测试：`middleware::tests::global_csp_directives_are_not_loosened` 逐条冻结全局指令集。
 
 ### 2.6 离线与部署前提
 

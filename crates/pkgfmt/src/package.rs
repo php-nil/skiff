@@ -425,10 +425,12 @@ fn scan(path: &Path, opts: &VerifyOptions) -> Result<(PackageMeta, Vec<RawEntry>
     // ---- 验签 ----
     let (signature_verified, public_key_hex) = match (&opts.trusted_public_key, &sig) {
         (Some(pk), Some(sig_bytes)) => {
-            let expected = key_id_of(
-                &hex::decode(pk.trim())
-                    .map_err(|_| PkgError::Signature("信任库公钥不是 hex".into()))?,
-            );
+            let raw = hex::decode(pk.trim())
+                .map_err(|_| PkgError::Signature("信任库公钥不是 hex".into()))?;
+            let trusted_key: [u8; 32] = raw.as_slice().try_into().map_err(|_| {
+                PkgError::Signature("信任库公钥必须是 32 字节（64 位十六进制）".into())
+            })?;
+            let expected = key_id_of(&trusted_key);
             if expected != manifest.key_id {
                 return Err(PkgError::Signature(format!(
                     "包声明 key_id {} 与信任公钥指纹 {expected} 不一致（换密钥视为新信任，需重新确认指纹）",

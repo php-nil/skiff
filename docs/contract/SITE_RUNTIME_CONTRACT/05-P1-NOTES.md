@@ -42,7 +42,7 @@
 
 ### 11.2 镜像来源结论与 1Panel 对比
 
-- **`php:8.5-fpm-alpine` 的来源**：仓库内唯一默认值是 `crates/app/src/sites.rs` 的
+- **`php:8.5-fpm-alpine` 的来源**：仓库内唯一默认值是 `crates/app/src/sites/` 的
   `DEFAULT_PHP_IMAGE = "php:8.5-fpm-alpine"`（`runtime_catalog::image_for` 对非默认版本拼
   `php:<ver>-fpm-alpine`）。它是 **Docker Hub 官方 `php` 镜像的 alpine/fpm 变体**
   （docker-library/php 维护），**不是** 1Panel 的镜像，也不是本项目自建镜像。

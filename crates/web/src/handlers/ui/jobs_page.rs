@@ -218,13 +218,10 @@ pub fn job_detail_schema(data: &Value, prefix: &str) -> Value {
         "type": "flex",
         "props": { "gap": 12, "wrap": true },
         "content": {
-            "body": [{
-                "type": "link",
-                "props": {
-                    "text": "查看完整日志（按需加载）",
-                    "href": format!("{prefix}/tasks/jobs/{}/logs", crate::util::encode_uri_component(&id))
-                }
-            }]
+            "body": [schema_kit::nav_link(
+                "查看完整日志（按需加载）",
+                format!("{prefix}/tasks/jobs/{}/logs", crate::util::encode_uri_component(&id))
+            )]
         }
     }));
     let can_admin = flag("can_admin");
@@ -323,7 +320,7 @@ pub fn job_logs_schema(
     let mut body = vec![schema_kit::flex(
         json!({ "gap": 8 }),
         vec![
-            schema_kit::link(
+            schema_kit::nav_link(
                 "返回作业详情",
                 format!(
                     "{prefix}/tasks/jobs/{}",

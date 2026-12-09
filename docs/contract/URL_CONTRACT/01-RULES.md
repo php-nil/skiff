@@ -190,7 +190,7 @@
   - 站点/运行环境/日志：`stream`、`tail`、`type`、`kind`、`view`、`status`、`level`、`lines`、`offset`、`auto`、`load`、`file`、`id`、`after`；
   - 文件：`path`（列表/读取/下载/上传）、`offset`（分片上传字节偏移）；
   - 页面装配：`schema=true`（要页面骨架）、`path`（相对入口的壳页路径）、`search`（原始查询串，仅 `/ui/v1/page`）；
-  - 商店：`refresh=1`；插件工作台：`legacy=1`、`open`、`menu`、`tab`、`nonce`；静态资源：`v`。
+  - 商店：`refresh=1`；静态资源：`v`。
 - `force=1` 只用于强改密页面地址与前端状态，不是通用“强制刷新”参数。`sort` / `order` / `hidden` / `ini` / `port` 当前无服务端读取方，不得在新前端中当作已支持能力；需要时先实现并回到本节登记。
 - 认证类例外：`next`（登录后跳转，只接受当前或兼容旧入口前缀下的站内路径）、`u`（用户名预填，兼容 `username`）。
 - 写操作的参数放**请求体**：`/ui/v1/*` 用 JSON body；文件上传用原始字节 body，`path/offset` 仅作传输定位。例外：分片上传的 `path/offset` 与 SSE/日志游标 `after` 位于查询串；它们是传输定位参数，不是业务动作参数。

@@ -1,7 +1,7 @@
-//! 官方插件共用的小工具：配置默认值、参数取值、状态文件、错误转换。
+//! 官方插件共用的小工具：配置默认值、参数取值、状态文件、错误转换、exec 响应解读。
 //!
-//! 只放**与业务无关**的胶水代码；每个插件的能力调用、策略判定仍各写各的，
-//! 免得抽象层把「谁调了什么能力」藏起来（审计要看得见）。
+//! 只放**与业务无关**的胶水代码；每个插件「调什么能力、用什么二进制/argv、做何策略
+//! 判定」仍各写各的，免得抽象层把「谁调了什么能力」藏起来（审计要看得见）。
 
 use std::collections::BTreeMap;
 
@@ -106,6 +106,80 @@ pub fn now_secs() -> u64 {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0)
+}
+
+// ─────────────────── exec 响应解读（作业化通道） ───────────────────
+//
+// 内核的 `stdout`/`stderr` **恒定存在**（可能为空串），所以不能用
+// `stdout.or_else(stderr)`：`Some("")` 会让真实 stderr 永远读不到
+// （2026-11-26 实测「退出码 255（无输出）」）。这里统一按「trim 后为空才回退」
+// 取值，避免各插件再写一遍时退化。能力选择（二进制、argv、stdin）仍留在插件调用点。
+
+/// 合并两路输出：stdout 非空用 stdout，否则用 stderr。
+fn merge_streams(stdout: &str, stderr: &str) -> String {
+    if stdout.trim().is_empty() {
+        stderr.to_string()
+    } else {
+        stdout.to_string()
+    }
+}
+
+/// 把 `host_exec_full` 的结果摊平成 `(是否成功, 退出码, 合并输出)`。
+fn exec_outcome(out: &Value) -> (bool, i64, String) {
+    let ok = out.get("success").and_then(Value::as_bool) == Some(true);
+    let code = out.get("exit_code").and_then(Value::as_i64).unwrap_or(-1);
+    let stdout = out.get("stdout").and_then(Value::as_str).unwrap_or("");
+    let stderr = out.get("stderr").and_then(Value::as_str).unwrap_or("");
+    (ok, code, merge_streams(stdout, stderr))
+}
+
+/// 作业化执行，原样交出 `(是否成功, 退出码, 合并输出)`。
+///
+/// 既要看退出码、又要匹配输出文本（如 `apt-get` 的「找不到包」）时用它。
+pub fn exec_raw(
+    plugin: &Plugin,
+    binary: &str,
+    argv: &[&str],
+    stdin: Option<&str>,
+    timeout_sec: u64,
+) -> Result<(bool, i64, String), RpcError> {
+    let out = plugin
+        .host_exec_full(binary, argv, stdin, Some(timeout_sec))
+        .map_err(rpc_err)?;
+    Ok(exec_outcome(&out))
+}
+
+/// 作业化执行：非零退出转成可读错误，成功返回合并输出。
+pub fn exec_ok(
+    plugin: &Plugin,
+    binary: &str,
+    argv: &[&str],
+    stdin: Option<&str>,
+    timeout_sec: u64,
+) -> Result<String, RpcError> {
+    let (ok, code, text) = exec_raw(plugin, binary, argv, stdin, timeout_sec)?;
+    if !ok {
+        return Err(RpcError::internal(format!(
+            "{binary} 退出码 {code}：{}",
+            if text.trim().is_empty() {
+                "未知"
+            } else {
+                text.trim()
+            }
+        )));
+    }
+    Ok(text)
+}
+
+/// 作业化执行（不判成败）：`rm -f`、`systemctl stop` 这类「本来就允许失败」的用。
+pub fn exec_any(
+    plugin: &Plugin,
+    binary: &str,
+    argv: &[&str],
+    stdin: Option<&str>,
+    timeout_sec: u64,
+) -> Result<String, RpcError> {
+    Ok(exec_raw(plugin, binary, argv, stdin, timeout_sec)?.2)
 }
 
 /// 读自身 `data/` 下的 JSON 状态文件；不存在或解析失败返回空对象。
@@ -218,6 +292,26 @@ mod tests {
         assert_eq!(csv("a, b ,c"), vec!["a", "b", "c"]);
         assert_eq!(csv("  "), Vec::<String>::new());
         assert_eq!(csv("one\n two"), vec!["one", "two"]);
+    }
+
+    #[test]
+    fn exec_outcome_falls_back_to_stderr_on_empty_stdout() {
+        // 内核恒定返回 stdout/stderr 字段（可能为空串），空 stdout 必须回退 stderr。
+        let out = json!({"success": false, "exit_code": 2, "stdout": "", "stderr": "boom\n"});
+        let (ok, code, text) = exec_outcome(&out);
+        assert!(!ok);
+        assert_eq!(code, 2);
+        assert_eq!(text, "boom\n");
+    }
+
+    #[test]
+    fn exec_outcome_prefers_nonempty_stdout_and_defaults_missing_fields() {
+        let out = json!({"success": true, "exit_code": 0, "stdout": "active\n", "stderr": "warn"});
+        assert_eq!(exec_outcome(&out), (true, 0, "active\n".to_string()));
+        let (ok, code, text) = exec_outcome(&json!({}));
+        assert!(!ok);
+        assert_eq!(code, -1);
+        assert!(text.is_empty());
     }
 
     #[test]
