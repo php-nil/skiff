@@ -56,12 +56,10 @@ pub fn uninstall_detail(delete_data: bool) -> String {
 /// 同一个函数生成。
 ///
 /// **只删内核落下的暂存副本，且只在装成功之后**（两条都必要）：
-/// - 路径条件：`package` 可能是用户/发行包给的路径（CLI 常直接指
-///   `/www/skiff/official/com.skiff.<x>-<ver>.wbpkg`）。那是发行包自带的官方包，
-///   既是装失败后重试的唯一副本，也是启动时比对官方版本、做随包更新的来源。
+/// - 路径条件：`package` 通常是商店下载后落在 `plugins/.incoming/` 的副本；用户
+///   手工指定的包路径（如 `~/com.skiff.<x>.wbpkg`）同样不删——那是重试的唯一副本。
 /// - 结果条件：装失败还删源包＝「拒装一次，源包就没了」，用户连改配置重试的机会都没有
-///   （2026-11-23 实测：开 `allow_reduced_sandbox` 之前连拒 8 次，
-///   `/www/skiff/official` 被清空）。
+///   （2026-11-23 实测：开 `allow_reduced_sandbox` 之前连拒 8 次，源包被逐个清掉）。
 pub fn install(
     db: &Db,
     data_dir: &Path,
@@ -250,10 +248,9 @@ mod tests {
         }
     }
 
-    /// 拒装不得删源包：CLI 常直接把发行包自带的
-    /// `/www/skiff/official/com.skiff.<x>-<ver>.wbpkg` 交给安装器，那是装失败后
-    /// 重试的唯一副本、也是启动时比对官方版本的来源。装不上再删掉它，用户就只能
-    /// 重新上传（2026-11-23 实测：沙箱开关没开时连拒 8 次，官方包目录被清空）。
+    /// 拒装不得删源包：商店下载的副本落在 `.incoming/`，用户也可能把手工下载的包
+    /// 路径直接交给安装器——两者都是装失败后重试的唯一副本。装不上再删掉它，用户
+    /// 就只能重新上传（2026-11-23 实测：沙箱开关没开时连拒 8 次，源包被逐个清掉）。
     #[test]
     fn rejected_install_keeps_the_source_package() {
         let tmp = tempfile::tempdir().unwrap();
@@ -263,17 +260,17 @@ mod tests {
         let kfs =
             crate::admin_fs::AdminFs::with_paths(data.clone(), tmp.path().join("www"), db.clone());
 
-        // 两种来路都要保住：发行包的官方目录、内核自己的上传暂存目录。
+        // 两种来路都要保住：商店下载落在暂存目录的副本、用户手工指定的包路径。
         for (tag, pkg) in [
             (
-                "官方包目录",
-                tmp.path()
-                    .join("official")
-                    .join("com.skiff.demo-0.1.0.wbpkg"),
+                "商店暂存",
+                data.join("plugins").join(".incoming").join("tok24.wbpkg"),
             ),
             (
-                "上传暂存",
-                data.join("plugins").join(".incoming").join("tok24.wbpkg"),
+                "用户指定路径",
+                tmp.path()
+                    .join("downloads")
+                    .join("com.skiff.demo-0.1.0.wbpkg"),
             ),
         ] {
             fs::create_dir_all(pkg.parent().unwrap()).unwrap();

@@ -16,13 +16,10 @@ systemctl status skiff --no-pager
 
 数据目录不动；SQLite 迁移幂等、向前，启动自动执行并写 `PRAGMA user_version`。若库的 schema 版本高于二进制支持版本，启动会拒绝并报 `SchemaTooNew`——这是防降级写坏数据，不是 bug。
 
-**官方插件随升级同步**：`install.sh` 更新 `/www/skiff/official/` 后，`skiff serve` 在启动早期
-遍历该目录，只对**库内已安装**的插件做比对：包版本更高，或同版本但版本目录内容（文件集合 +
-SHA-256）与包不一致时，按普通重装路径安装。`data/` 不覆盖，管理员既有授权原样沿用，
-按新 manifest 补齐新增声明的权限与对象 hint（只增不减；敏感动词与任何新增对象授权写
-`plugin.grant_upgrade` 审计，记录执行者、来源与版本），已停用插件保持停用；
-未安装的插件仍不自动安装（首次安装必须逐条确认权限）。
-单个包失败只写 `[warn]` 并继续启动，日志会打印可人工重试的 `skiff plugin install <包>` 命令。
+**官方插件不再随内核升级同步**（2026-12-10 起）：发布包只带签名公钥，插件经商店安装与升级。
+升级内核后插件保持原版本；要升级插件走「插件 → 商店」（或 `skiff plugin install <包>`），
+版本与内容比对完全由商店通道负责。`[catalog]` 未启用时商店不可用，需先在
+`/etc/skiff/config.toml` 打开官方源。
 
 ### 2.6 回滚
 
@@ -106,28 +103,31 @@ skiff plugin install /root/demo-0.1.0.wbpkg --yes \
 skiff plugin list
 ```
 
-**官方插件（随包携带，E 组推荐先用它们冒烟）**——发布包 `official/` 里是 7 个已签名的包 = 6 个官方插件（guard/monitor/cron/ftp/firewall/sources）+ `com.skiff.testkit` 架构测试台（原 nginx 插件已于 2026-11-04 内核化为「网站」一级功能，不再随包），装机时已复制到 `/www/skiff/official/`：
+**官方插件（经商店安装，E 组推荐先用它们冒烟）**——发布包不带插件本体：先在
+`/etc/skiff/config.toml` 启用 `[catalog]`（官方源），再到面板「插件 → 商店」装
+guard/monitor/cron/ftp/firewall/sources/realm 与 `com.skiff.testkit`（架构测试台；
+原 nginx 插件已于 2026-11-04 内核化为「网站」一级功能）。商店安装同样逐条确认权限，
+下面的 CLI 形式适合批量/无人值守场景（包从商店下载缓存后再装）：
 
 ```sh
-ls /www/skiff/official            # com.skiff.{guard,monitor,cron,firewall,ftp,sources,testkit}-0.1.0.wbpkg + public-key.txt
-# public-key.txt 不需要手动导入：首次启动会自动写入信任库（见 §2.11 注）
+# 公钥不需要手动导入：发布包的 official/public-key.txt 由首启自动信任（见 §2.11 注）
 # 仅在公钥缺失/指纹不符时，才需显式执行：
 #   skiff trust import /www/skiff/official/public-key.txt --label official
 
 # 主机监控：只读 /proc
-skiff plugin install /www/skiff/official/com.skiff.monitor-0.1.0.wbpkg --yes
+skiff plugin install ~/com.skiff.monitor-0.1.0.wbpkg --yes
 
 # 容器守护：manifest 已声明权限；容器对象按需显式追加
-skiff plugin install /www/skiff/official/com.skiff.guard-0.1.0.wbpkg --yes \
+skiff plugin install ~/com.skiff.guard-0.1.0.wbpkg --yes \
   --resource container:nginx
 
 # 计划任务：manifest 已声明 scheduler:read/manage/run/admin 与 interop:call；
 # 要调度别的插件再追加 --resource plugin:<id>
-skiff plugin install /www/skiff/official/com.skiff.cron-0.1.0.wbpkg --yes \
+skiff plugin install ~/com.skiff.cron-0.1.0.wbpkg --yes \
   --resource plugin:*
 
 # 架构测试台（多视图 / 槽位 / RPC 成功失败 / 越界 / 互操作）
-skiff plugin install /www/skiff/official/com.skiff.testkit-0.1.0.wbpkg --yes
+skiff plugin install ~/com.skiff.testkit-0.1.0.wbpkg --yes
 ```
 
 > `--yes` 不再「权限默认全拒」，而是采用 manifest 声明 + `resource_hints`；显式 `--grant`/`--resource` 会把该维度收窄到只给列出的项（少一项即运行时 403，插件会把「该去勾哪个授权」写进错误文案）。确认页同样默认勾选这些声明值，取消勾选即按最小授权安装。**重装/升级按同一插件 id 沿用既有授权**（不重置为 manifest 默认值、manifest 新增声明不自动授予）；**只有显式卸载才清空授权**，重装后无需重新授权。

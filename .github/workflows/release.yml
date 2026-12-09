@@ -43,7 +43,7 @@ on:
         required: false
         default: ""
       skip_plugins:
-        description: "不带官方插件出包（仅调试打包链路；正式发布物必须带插件）"
+        description: "不带插件签名公钥出包（仅调试打包链路；正式发布物应带 public-key.txt）"
         type: boolean
         default: false
   push:
@@ -112,20 +112,20 @@ jobs:
         with:
           tool: cross
 
-      # 官方插件随包发出时优先用正式签名身份；私钥缺失只告警、不阻塞出包
-      # （pack-release.sh 会用临时身份签名并显著标记，产物仅供测试）。
-      - name: 准备插件签名私钥（可选）
+      # 插件本体走商店分发，发布包只需要一枚公钥（TOFU 种子）：有正式私钥就派生，
+      # 没有则不带公钥——绝不用临时身份占位，否则首次信任被钉死在错误的 key_id 上。
+      - name: 准备插件签名私钥（可选，仅用于派生公钥）
         env:
           PLUGIN_KEY: ${{ secrets.PLUGIN_SIGNING_KEY }}
           SKIP_PLUGINS: ${{ inputs.skip_plugins }}
         run: |
           set -eu
           if [ "$SKIP_PLUGINS" = "true" ]; then
-            echo "::warning::skip_plugins=true：本次产物不带官方插件，不能当作正式发布物"
+            echo "::warning::skip_plugins=true：本次产物不带插件签名公钥，装机后需手工导入"
             exit 0
           fi
           if [ -z "$PLUGIN_KEY" ]; then
-            echo "::warning::缺少 secrets.PLUGIN_SIGNING_KEY：按当前决定不阻塞出包，将使用临时签名身份（仅测试可用，正式发行前请配置该 secret）"
+            echo "::warning::缺少 secrets.PLUGIN_SIGNING_KEY：本次产物不带插件签名公钥（装机后需在「设置 → 信任公钥」手工导入）"
             exit 0
           fi
           umask 077
@@ -144,7 +144,7 @@ jobs:
                  --target "${{ matrix.target }}" \
                  --out dist
           if [ "$SKIP_PLUGINS" = "true" ]; then
-            set -- "$@" --skip-plugins
+            set -- "$@" --skip-plugin-key
           elif [ -f "$RUNNER_TEMP/plugin-signing.key" ]; then
             set -- "$@" --plugin-key "$RUNNER_TEMP/plugin-signing.key"
           fi
@@ -175,13 +175,7 @@ jobs:
             "$out" --help >/dev/null
           fi
 
-      # 验签工具要用宿主二进制：pack-release.sh 里的 skiff-plugin 是按目标架构编的
-      # （musl 包内工具），arm64 那份 runner 上跑不起来。这里单独编宿主版本。
-      - name: 构建宿主验签工具
-        if: ${{ !inputs.skip_plugins }}
-        run: cargo build --release --locked -p skiff-sdk --bin skiff-plugin
-
-      - name: 自检产物（解包结构 + 静态链接 + 包内摘要 + 官方插件）
+      - name: 自检产物（解包结构 + 静态链接 + 包内摘要 + 插件公钥）
         env:
           SKIP_PLUGINS: ${{ inputs.skip_plugins }}
         run: |
@@ -208,23 +202,25 @@ jobs:
           # 包内摘要自校验（checksums.txt 覆盖包内除自身外的所有文件）
           ( cd "$root" && sha256sum -c checksums.txt )
 
+          # 插件本体走商店分发：发布包里**不得**出现 .wbpkg，只允许官方签名公钥。
+          # 漏带一个包回去等于这份产物又成了「随包携带」，与单一分发通道冲突。
+          if find "$root/official" -name '*.wbpkg' 2>/dev/null | grep -q .; then
+            echo "::error::发布包不得携带插件包（official/*.wbpkg 应由商店分发）"
+            find "$root/official" -name '*.wbpkg'
+            exit 1
+          fi
           if [ "$SKIP_PLUGINS" = "true" ]; then
-            echo "::warning::skip_plugins=true：本产物不带官方插件（结构自检跳过）"
+            echo "::warning::skip_plugins=true：本产物不带插件签名公钥（结构自检跳过）"
             exit 0
           fi
-          n=$(ls -1 "$root"/official/*.wbpkg | wc -l)
-          # 期望个数从打包清单推导，不写死：写死过 7，新增 sources 后整条流水线红在自检上。
-          want=$(sed -n 's/^PLUGINS="\(.*\)"$/\1/p' plugins/pack.sh | wc -w)
-          [ "$n" = "$want" ] || { echo "::error::发布包应带 $want 个官方插件包（见 plugins/pack.sh 的 PLUGINS），实得 $n"; exit 1; }
-          [ -f "$root/official/public-key.txt" ] || { echo "::error::发布包缺少 official/public-key.txt"; exit 1; }
-          PUB=$(tr -d '[:space:]' < "$root/official/public-key.txt")
-          [ "${#PUB}" = 64 ] || { echo "::error::official/public-key.txt 不是 64 位 hex 公钥"; exit 1; }
-          for p in "$root"/official/*.wbpkg; do
-            # 打包机架构 != 载荷架构，必须 --arch；这条也是在验「架构没错位」
-            ./target/release/skiff-plugin verify "$p" --pubkey "$PUB" \
-              --arch "${{ matrix.arch }}" >/dev/null
-            echo "验签通过：$(basename "$p")"
-          done
+          # 给了私钥就必须带公钥；没给则允许缺失（装机后手工导入），但不能是坏文件。
+          if [ -f "$root/official/public-key.txt" ]; then
+            PUB=$(tr -d '[:space:]' < "$root/official/public-key.txt")
+            [ "${#PUB}" = 64 ] || { echo "::error::official/public-key.txt 不是 64 位 hex 公钥"; exit 1; }
+            echo "插件签名公钥: $PUB"
+          else
+            echo "::warning::本次产物未带 official/public-key.txt（装机后需手工导入公钥）"
+          fi
 
       - uses: actions/upload-artifact@v7
         with:
@@ -303,7 +299,7 @@ jobs:
             # 标签已存在、Release 还没建：用 --verify-tag，绝不创建标签
             gh release create "$TAG" $FILES --verify-tag \
               --title "Skiff（轻舟）$TAG" \
-              --notes '交付路径固定为「从 Release 下载安装包 → 解压 → 执行 install.sh」。装机：先 sha256sum -c checksums.txt，再解压、cd 进解压目录、sh install.sh。包内 official/ 是已签名的官方插件（guard/monitor/cron/ftp/firewall/sources/testkit），安装时只复制到 /www/skiff/official/、不自动安装；公钥由首启自动信任。测试期沿用同一版本与同一 Release，手动 dispatch 覆盖资产，不新建 tag。Windows/无外网场景可加 --no-docker；国内网络可用 --registry-mirror <host> 配镜像加速。'
+              --notes '交付路径固定为「从 Release 下载安装包 → 解压 → 执行 install.sh」。装机：先 sha256sum -c checksums.txt，再解压、cd 进解压目录、sh install.sh。包内 official/public-key.txt 是官方插件签名公钥（首启自动信任），**插件本体不随包携带**：在面板「插件 → 商店」安装（官方 guard/monitor/cron/ftp/firewall/sources/realm/testkit 均在其中），权限逐条确认。Docker 默认装机时检测补装；Windows/无外网场景可加 --no-docker；国内网络可用 --registry-mirror <host> 配镜像加速。测试期沿用同一版本与同一 Release，手动 dispatch 覆盖资产，不新建 tag。'
           fi
 
   # Dockerfile 是可选形态，但"能不能构建"必须有人验：这一步不 gate publish，

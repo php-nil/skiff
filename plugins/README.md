@@ -1,7 +1,8 @@
 # Skiff 官方插件集
 
-这里是官方插件的**第二 workspace**（与根 `crates/` 分开构建），主程序发布包会随包携带
-本目录产出的 `.wbpkg`。插件只做「能力面的组合」，不新增内核接口；两个历史例外是
+这里是官方插件的**第二 workspace**（与根 `crates/` 分开构建）。插件**单独打包、经商店分发**
+（镜像根文档与组件托管在仓库 `deploy/mirror/`），主程序发布包不再携带 `.wbpkg`，只带一枚
+`official/public-key.txt` 作 TOFU 种子。插件只做「能力面的组合」，不新增内核接口；两个历史例外是
 `com.skiff.ftp` 与 `com.skiff.firewall`——它们需要宿主软件包与特权通道，分别新增了内核
 `ftp` 与 `firewall` 能力面，契约见 [`docs/contract/KERNEL_FTP_CONTRACT.md`](../docs/contract/KERNEL_FTP_CONTRACT.md)
 与 [`docs/contract/KERNEL_FIREWALL_CONTRACT.md`](../docs/contract/KERNEL_FIREWALL_CONTRACT.md)。
@@ -150,32 +151,37 @@ cargo test   --manifest-path plugins/Cargo.toml --locked
 > `plugins/` 是独立 workspace（根 `Cargo.toml` 已 `exclude`），根门禁不会覆盖这里；
 > 闸门入口与串行约束见 [AGENTS.md](../AGENTS.md) §3、§4.1，CI job 与命令清单见 [CI.md](../docs/ops/CI.md) §2、§6。
 
-## 打包（发布物携带）
+## 打包（商店分发）
 
 ```sh
 # 发布私钥：离线保存，0600；CI 用 secrets.PLUGIN_SIGNING_KEY 落到临时文件
 sh plugins/pack.sh --key /path/to/skiff-signing.key \
     [--target x86_64-unknown-linux-musl|aarch64-unknown-linux-musl] \
     [--out plugins/official]
+
+# 只要公共参数里的公钥（发布包 official/public-key.txt），不构建任何插件
+sh plugins/pack.sh --key /path/to/skiff-signing.key --pubkey-only --out <目录>
 ```
 
 产物在 `plugins/official/com.skiff.<x>-<ver>.wbpkg`，每个包都做过一次 `verify` 自检。
-`deploy/pack-release.sh --plugin-key <文件>` 会自动调用本脚本，并把 `.wbpkg` 放进发布包的
-`official/` 目录；`install.sh` 再把它们复制到 `/www/skiff/official/`（**不自动安装**，
-权限确认不能跳过）。
+把新包与对应源条目放进 `deploy/skiff-server/catalog/assets/official/` 与
+`catalog/<channel>/plugins/`，再递增 `channel.json` 的 `seq`、重跑 `skiff-server mirror`
+刷新 `deploy/mirror/`——这就是「发一个新版本到商店」的全过程。
+`deploy/pack-release.sh --plugin-key <文件>` **不再打包插件**，只用 `skiff-plugin pubkey`
+派生一枚公钥写进发布包的 `official/public-key.txt`（无 `--plugin-key` 时产物不含该文件）。
 
 ## 装机后安装
 
-**第一步先导入官方公钥**：`official/` 里的 `.wbpkg` 只是分发物，`install.sh` 只负责复制、
-不自动安装，也不会自动进信任库；未导入时安装会被 TOFU 直接拒掉（`key_id` 不在信任列表）。
+**公钥由首启自动信任**：`install.sh` 只把 `official/public-key.txt` 复制到
+`/www/skiff/official/`，内核首启写入信任库（TOFU，同 key_id 不覆盖）。发布包未带公钥时
+（出包没给 `--plugin-key`），商店安装会提示指纹，需先手工导入：
 
 - UI：`/{入口前缀}/settings` → 「信任公钥」→ 粘贴 `/www/skiff/official/public-key.txt` 全文 → 保存；
-- 安装：插件页上传 `.wbpkg` → 确认页逐条勾权限与对象授权 → 「确认并安装」；
-- 非交互（测试机实际用法）：
+- 商店：`/{入口前缀}/plugins/store` → 选中官方插件 → 确认页逐条勾权限与对象授权 → 「确认并安装」；
+- 非交互（测试机实际用法，包需先经商店下载或手工上传）：
 
 ```sh
-ls /www/skiff/official
-skiff plugin install /www/skiff/official/com.skiff.monitor-0.1.0.wbpkg \
+skiff plugin install ~/com.skiff.monitor-0.1.0.wbpkg \
     --resource path:/proc   # 交互逐条确认；非交互用 --yes --grant ...
 ```
 

@@ -51,7 +51,8 @@ curl -s -o /dev/null -w 'rust=%{http_code}\n' -H 'Host: audit-rust.local' http:/
 ## K. FTP 与宿主机文件服务
 
 > 重跑触发：改了 `ftp` 能力面（`crates/plugin/src/ftp.rs`，内核侧只剩 `crates/core/src/kernel/ftp.rs` 的 grants/审计/特权通道）、`com.skiff.ftp` 插件、pure-ftpd 配置键、站点统一身份（`skiff-web` 201000:201000）/`MinUID`/`Umask`、站点目录对齐或 fail2ban 策略。
-> 执行前提：内核二进制与 `official/com.skiff.ftp-*.wbpkg` 均来自 GitHub Release 资产（下载后先 `sha256sum -c` 再安装）；本地/交叉编译产物只作编译级验证，**不作为部署来源，也不作为验收依据**。契约见 [KERNEL_FTP_CONTRACT.md](../../contract/KERNEL_FTP_CONTRACT.md)。
+> 执行前提：内核二进制来自 GitHub Release 资产（下载后先 `sha256sum -c`），插件包来自官方商店
+> （镜像根文档 → 组件 → blob，验签后安装；2026-12-10 起发布包不再携带 `.wbpkg`）；本地/交叉编译产物只作编译级验证，**不作为部署来源，也不作为验收依据**。契约见 [KERNEL_FTP_CONTRACT.md](../../contract/KERNEL_FTP_CONTRACT.md)。
 
 | 编号 | 检查目标 | 前置条件 | 操作步骤 | 预期结果 | 判定 | 涉及模块或代码位置 |
 | --- | --- | --- | --- | --- | --- | --- |

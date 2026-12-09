@@ -4,7 +4,7 @@
 
 ## 体系概览（共性）
 
-- **官方插件集**：6 个官方插件 + testkit（guard / monitor / cron / firewall / ftp / sources），随发布包 `official/` 交付、不自动安装；id、构建与打包约定见 `plugins/README.md`。
+- **官方插件集**：8 个官方插件（guard / monitor / cron / firewall / ftp / sources / realm）+ testkit，**只经商店分发**（仓库 `deploy/mirror/` 托管根文档与组件），发布包仅带一枚 `official/public-key.txt` 作 TOFU 种子；id、构建与打包约定见 `plugins/README.md`。
 - **信任链**：`.wbpkg` = manifest + 载荷 + Ed25519 签名；首次导入公钥走 TOFU 并展示指纹，权限逐条确认（设计正文见 [DESIGN.md](DESIGN.md) §4）。
 - **分发**：商店清单（`index.json` + blobs）由 `skiff-server` 生成、签名、发布；`check`（清单合规）与 `serve`（静态分发）是唯一实现，文档只解释字段含义与发布流程。
 - 插件 UI 一律由壳页按随包 Schema 原生渲染（见 [SDUI_BUDDING_INTEGRATION.md](sdui/SDUI_BUDDING_INTEGRATION.md)）；旧 iframe 工作台已删除。

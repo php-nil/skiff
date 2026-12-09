@@ -41,23 +41,12 @@ pub fn bootstrap(cfg: &Config) -> Result<Bootstrapped> {
     restrict_mode(&db_path, 0o600);
     let db = Arc::new(db);
 
-    // 官方发布包自带 `official/public-key.txt`：首次启动（以及每次启动）自动写入
-    // 信任库，避免新装机器上 `skiff plugin install` 因「未导入公钥」而失败。
-    // 信任库本身是首用即固定（同 key_id 不覆盖），这里重复调用不会改变已有记录。
+    // 官方发布包只带 `official/public-key.txt`（插件本体走商店分发）：首次启动
+    // （以及每次启动）自动写入信任库，避免新装机器上从商店装官方插件时因
+    // 「未导入公钥」而失败。信任库为首用即固定（同 key_id 不覆盖），重复调用幂等。
     if let Some(key_id) = trust_bundled_public_key(&db, &cfg.data_dir)? {
         info!(key_id = %key_id, "已自动信任官方发布包公钥");
     }
-
-    // 升级安装只换二进制时，随包 `official/*.wbpkg` 不会自动生效；启动早期对库内
-    // 已安装的官方插件做一次版本/内容比对并补齐（不动 data/、不改既有授权、
-    // 不自动安装未装插件）。单包失败只告警，不阻断启动。
-    let _ = skiff_plugin::sync_official_plugins(
-        &db,
-        &cfg.data_dir,
-        cfg.allow_unsigned,
-        cfg.form,
-        cfg.allow_reduced_sandbox,
-    );
 
     let stored_prefix = db.get_setting(KEY_ENTRY_PREFIX)?;
     let entry_prefix = match cfg
@@ -326,14 +315,15 @@ pub(crate) fn write_admin_password_file(
     Ok(path)
 }
 
-/// 自动信任发布包自带的官方公钥（`<data_dir>/official/public-key.txt`）。
+/// 自动信任发布包自带的插件签名公钥（`<data_dir>/official/public-key.txt`）。
 ///
-/// 安装脚本会把 `official/` 整个目录（含公钥）复制到数据目录，这里在首次启动
-/// （以及后续每次启动）把公钥写入信任库，使新装机器上的
-/// `skiff plugin install <包>` 不再需要先手动导入。
+/// 安装脚本只把这一枚公钥复制到数据目录（插件本体走商店分发，不再随包携带）；
+/// 这里在首次启动（以及后续每次启动）把它写入信任库，使新装机器上从商店安装
+/// 官方插件时无需先手工导入公钥。
 ///
 /// 信任库是 TOFU（同 key_id 不覆盖），因此重复调用是幂等的；公钥文件缺失或
-/// 内容损坏时只告警、不影响面板启动。
+/// 内容损坏时只告警、不影响面板启动——此时管理员需在「设置 → 信任公钥」里
+/// 手工导入（商店安装会提示指纹）。
 pub(crate) fn trust_bundled_public_key(
     db: &skiff_store::Db,
     data_dir: &Path,
@@ -613,24 +603,6 @@ mod tests {
         // 再次启动幂等：同 key_id 不重复插入，也不覆盖内容。
         assert!(trust_bundled_public_key(&db, &data_dir).unwrap().is_some());
         assert_eq!(db.list_trusted_keys().unwrap().len(), 1);
-    }
-
-    /// 官方目录里有坏包时：只告警，不得阻断启动（升级安装失败的兜底口径）。
-    #[test]
-    fn corrupt_official_package_does_not_block_bootstrap() {
-        let tmp = tempfile::tempdir().unwrap();
-        let data_dir = tmp.path().join("data");
-        let official = data_dir.join("official");
-        std::fs::create_dir_all(&official).unwrap();
-        std::fs::write(official.join("broken-0.1.0.wbpkg"), b"not a package").unwrap();
-
-        let cfg = test_config(
-            data_dir,
-            tmp.path().join("www"),
-            tmp.path().join("run"),
-            tmp.path().join("config.toml"),
-        );
-        bootstrap(&cfg).expect("坏官方包不得让面板启动失败");
     }
 
     /// 放弃权限确认页会遗留 `.incoming/<token>.wbpkg`：启动时清理超过 24h 的暂存物。

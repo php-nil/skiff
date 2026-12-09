@@ -3,6 +3,13 @@
 #
 # 用法:
 #   sh plugins/pack.sh --key <发布私钥> [--target x86_64-unknown-linux-musl] [--out plugins/official]
+#   sh plugins/pack.sh --key <发布私钥> --pubkey-only --out <目录>
+#
+# 产物去向（两条通道，不要混）：
+# - `--out plugins/official`：本地打包工作区，用于刷新商店源
+#   `deploy/skiff-server/catalog/assets/official/`（插件经商店分发）。
+# - `--pubkey-only`：只由私钥派生公钥写 `<out>/public-key.txt`，不构建任何插件；
+#   发布包 `official/` 只需要这一枚公钥（TOFU 种子），插件本体不再随包携带。
 #
 # 约定：
 # - 源码里的 manifest.key_id 是 64 个 0 的占位；本脚本在**临时目录**里用发布私钥
@@ -20,6 +27,7 @@ cd "$ROOT"
 KEY="${SKIFF_SIGNING_KEY:-}"
 TARGET=""
 OUT="$ROOT/plugins/official"
+PUBKEY_ONLY=0
 HOST_CARGO=${HOST_CARGO:-cargo}
 
 while [ $# -gt 0 ]; do
@@ -27,7 +35,8 @@ while [ $# -gt 0 ]; do
         --key) KEY="${2:?--key 需要参数}"; shift 2 ;;
         --target) TARGET="${2:?--target 需要参数}"; shift 2 ;;
         --out) OUT="${2:?--out 需要参数}"; shift 2 ;;
-        -h|--help) sed -n '2,17p' "$0"; exit 0 ;;
+        --pubkey-only) PUBKEY_ONLY=1; shift ;;
+        -h|--help) sed -n '2,21p' "$0"; exit 0 ;;
         *) echo "未知参数: $1" >&2; exit 2 ;;
     esac
 done
@@ -54,6 +63,17 @@ if [ ! -f "$TOOL" ] && [ ! -f "$TOOL.exe" ]; then
 fi
 [ -f "$TOOL" ] || TOOL="$TOOL.exe"
 [ -f "$TOOL" ] || die "未找到打包工具: $TOOL"
+
+# 发布包只需要一枚公钥（插件本体走商店）：不构建、不打包，省掉 8 次交叉构建。
+if [ "$PUBKEY_ONLY" -eq 1 ]; then
+    mkdir -p "$OUT"
+    pub=$("$TOOL" pubkey --key "$KEY" | sed -n 's/^公钥(hex): //p')
+    [ -n "$pub" ] || die "pubkey 未输出公钥（私钥文件: $KEY）"
+    printf '%s\n' "$pub" > "$OUT/public-key.txt"
+    log "已写出公钥（未构建任何插件）：$OUT/public-key.txt"
+    log "官方插件签名公钥(hex): $pub"
+    exit 0
+fi
 
 mkdir -p "$OUT"
 STAGE=$(mktemp -d)

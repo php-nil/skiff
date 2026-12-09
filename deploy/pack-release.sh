@@ -7,32 +7,32 @@
 #   （<target> 未指定时退化为 linux-<arch>）
 #
 # 安装包内至少含：skiff、skiff-plugin、install.sh、uninstall.sh、skiff.service、
-# config.toml.example、official/*.wbpkg、official/public-key.txt、
-# vendor/install-php-extensions、checksums.txt、README.txt。
+# config.toml.example、official/public-key.txt、vendor/install-php-extensions、
+# checksums.txt、README.txt。
 # checksums.txt 覆盖包内除自身外的所有文件。
 #
 # 发布物**不做 detached 签名**（§11 决策 12）：只用 SHA-256 摘要防传输损坏，
 # 签名链路（--key / .sig / verify-file）已于 2026-11-01 整体移除。
 #
-# 官方插件包 7 个（6 个插件 guard/monitor/cron/ftp/firewall/sources + testkit）随包携带：
-# 调用 plugins/pack.sh 产出已签名
-# `.wbpkg`，放进发布包的 official/；install.sh 再复制到 /www/skiff/official/
-# （不自动安装，权限确认不能跳过）。插件签名私钥按当前决定**非强制**：
-# 给了 --plugin-key 用正式身份，没给则生成临时身份并告警（产物仅供测试）。
+# **插件不随包携带**（2026-12-10 起）：插件单独打包、经商店分发（根文档与组件托管
+# 在仓库 `deploy/mirror/`），安装包只带一枚 `official/public-key.txt` 作为 TOFU
+# 信任种子。给了 --plugin-key 就派生公钥写进去；没给则**不带公钥**（装机后需在
+# 「设置 → 信任公钥」手工导入，商店安装会提示指纹）——绝不用临时身份占位，
+# 否则首次信任被钉死在错误的 key_id 上，之后所有官方包都会被判「未信任」。
 #
 # 安装顺序固定：先校验 checksums.txt，再解包执行 install.sh。
 # 包内脚本不校验包含自己的压缩包（自校验悖论）。
 #
 # 用法:
 #   deploy/pack-release.sh [--version 0.1.0] [--target x86_64-unknown-linux-musl] \
-#                          [--plugin-key <私钥文件>] [--skip-plugins] [--out dist]
+#                          [--plugin-key <私钥文件>] [--skip-plugin-key] [--out dist]
 set -eu
 
 VERSION=0.1.0
 TARGET=""
 OUT=dist
 PLUGIN_KEY=""
-SKIP_PLUGINS=0
+SKIP_PLUGIN_KEY=0
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -40,7 +40,7 @@ while [ $# -gt 0 ]; do
         --target) TARGET="$2"; shift 2 ;;
         --plugin-key) PLUGIN_KEY="${2:?--plugin-key 需要参数}"; shift 2 ;;
         --plugin-key=*) PLUGIN_KEY="${1#*=}"; shift ;;
-        --skip-plugins) SKIP_PLUGINS=1; shift ;;
+        --skip-plugin-key|--skip-plugins) SKIP_PLUGIN_KEY=1; shift ;;
         --out) OUT="$2"; shift 2 ;;
         -h|--help) sed -n '2,/^set -eu$/p' "$0" | sed '$d'; exit 0 ;;
         *) echo "未知参数: $1" >&2; exit 2 ;;
@@ -94,33 +94,26 @@ mkdir -p "$STAGE"
 TOOL="$ROOT/target/${TARGET:+$TARGET/}release/skiff-plugin"
 [ -f "$TOOL" ] || TOOL="$TOOL.exe"
 
-# 官方插件：与主程序同架构构建 → 发布私钥回填指纹 → 打包 → 自检验签。
-if [ "$SKIP_PLUGINS" -eq 0 ]; then
-    [ -f "$TOOL" ] || { echo "错误: 缺少打包工具 skiff-plugin: $TOOL" >&2; exit 2; }
-    EPHEMERAL_KEY=""
-    EPHEMERAL_DIR=""
-    if [ -z "$PLUGIN_KEY" ]; then
-        # 按当前决定：插件签名非强制，缺私钥不阻塞出包。临时身份可让包直接装，
-        # 但签名人不稳定（每次出包都变），仅供测试/验证打包链路。
-        # 注意：keygen 拒绝覆盖已存在的文件，所以用临时目录 + 不存在的文件名。
-        EPHEMERAL_DIR=$(mktemp -d "${TMPDIR:-/tmp}/skiff-ephemeral-key.XXXXXX")
-        EPHEMERAL_KEY="$EPHEMERAL_DIR/official.key"
-        # shellcheck disable=SC2064
-        trap 'rm -rf "$EPHEMERAL_DIR"' EXIT INT TERM
-        "$TOOL" keygen --out "$EPHEMERAL_KEY" >/dev/null 2>&1 \
-            || { echo "错误: 生成临时插件签名身份失败（$TOOL keygen --out <文件>）" >&2; exit 2; }
-        PLUGIN_KEY="$EPHEMERAL_KEY"
-        echo "警告: 未提供 --plugin-key，已生成临时签名身份；产物仅供测试，正式发布请配置正式私钥。" >&2
+# 插件签名公钥：发布包只带这一枚（TOFU 种子）。插件本体走商店分发，
+# 因此这里**不构建任何插件**——只调 `skiff-plugin pubkey` 由私钥派生。
+if [ "$SKIP_PLUGIN_KEY" -eq 0 ]; then
+    if [ -n "$PLUGIN_KEY" ]; then
+        [ -f "$TOOL" ] || { echo "错误: 缺少打包工具 skiff-plugin: $TOOL" >&2; exit 2; }
+        [ -f "$PLUGIN_KEY" ] || { echo "错误: 插件私钥不存在: $PLUGIN_KEY" >&2; exit 2; }
+        mkdir -p "$STAGE/official"
+        echo "== 派生插件签名公钥 =="
+        "$TOOL" pubkey --key "$PLUGIN_KEY" \
+            | sed -n 's/^公钥(hex): //p' > "$STAGE/official/public-key.txt"
+        [ -s "$STAGE/official/public-key.txt" ] \
+            || { echo "错误: 未能从私钥派生公钥（$TOOL pubkey --key <文件>）" >&2; exit 2; }
+        chmod 0644 "$STAGE/official/public-key.txt"
+        echo "已放入 official/public-key.txt（TOFU 种子；插件本身经商店安装）"
+    else
+        # 不阻塞出包，但**绝不**用临时身份占位：首次信任是 TOFU，钉错的 key_id
+        # 会让之后所有官方包永久判「未信任」，只能人工清理信任库。
+        echo "警告: 未提供 --plugin-key：本次产物不带插件签名公钥；" >&2
+        echo "      装机后需在「设置 → 信任公钥」手工导入，商店安装会提示指纹。" >&2
     fi
-    [ -f "$PLUGIN_KEY" ] || { echo "错误: 插件私钥不存在: $PLUGIN_KEY" >&2; exit 2; }
-    # 先清掉上一轮产物：amd64 / arm64 是两台机器（或同一台的两轮）分别打，
-    # 残留的别架构 .wbpkg 会被一起塞进发布包，装机时按 bin/<arch>/plugin 找载荷
-    # 直接对不上，而且这是个静默的坏包。
-    rm -rf "$ROOT/plugins/official"
-    echo "== 打包官方插件 ($ARCH) =="
-    # shellcheck disable=SC2086
-    sh plugins/pack.sh --key "$PLUGIN_KEY" ${TARGET:+--target "$TARGET"} \
-        --out "$ROOT/plugins/official"
 fi
 
 cp "$BIN" "$STAGE/skiff"
@@ -144,18 +137,6 @@ mkdir -p "$STAGE/vendor"
 cp deploy/vendor/install-php-extensions "$STAGE/vendor/install-php-extensions"
 chmod 0755 "$STAGE/vendor/install-php-extensions"
 
-if [ "$SKIP_PLUGINS" -eq 0 ]; then
-    mkdir -p "$STAGE/official"
-    cp "$ROOT"/plugins/official/*.wbpkg "$STAGE/official/"
-    chmod 0644 "$STAGE"/official/*.wbpkg
-    # 公钥随包发出：装机时必须导入面板信任库才能装这些包
-    if [ -f "$ROOT/plugins/official/public-key.txt" ]; then
-        cp "$ROOT/plugins/official/public-key.txt" "$STAGE/official/public-key.txt"
-        chmod 0644 "$STAGE/official/public-key.txt"
-    fi
-    echo "已放入 $(ls -1 "$STAGE"/official/*.wbpkg | wc -l) 个官方插件包 → official/"
-fi
-
 cat > "$STAGE/README.txt" <<EOF
 Skiff（轻舟）$VERSION — ${TARGET:-linux-$ARCH}
 
@@ -167,10 +148,11 @@ Skiff（轻舟）$VERSION — ${TARGET:-linux-$ARCH}
 包内文件：
   skiff                 面板主程序（/usr/local/bin/skiff）
   skiff-plugin          插件打包/验签工具（可选，install.sh 会一并装上）
-  official/             官方插件包 7 个（guard/monitor/cron/ftp/firewall/sources + testkit，
-                        install.sh 复制到
-                        /www/skiff/official/，不自动安装未装插件；已装插件由内核启动时
-                        按版本/内容同步，保留 data/ 与既有授权）+ public-key.txt
+  official/public-key.txt
+                        官方插件签名公钥（TOFU 种子，install.sh 复制到
+                        /www/skiff/official/，首启自动信任）
+                        **插件本体不随包携带**：在面板「插件商店」里安装
+                        （安装步骤见下）；本次出包未给私钥时本文件不存在
   install.sh            安装器（支持 --datadir / --listen / SKIFF_LISTEN / 幂等重装）
   docker-bootstrap.sh   Docker 前置引导（install.sh 会调用；也可单独补跑）
   vendor/install-php-extensions
@@ -186,13 +168,13 @@ Docker：装机时默认检测并补装（缺才装，已有 docker 绝不重装
 升级：从 Release 取同架构新包 → 解压 → sh install.sh（数据与配置不动）。
 卸载：sh uninstall.sh（默认保留 /www/skiff，--purge 才删除）。
 
-官方插件（随包携带，安装时才逐条确认权限）：
-  公钥由首启自动信任（official/public-key.txt，TOFU 首次信任），无需手动导入
-  ls /www/skiff/official
-  skiff plugin install /www/skiff/official/com.skiff.<x>-<ver>.wbpkg \\
-      --resource path:/var/www          # 也可以直接在面板插件页上传安装
-  注：若本次出包未提供正式签名私钥，official/ 内的包由临时身份签名，
-      仅用于测试；正式发行请使用正式私钥重新出包。
+官方插件（经商店安装，权限逐条确认）：
+  1) 在 /etc/skiff/config.toml 的 [catalog] 段启用官方源（enabled/mirrors/channel/public_key）
+     —— 出厂默认关闭，启商用商店入口；
+  2) 打开面板「插件 → 商店」，官方插件（guard/monitor/cron/ftp/firewall/sources/realm/
+     testkit）直接列出，点安装时逐条勾选授权对象。
+  公钥：official/public-key.txt 会在首启自动写入信任库（TOFU）；
+        本包未带该文件时，在「设置 → 信任公钥」粘贴公钥 hex（商店安装会提示指纹）。
 EOF
 
 # 包内摘要：覆盖包内除 checksums.txt 自身以外的所有文件（自校验悖论）

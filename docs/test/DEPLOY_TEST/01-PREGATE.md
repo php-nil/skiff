@@ -100,8 +100,8 @@ sh deploy/pack-release.sh --version 0.1.0 --target x86_64-unknown-linux-musl
 
 `pack-release.sh` 产出 `dist/skiff-<ver>-<target>.tar.gz` + 同名 `.sha256`，并在包内生成
 `checksums.txt`。包内含 `skiff`、`skiff-plugin`、`install.sh`、`uninstall.sh`、`skiff.service`、
-`config.toml.example`、`docker-bootstrap.sh`、`official/*.wbpkg`（4 个）、
-`official/public-key.txt`、`README.txt`。
+`config.toml.example`、`docker-bootstrap.sh`、`official/public-key.txt`（给了 `--plugin-key` 才有）、
+`README.txt`；**不含插件包**——插件经商店分发安装（2026-12-10 起）。
 在非 Linux 主机上跑也能出包，但产物是 PE/ELF 混合的假包，脚本会明确警告——**那种包不能装到 Linux 上**。
 
 CI 出的包与手工出包**是同一份脚本、同一套布局**（CI 只是把 `CARGO` 换成 `cross` 并传入版本与 target），
@@ -163,7 +163,7 @@ mount | grep -q 'cgroup2' && echo "cgroups v2 已挂载（限额未实现，仅�
 | `/www/skiff/plugins/{id}/cache` | 0700 | 插件 UID | 缓存 |
 | `/www/skiff/plugins/{id}/run` | 0700 | 插件 UID | pid/临时文件；**每次重启重建后要重新 chown** |
 | `/www/skiff/backup` | 0700 | root:root | 库快照 |
-| `/www/skiff/official` | 0755 | root:root | 随发布包携带的官方插件 `.wbpkg` 与 `public-key.txt`；**只有安装器写**，插件不可写（否则等于给插件一个改信任源的位置） |
+| `/www/skiff/official` | 0755 | root:root | 官方插件签名公钥 `public-key.txt`（插件本体经商店下载，不落这里）；**只有安装器写**，插件不可写（否则等于给插件一个改信任源的位置） |
 | `/www/skiff/skiff.db` | 0600 | root:skiff-plugins | 插件读不到库（E8）。**属组是 `skiff-plugins` 不是 `root`**：unit 里 `Group=skiff-plugins` 决定进程主 gid，服务创建的文件随它落组；真正的闸门是 0600（组位为 0）。2026-11-03 上机实测改正，见下注 |
 | `/etc/skiff/config.toml` | 0644 | root:root | 不含密钥；TLS 私钥另放 `/etc/skiff/tls/` |
 | `/run/skiff` | 0711 | root:skiff-plugins | 可穿越；socket 本身仍按组判权 |

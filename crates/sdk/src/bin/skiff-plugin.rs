@@ -23,6 +23,7 @@ skiff-plugin — Skiff 插件工具链（与内核共用同一份包格式实现
   skiff-plugin pack [--dir <插件目录>] [--key <私钥文件>] [--arch amd64|arm64] [--out <输出.wbpkg>]
   skiff-plugin verify <pkg> [--pubkey <hex>] [--arch amd64|arm64] [--allow-unsigned]
   skiff-plugin stamp [--dir <插件目录>] [--key <私钥文件>]
+  skiff-plugin pubkey [--key <私钥文件>]
 
 说明:
   - 私钥只放在打包机器上，0600；发布物只有 .wbpkg + 公钥指纹。
@@ -35,6 +36,8 @@ skiff-plugin — Skiff 插件工具链（与内核共用同一份包格式实现
     必须存在。
   - `verify` 是装前自查，校验逻辑与内核安装时完全一致；`--arch` 与 `pack` 同义，
     用于在一种架构的打包机上校验另一种架构的包（默认按当前主机架构找载荷）。
+  - `pubkey` 只由私钥派生并打印公钥与指纹，不构建、不打包：发布包要靠它写
+    `official/public-key.txt`（插件本身走商店分发，不再随包携带）。
 ";
 
 fn main() {
@@ -60,6 +63,7 @@ fn main() {
         "pack" => pack(&args[1..]),
         "verify" => verify(&args[1..]),
         "stamp" => stamp(&args[1..]),
+        "pubkey" => pubkey(&args[1..]),
         other => Err(format!("未知子命令: {other}\n\n{HELP}")),
     };
     if let Err(e) = result {
@@ -378,6 +382,25 @@ fn stamp(args: &[String]) -> Result<(), String> {
     std::fs::write(&manifest_path, &out).map_err(|e| format!("写入 manifest 失败: {e}"))?;
     println!("已回填 {}: key_id = {}", manifest_path.display(), key_id);
     println!("公钥(hex): {}", key.public_hex());
+    Ok(())
+}
+
+/// 打印私钥对应的公钥（hex）与指纹；不构建、不打包。
+///
+/// 发布侧只需要一枚公钥写进 `official/public-key.txt`：插件已改为走商店分发，
+/// 发布包不再携带 `.wbpkg`，所以不能靠 `pack` 的副产出来拿公钥
+/// （那要为 8 个插件各跑一次交叉构建，白白拖长发版）。
+fn pubkey(args: &[String]) -> Result<(), String> {
+    let key_path = PathBuf::from(
+        opt(args, "--key")
+            .or_else(|| std::env::var("SKIFF_SIGNING_KEY").ok())
+            .unwrap_or_else(|| "skiff-signing.key".into()),
+    );
+    let seed = std::fs::read_to_string(&key_path)
+        .map_err(|e| format!("读取私钥失败 {}: {e}", key_path.display()))?;
+    let key = SigningKey::from_seed_hex(seed.trim()).map_err(|e| e.to_string())?;
+    println!("公钥(hex): {}", key.public_hex());
+    println!("指纹(key_id): {}", key.key_id());
     Ok(())
 }
 

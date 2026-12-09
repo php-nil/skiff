@@ -12,7 +12,7 @@
 #   server      Skiff-server 静态产物：schema 合规 / 摘要一致 / 索引引用完整 / seq 不回退
 #               （内存生成后自检，不产出任何发布物；未签名占位只告警，发布门禁另有 --require-signature）
 #   pkg-chain   插件包全链路：keygen → new → build → pack → verify（真签真验），
-#              并用 plugins/pack.sh 把 7 个官方插件包（6 个插件 + testkit）真打一遍（发布包靠它出 official/）
+#              并用 plugins/pack.sh 把官方插件包（清单 PLUGINS，当前 8 个）真打一遍（商店源靠它出包正文）
 #   plugins     官方插件 workspace（plugins/）的 fmt / clippy / test；
 #              plugins/ 是第二个 workspace，根 workspace 的 --workspace **不覆盖**它
 #   scripts     sh 脚本 shellcheck（错误级）+ 行尾必须 LF
@@ -253,10 +253,12 @@ jobs:
           # 「包里不能有签名私钥 / target/」由 pkgfmt 的回归用例守着
           # （pack_excludes_build_dir_and_signing_key，在 test job 里跑）
 
-      # 发布包里的 official/ 是这条脚本产出的，它坏了要到发版才暴露：
-      # 这里用临时密钥把官方插件包（清单见 plugins/pack.sh 的 PLUGINS）真打一遍，并逐个验签。
+      # 商店源的包正文（`deploy/skiff-server/catalog/assets/official/*.wbpkg`）就是
+      # 这条脚本产出的：它坏了要到发版才暴露。这里用临时密钥把官方插件包
+      # （清单见 plugins/pack.sh 的 PLUGINS）真打一遍，并逐个验签。
+      # 发布包本身已不再携带 .wbpkg（插件只走商店），所以这条与出包结构无关。
       # --out 指到临时目录，不污染工作树（plugins/official 也在 .gitignore 里）。
-      - name: 官方插件真打包（plugins/pack.sh → 官方插件全量 .wbpkg）
+      - name: 官方插件真打包（plugins/pack.sh → 商店源包正文）
         run: |
           set -eu
           WORK=$(mktemp -d)
@@ -276,6 +278,12 @@ jobs:
             "$TOOL" verify "$p" --pubkey "$PUB" >/dev/null
             echo "验签通过：$(basename "$p")"
           done
+
+          # 发布包只靠 `--pubkey-only` 出公钥（不构建插件）：这条路径坏了要到发版才暴露。
+          sh plugins/pack.sh --key "$WORK/release.key" --pubkey-only --out "$WORK/keyonly" >/dev/null
+          KEYONLY=$(tr -d '[:space:]' < "$WORK/keyonly/public-key.txt")
+          [ "$KEYONLY" = "$PUB" ] || { echo "::error::--pubkey-only 派生公钥与打包公钥不一致"; exit 1; }
+          echo "pubkey-only 派生公钥一致"
 
   # ── 官方插件：第二个 workspace，根 workspace 的三关管不到它 ─────────
   plugins:

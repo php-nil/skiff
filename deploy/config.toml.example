@@ -87,19 +87,19 @@ listen = "127.0.0.1:18080"
 # 路径各组件须由 root 管理，不接受插件可写目录内的 bind 源。
 # authorized_roots = ["/srv", "/opt/stacks"]
 
-# ── 商店目录（Skiff-server P1：只读接入）───────────────────────
-# 默认关闭：不拉取、不显示商店入口。开启后只读取渠道清单并展示，
-# **不提供安装按钮**，也不改动现有插件安装/信任链路。
+# ── 商店目录（插件/应用/运行环境/升级清单的唯一来源）─────────────
+# 默认关闭：不拉取、不显示商店入口。官方插件只经商店分发，要用插件先启用本段。
 # 环境变量：SKIFF_CATALOG_ENABLED / _CHANNEL / _MIRRORS / _PUBLIC_KEY / _ALLOW_UNSIGNED / _TIMEOUT_SECS
 # [catalog]
 # enabled = true
 # 渠道：stable（默认）或 night。
 # channel = "stable"
-# 镜像基地址（有序，按优先级回落、不合并）；允许 http:// 与 https://。
-# 默认 ["http://10.66.52.7:8080"]（内网 HTTP 源）；显式 [] 表示不联网、只用本地快照。
+# 镜像地址（有序，按优先级回落、不合并）；允许 http:// 与 https://。
+# v2 形态填**根文档**地址（以 .json 结尾，例：…/deploy/mirror/skiff.json）；
+# 旧形态（以 channels/<channel>/manifest.json 为入口）仍兼容，过渡期后删除。
 # 信任来自签名 + seq 防回滚，传输层不加密只影响保密性。
-# 每个地址下面需有 channels/<channel>/{manifest.json,manifest.json.sig,index.json}。
-# mirrors = ["http://10.66.52.7:8080"]
+# 官方镜像：https://raw.githubusercontent.com/php-nil/skiff/main/deploy/mirror/skiff.json
+# mirrors = ["https://raw.githubusercontent.com/php-nil/skiff/main/deploy/mirror/skiff.json"]
 # 固定 Ed25519 公钥（64 位十六进制，key_id = sha256(公钥)）。未配置时只能拒绝已签名渠道。
 # public_key = "0000000000000000000000000000000000000000000000000000000000000000"
 # 仅开发模式允许接受未签名渠道；生产形态（TLS 或可信反代终止 TLS）下开启会启动失败。

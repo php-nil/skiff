@@ -18,7 +18,7 @@
 |---|---|---|
 | `.github/workflows/ci.yml` | push（main/master）、PR、手动；**纯文档改动不触发** | 质量门槛：格式、lint、单测、MSRV、契约校验、插件包链路、脚本、冒烟；musl 静态产物**仅手动** |
 | `.github/workflows/release.yml` | 手动 dispatch（测试期唯一入口）+ `v*` 标签推送（正式发版） | 出可交付安装包：amd64 / arm64 musl 静态包 + `.sha256` + `skiff-server-<target>` 裸二进制 + `checksums.txt`。测试期沿用 0.1.0，`publish` 勾选即把资产**覆盖到同一既有 Release**，不新建 tag |
-| `.github/workflows/iter.yml` | 手动 dispatch | 迭代包：只出 musl amd64 裸包（不带 `official/`），产物留 3 天，`cancel-in-progress: true`（新 dispatch 顶掉旧构建）；与 `release.yml` 的分工见 [ITERATION.md](../test/ITERATION.md) |
+| `.github/workflows/iter.yml` | 手动 dispatch | 迭代包：只出 musl amd64 裸包（不带插件签名公钥），产物留 3 天，`cancel-in-progress: true`（新 dispatch 顶掉旧构建）；与 `release.yml` 的分工见 [ITERATION.md](../test/ITERATION.md) |
 | `.github/workflows/audit.yml` | 每周一 03:00 UTC、手动 | `cargo audit` 查 RustSec 公告 |
 
 依赖升级不走 Dependabot：`dependabot.yml` 已删（2026-10-31），minor/patch 升级人工按需
@@ -43,7 +43,7 @@
 | `msrv` | `cargo check --workspace --all-targets --locked`（工具链 1.89） | `rust-version` 不说谎 |
 | `verify` | `cargo run --locked -p xtask -- check` | 1Panel 变量对齐 / Compose 字段子集 / **宿主通道闸**（`app`·`core` 非测试代码出现 `Command::new` 即红；内核文件写扫描面覆盖 `crates/app/src` 与 `crates/web/src`，只放行 `FS_WRITE_ALLOWED` 登记的例外，白名单现为空）；另以空参加 `xtask verify-pkg`，验证缺包时「跳过而非报错」 |
 | `server` | `cargo run --locked -p skiff-server -- check` | Skiff-server 静态产物自检：schema 合规、摘要一致、索引引用完整、`seq` 不回退（见 [SKIFF_SERVER/04-ROLLOUT.md](../plugin/SKIFF_SERVER/04-ROLLOUT.md) §10）；只在内存生成，不产出发布物 |
-| `pkg-chain` | `skiff-plugin` keygen → new → build → pack → verify；再跑 `plugins/pack.sh` 把 7 个官方插件包（6 个插件 + testkit）真打一遍 | keygen 落盘/公钥输出 + 插件包链路真签真验；**另跑两条反例**（错公钥、无公钥）必须被拒；官方插件包（发布包 `official/` 的来源）逐个验签 |
+| `pkg-chain` | `skiff-plugin` keygen → new → build → pack → verify；再跑 `plugins/pack.sh` 把 8 个官方插件包（guard/monitor/cron/ftp/firewall/sources/realm + testkit）真打一遍，并跑一次 `--pubkey-only` | keygen 落盘/公钥输出 + 插件包链路真签真验；**另跑两条反例**（错公钥、无公钥）必须被拒；`--pubkey-only` 派生公钥必须与打包公钥一致（发布包只靠这条路径出 `official/public-key.txt`） |
 | `plugins` | `cargo {fmt,clippy,test} --manifest-path plugins/Cargo.toml …` | 官方插件 workspace（第二 workspace，根 `--workspace` 不覆盖它）的 fmt / `-D warnings` / 单测 |
 | `scripts` | `shellcheck -S error`、`git ls-files` 查 CRLF、Dockerfile COPY 源存在性 | 部署脚本在 Linux 上跑得起来；Dockerfile 引用的上下文源真实存在（资源挪位不再漏到发版才炸） |
 | `smoke` | 起 `skiff --dev serve`，探 `/healthz`、`/<入口>` 跳登录、裸 `/` 与未知路径 404 | 服务真能起来，且入口前缀/错误页没退化 |
@@ -107,7 +107,7 @@ GitHub → Actions → Release → Run workflow
   version:      0.1.0                      # 沿用现有版本
   publish:      true                       # 上传/覆盖 Release 资产
   release_tag:  v0.1.0                     # 目标 Release 标签（留空则用 v<version>）
-  skip_plugins: false                      # 正式安装包必须带 7 个官方插件包（6 个插件 + testkit）
+  skip_plugins: false                      # 正式安装包应带插件签名公钥（插件本体走商店，不进包）
 ```
 
 `publish` job 的行为是**只覆盖资产、绝不建 tag**：
@@ -141,14 +141,17 @@ GitHub → Actions → Release → Run workflow
 
 | 场景 | 行为 |
 |---|---|
-| Secret 已配置 | 写入 `$RUNNER_TEMP/plugin-signing.key`（`umask 077`），交给 `pack-release.sh --plugin-key`；`plugins/pack.sh` 在临时目录回填 `manifest.key_id` 后打包，私钥不进产物/仓库 |
-| Secret 缺失 | **不失败**：`pack-release.sh` 生成临时签名身份并打 `::warning::`，包仍可装可验，但签名人不稳定，**仅供测试**；正式发行前必须配置正式私钥 |
-| `skip_plugins=true` | 出「裸包」，`::warning::` 明确标注不能作为正式发布物 |
+| Secret 已配置 | 写入 `$RUNNER_TEMP/plugin-signing.key`（`umask 077`），交给 `pack-release.sh --plugin-key`；由 `skiff-plugin pubkey` 派生公钥写 `official/public-key.txt`（TOFU 种子），私钥不进产物/仓库 |
+| Secret 缺失 | **不失败**：本次产物**不带** `official/public-key.txt`，打 `::warning::`；装机后需在「设置 → 信任公钥」手工导入（商店安装会提示指纹）。**不得**改用临时身份占位——TOFU 会把首次信任钉死在错误 key_id 上 |
+| `skip_plugins=true` | 同上「不带公钥」，`::warning::` 明确标注不能作为正式发布物 |
 
-`build` 自检会按 `plugins/pack.sh` 的 `PLUGINS` 清单数 `official/` 下的 `.wbpkg` 个数（当前 8 个：
-guard/monitor/files/cron/ftp/firewall/sources + testkit），不写死计数；读取
-`official/public-key.txt`（64 位 hex）逐个 `skiff-plugin verify --arch <矩阵架构>`——
-既验签名，也复核「载荷架构没错位」。插件构建一律从仓库根用
+`build` 自检的插件相关断言（2026-12-10 起，插件只走商店）：
+
+- `official/` 下**不得**出现任何 `.wbpkg`——漏带一个包回去，这份产物就又成了「随包携带」；
+- `official/public-key.txt` 若存在必须是 64 位 hex；缺失只告警（装机后手工导入）。
+
+`.wbpkg` 本身不在发布流水里产出：包正文源是 `deploy/skiff-server/catalog/assets/official/`，
+由 `plugins/pack.sh` 在本地/`pkg-chain` 打出后入库。插件构建一律从仓库根用
 `--manifest-path plugins/Cargo.toml` 调（`cross` 按 cwd 判定挂载哪个 workspace，
 cwd 落在 `plugins/` 会报 `failed to find a workspace root`，run 41309171057 双架构同红）。
 
@@ -160,7 +163,8 @@ gh secret set PLUGIN_SIGNING_KEY < skiff-official-signing.key
 ```
 
 这把私钥是**发布身份**：换掉等于换签名人，已信任旧公钥的实例会拒装新包。
-安装时 `official/public-key.txt` 随包落到 `/www/skiff/official/`，**由首启自动信任（TOFU）**，无需手工导入。
+安装时 `official/public-key.txt` 随包落到 `/www/skiff/official/`，**由首启自动信任（TOFU）**，无需手工导入；
+插件本体经商店分发（镜像托管在仓库 `deploy/mirror/`），发布包不再携带 `.wbpkg`。
 
 ### 4.4 产物清单与安装包布局
 
@@ -184,10 +188,9 @@ Release 级 `checksums.txt`，安装包与 `skiff-server-*` 都在覆盖范围�
 | `skiff` / `skiff-plugin` | musl 静态主程序（`ldd` 应为 `not a dynamic executable`）与插件工具 |
 | `install.sh` / `uninstall.sh` / `docker-bootstrap.sh` | 安装/卸载/前置引导（不依赖仓库 `deploy/` 路径） |
 | `skiff.service` / `config.toml.example` | systemd unit 与配置样例 |
-| `official/*.wbpkg` | 官方插件包 8 个（guard/monitor/files/cron/ftp/firewall/sources + testkit），已签名；只复制到 `/www/skiff/official/`，**不自动安装** |
-| `official/public-key.txt` | 上面那批包的签名公钥，首启自动信任（TOFU） |
+| `official/public-key.txt` | 官方插件签名公钥（插件本体不随包携带，经商店安装）；首启自动信任（TOFU）。未配置 `PLUGIN_SIGNING_KEY` 时该文件不存在，装机后手工导入 |
 | `checksums.txt` | **包内**所有文件的 SHA-256（不含自身），解压后可 `sha256sum -c` 复核 |
-| `README.txt` | 简短安装说明（含 Docker 选项与 official 用法） |
+| `README.txt` | 简短安装说明（含 Docker 选项与商店安装插件步骤） |
 
 **发布物不做 detached 签名**（§11 决策 12，2026-11-01）：只用 SHA-256 摘要防传输损坏；
 `RELEASE_SIGNING_KEY_HEX` secret、`.sig` 产物与 `skiff-plugin verify-file` 链路已整体移除——

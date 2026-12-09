@@ -373,25 +373,18 @@ if [ -f "$SRC_DIR/skiff-plugin" ]; then
     log "已安装 $BIN_DIR/skiff-plugin（插件打包/验签工具）"
 fi
 
-# 官方插件包（随发布包携带）：只放到本地官方源，**不自动安装**——
-# 权限与对象授权必须由管理员逐条确认，跳过确认就等于装了个万能插件。
-# 已安装的官方插件由内核启动时按版本/内容比对补齐（升级不再只升内核）。
+# 官方插件签名公钥（随发布包携带的唯一插件物）：只放信任种子，**不带插件本体**。
+# 插件经商店分发安装：权限与对象授权必须由管理员在面板里逐条确认，
+# 跳过确认就等于装了个万能插件——这步不能由装机脚本代做。
 OFFICIAL_DIR="$DATA_DIR/official"
-if [ -d "$SRC_DIR/official" ]; then
+if [ -f "$SRC_DIR/official/public-key.txt" ]; then
     mkdir -p "$OFFICIAL_DIR"
     chmod 0755 "$OFFICIAL_DIR"
-    COPIED=0
-    for pkg in "$SRC_DIR"/official/*.wbpkg; do
-        [ -f "$pkg" ] || continue
-        install -m 0644 "$pkg" "$OFFICIAL_DIR/"
-        COPIED=$((COPIED + 1))
-    done
     # 公钥只是公开信息：复制过去，首次启动会自动写入信任库（不构成泄密）
-    if [ -f "$SRC_DIR/official/public-key.txt" ]; then
-        install -m 0644 "$SRC_DIR/official/public-key.txt" "$OFFICIAL_DIR/public-key.txt"
-        log "官方公钥已放入 $OFFICIAL_DIR，首启会自动信任（无需手动导入）"
-    fi
-    log "官方插件包已放入 $OFFICIAL_DIR（$COPIED 个，未自动安装）"
+    install -m 0644 "$SRC_DIR/official/public-key.txt" "$OFFICIAL_DIR/public-key.txt"
+    log "官方插件签名公钥已放入 $OFFICIAL_DIR，首启会自动信任（无需手动导入）"
+else
+    log "提示: 发布包未携带 official/public-key.txt；从商店装官方插件时需在「设置 → 信任公钥」手工导入"
 fi
 
 # PHP 扩展安装器（mlocati/docker-php-extension-installer，固定版本）：随包分发，
@@ -492,13 +485,9 @@ echo "       docker info"
 echo "     未就绪时容器页显示空态，可补跑 sh docker-bootstrap.sh"
 echo "     镜像拉不动多半是网络：用 --registry-mirror <host> 配加速器"
 echo "  5) 默认只监听 127.0.0.1:18080；对外请配 TLS 或反代（见 config.toml.example）"
-if [ -d "$OFFICIAL_DIR" ]; then
-echo "  6) 官方插件（随包携带，安装时逐条确认权限）："
-echo "       已安装的官方插件会在服务启动时按随包版本/内容自动更新（保留 data/ 与授权）"
+if [ -f "$OFFICIAL_DIR/public-key.txt" ]; then
+echo "  6) 官方插件（经商店安装，权限逐条确认）："
+echo "       在 /etc/skiff/config.toml 的 [catalog] 段启用官方源后，打开面板「插件 → 商店」"
 echo "       官方公钥已由首启自动信任（$OFFICIAL_DIR/public-key.txt），无需手动导入"
-echo "       ls $OFFICIAL_DIR"
-echo "       $BIN_DIR/skiff plugin install $OFFICIAL_DIR/com.skiff.<x>-<ver>.wbpkg \\"
-echo "           --resource path:/var/www"
-echo "     也可在面板「插件 → 安装」上传同一份 .wbpkg。"
 fi
 echo "────────────────────────────────────────────────────────"
