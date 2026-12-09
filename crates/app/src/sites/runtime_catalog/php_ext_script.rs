@@ -40,7 +40,7 @@ use super::*;
 /// （`com.skiff.sources` 插件写入的文件带 `# skiff-fixed` 首行）不受这 24 小时限制，
 /// 否则「我选了 A 源」会在一天后悄悄被自动探测改掉。全候选不可达（典型是纯内网）
 /// 时不动 `/etc/apk/repositories`，保持镜像默认源，不阻断安装。
-fn installer_prelude() -> String {
+pub(crate) fn installer_prelude() -> String {
     format!(
         "set -e\n\
          IPE_KEEP_SYSPKG_CACHE=1\n\
