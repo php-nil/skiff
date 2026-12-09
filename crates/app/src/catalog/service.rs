@@ -3,7 +3,7 @@
 //! 联网同步（v2 镜像根文档 / 旧渠道 manifest）、验签与 blob 下载在
 //! [`super::sync`]；展示词汇与「索引 → 页面行」映射在 [`super::view`]。
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -435,6 +435,12 @@ impl CatalogService {
                 if !cache_fresh(&cached.meta.fetched_at) {
                     return None;
                 }
+                // 按 scope 局部刷新会把其它组件留在旧快照里。当前 scope 的组件
+                // 从未落盘时，复用缓存会把「没拉过」显示成「空目录」；视为未命中，
+                // 交给 load() 走一次补齐拉取（根文档 304 时只补缺的组件）。
+                if !mirror_cache_covers(&cached.root, &cached.components, scope) {
+                    return None;
+                }
                 self.cached_mirror_snapshot(
                     &url,
                     &cached,
@@ -843,6 +849,18 @@ impl CatalogService {
     }
 }
 
+/// 缓存根声明的组件是否都已落盘；缺组件的快照不能回答当前 scope。
+fn mirror_cache_covers(
+    root: &mirror::MirrorRoot,
+    components: &BTreeMap<String, Vec<u8>>,
+    scope: CatalogScope,
+) -> bool {
+    scope.components().iter().all(|name| {
+        // 根里根本没声明的组件视为「该类数据为空」，不算缺缓存。
+        root.component(name).is_none() || components.contains_key(*name)
+    })
+}
+
 /// 磁盘快照是否仍在 JSON TTL 内。按 `meta.json` 的 `fetched_at` 判定，跨进程有效；
 /// 时间戳缺失/无法解析一律视为过期（宁可多拉一次，不把坏元数据当新鲜）。
 fn cache_fresh(fetched_at: &str) -> bool {
@@ -857,4 +875,64 @@ fn cache_fresh(fetched_at: &str) -> bool {
 fn is_root_mirror(url: &str) -> bool {
     let path = url.split(['?', '#']).next().unwrap_or(url);
     path.ends_with(".json")
+}
+
+#[cfg(test)]
+mod coverage_tests {
+    use super::*;
+    use crate::catalog::mirror::{ComponentRef, MirrorRoot};
+
+    fn root() -> MirrorRoot {
+        let component = |url: &str| ComponentRef {
+            url: url.to_string(),
+            sha256: "0".repeat(64),
+            size: 1,
+        };
+        MirrorRoot {
+            schema: "skiff.mirror/v1".to_string(),
+            id: "test".to_string(),
+            channel: "stable".to_string(),
+            generated_at: "2026-12-09T00:00:00Z".to_string(),
+            seq: 1,
+            components: BTreeMap::from([
+                (mirror::COMP_PLUGINS.to_string(), component("plugins.json")),
+                (
+                    mirror::COMP_DOCKER_APPS.to_string(),
+                    component("docker-apps.json"),
+                ),
+            ]),
+        }
+    }
+
+    #[test]
+    fn missing_scoped_component_is_not_covered() {
+        let root = root();
+        let only_plugins =
+            BTreeMap::from([(mirror::COMP_PLUGINS.to_string(), b"plugins".to_vec())]);
+        assert!(mirror_cache_covers(
+            &root,
+            &only_plugins,
+            CatalogScope::Plugins
+        ));
+        assert!(
+            !mirror_cache_covers(&root, &only_plugins, CatalogScope::DockerApps),
+            "只拉过插件时，Docker 应用页必须视为未命中缓存"
+        );
+        assert!(
+            !mirror_cache_covers(&root, &only_plugins, CatalogScope::All),
+            "全量 scope 缺任一组件也不算覆盖"
+        );
+    }
+
+    #[test]
+    fn component_absent_from_root_counts_as_empty() {
+        let root = root();
+        let none = BTreeMap::new();
+        // 根里没声明 runtime_images：该类数据本就为空，不应阻止缓存复用。
+        assert!(mirror_cache_covers(
+            &root,
+            &none,
+            CatalogScope::RuntimeImages
+        ));
+    }
 }
