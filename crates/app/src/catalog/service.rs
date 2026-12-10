@@ -746,28 +746,34 @@ impl CatalogService {
         };
 
         let mut errors: Vec<String> = Vec::new();
-        // 所有镜像共享同一个截止时间：慢镜像/静默丢包不能把页面预算耗在逐个回退上。
+        // 所有镜像共享同一个截止时间（慢镜像/静默丢包不能把页面预算耗在逐个回退上），
+        // 但**每个源只拿自己那一份**（`mirror_budget` 按剩余源数均分）：否则首个源
+        // 不可达时会独吞整份预算，备用源连一次机会都没有——出厂默认 raw 在前、
+        // jsDelivr 回落，raw 被丢包的网络里首启商店就成了空态（2026-12-10 上机实测）。
         let deadline = Instant::now() + self.fetch_budget;
-        for mirror in targets {
+        let sources_total = targets.len();
+        for (idx, mirror) in targets.iter().enumerate() {
             let base = mirror.trim_end_matches('/');
             if base.is_empty() {
                 continue;
             }
-            if deadline.saturating_duration_since(Instant::now()).is_zero() {
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
                 errors.push(format!(
                     "{base}: 目录抓取总预算 {}s 已耗尽",
                     self.fetch_budget.as_secs()
                 ));
                 break;
             }
+            let mirror_deadline = Instant::now() + super::mirror_budget(left, sources_total - idx);
             let result = if is_root_mirror(base) {
                 let cached = mirror_cached
                     .as_ref()
                     .filter(|(url, _)| url.as_str() == base)
                     .map(|(_, cached)| cached);
-                self.sync_one_mirror(base, cached, deadline, scope)
+                self.sync_one_mirror(base, cached, mirror_deadline, scope)
             } else {
-                self.sync_one(base, legacy_cached.as_ref(), deadline, scope)
+                self.sync_one(base, legacy_cached.as_ref(), mirror_deadline, scope)
             };
             match result {
                 Ok(triple) => {

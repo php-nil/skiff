@@ -166,6 +166,49 @@ impl Transport for HangingTransport {
     }
 }
 
+/// 按 URL 前缀分流的假传输层：命中 `slow_prefix` 的请求模拟静默丢包（睡满预算），
+/// 其余委托给正常假源。用于验证「首个源不可达仍能回落到后续源」。
+struct SplitTransport {
+    slow_prefix: String,
+    slow_calls: std::sync::atomic::AtomicUsize,
+    fast: Arc<FakeTransport>,
+}
+
+impl SplitTransport {
+    fn new(slow_prefix: &str, fast: Arc<FakeTransport>) -> Self {
+        Self {
+            slow_prefix: slow_prefix.to_string(),
+            slow_calls: std::sync::atomic::AtomicUsize::new(0),
+            fast,
+        }
+    }
+
+    fn slow_calls(&self) -> usize {
+        self.slow_calls.load(std::sync::atomic::Ordering::SeqCst)
+    }
+}
+
+impl Transport for SplitTransport {
+    fn get(&self, url: &str, cond: &Conditional<'_>) -> Result<HttpReply, String> {
+        self.get_within(url, cond, Duration::from_secs(1))
+    }
+
+    fn get_within(
+        &self,
+        url: &str,
+        cond: &Conditional<'_>,
+        budget: Duration,
+    ) -> Result<HttpReply, String> {
+        if url.starts_with(&self.slow_prefix) {
+            self.slow_calls
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            std::thread::sleep(budget);
+            return Err("连接超时（模拟静默丢包）".into());
+        }
+        self.fast.get_within(url, cond, budget)
+    }
+}
+
 impl Fixture {
     fn new() -> Self {
         Self {
@@ -453,7 +496,8 @@ fn silent_drop_uses_cache_and_enters_cooldown() {
     assert_eq!(hang.calls(), 1, "失败冷却期内不得重试");
 }
 
-/// 多个镜像共享同一个总预算：不能每个源各等一个超时。
+/// 多个镜像共享同一个总预算：总耗时受约束，但每个源都要拿到均分的一份，
+/// 不能由首个源独吞（否则备用源一次都试不到）。
 #[test]
 fn multiple_mirrors_share_one_fetch_budget() {
     let fx = Fixture::new();
@@ -476,8 +520,71 @@ fn multiple_mirrors_share_one_fetch_budget() {
         "总耗时应受共享预算约束"
     );
     assert_eq!(snap.state, CatalogState::Offline);
-    assert_eq!(hang.calls(), 1, "预算耗尽后不应再逐个尝试剩余镜像");
-    assert!(snap.message.contains("总预算"), "{}", snap.message);
+    assert_eq!(hang.calls(), 3, "三个源各拿一份均分预算，都要被尝试");
+    assert!(snap.message.contains("镜像源不可达"), "{}", snap.message);
+}
+
+/// 首个源静默丢包、第二个源正常：必须回落到第二个源。
+///
+/// 出厂默认镜像就长这样（`raw.githubusercontent` 在前、jsDelivr 回落），而
+/// 前者在国内常被静默丢包——共享预算若不分片，首个源会吃掉整份预算，
+/// 首启商店直接空态。这条用例钉住「均分预算让回落真的可用」。
+#[test]
+fn unreachable_first_mirror_still_falls_back_to_next() {
+    let fx = Fixture::new();
+    fx.serve_signed(1, "com.example.demo", "e-m", "e-i");
+    let slow = Arc::new(SplitTransport::new(
+        "https://slow.example/",
+        fx.fake.clone(),
+    ));
+    let mut settings = fx.settings();
+    settings.mirrors = vec!["https://slow.example/skiff".into(), MIRROR.into()];
+    let svc = CatalogService::with_transport_budget(
+        settings,
+        fx.dir.path().join("catalog"),
+        slow.clone(),
+        Duration::from_millis(400),
+    );
+
+    let started = Instant::now();
+    let snap = svc.snapshot(true);
+    assert!(
+        started.elapsed() < Duration::from_secs(2),
+        "总耗时仍受总预算约束"
+    );
+    assert_eq!(snap.state, CatalogState::Fresh, "{}", snap.message);
+    assert_eq!(slow.slow_calls(), 1, "第一个源必须被尝试过");
+    assert_eq!(snap.source, MIRROR, "命中的应是第二个源");
+    assert_eq!(snap.entries.plugins.len(), 1);
+}
+
+#[test]
+fn mirror_budget_splits_remaining_evenly_without_floor() {
+    // 均分：剩余总量 ÷ 还在队列里的源数；源越少，每个源拿到的越多。
+    assert_eq!(
+        super::mirror_budget(Duration::from_secs(10), 2),
+        Duration::from_secs(5)
+    );
+    assert_eq!(
+        super::mirror_budget(Duration::from_secs(10), 1),
+        Duration::from_secs(10)
+    );
+    // 前面的源失败得快 → 剩余变大 → 后面的源自动拿到更多。
+    assert_eq!(
+        super::mirror_budget(Duration::from_millis(900), 3),
+        Duration::from_millis(300)
+    );
+    // 不设下限：下限一旦大于均分份额，首个源又会吃掉后来者的机会。
+    assert_eq!(
+        super::mirror_budget(Duration::from_millis(30), 3),
+        Duration::from_millis(10)
+    );
+    // 预算耗尽 / 队列为空：零，调用方据此退出循环。
+    assert_eq!(super::mirror_budget(Duration::ZERO, 3), Duration::ZERO);
+    assert_eq!(
+        super::mirror_budget(Duration::from_secs(1), 0),
+        Duration::ZERO
+    );
 }
 
 #[test]

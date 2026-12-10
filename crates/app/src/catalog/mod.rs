@@ -40,7 +40,24 @@ pub const DEFAULT_TTL: Duration = Duration::from_secs(24 * 60 * 60);
 pub const FAILURE_TTL: Duration = Duration::from_secs(5 * 60);
 /// 一次目录刷新中所有镜像共享的总预算。单个镜像再慢也不能把页面预算吃光；
 /// 最坏情况还要叠加一次建连上限（[`fetch::CONNECT_TIMEOUT`]）。
+///
+/// **平均分给仍在队列里的源**（[`mirror_budget`]）：共享一个截止时间是必要的
+/// （否则 n 个源就是 n 个超时），但「先到先得整份」会让首个源不可达时独占预算、
+/// 后面的备用源一次都试不到——出厂默认两个源（raw 在前、jsDelivr 回落）在
+/// raw 被静默丢包的网络里正好踩这个坑，首启商店直接空态。
 pub const FETCH_BUDGET: Duration = Duration::from_secs(10);
+
+/// 第 `i` 个镜像（`sources_left` 含自己）能拿到的预算：剩余总量按源数均分。
+///
+/// 只要前面某个源失败得快，剩余预算就自动变大，下一个源拿到更多——所以这里
+/// 不是固定切片，而是每次现算的「公平份额」。不设下限：下限一旦大于均分份额，
+/// 首个源又会吃掉后面所有源的机会；真的需要更多时间就该调大总预算或减少源数。
+pub(super) fn mirror_budget(left: Duration, sources_left: usize) -> Duration {
+    if left.is_zero() || sources_left == 0 {
+        return Duration::ZERO;
+    }
+    left / sources_left as u32
+}
 
 /// 官方源：仓库 `deploy/mirror/` 的**基址**（其下有 `channels/<channel>/`）。
 ///
