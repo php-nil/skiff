@@ -49,7 +49,8 @@
 | 发布公钥 | `638ea221b2c29b8b470d36a64d977987d54eb882b26e6ce62b799e060fcd5cb4`（`key_id=aff5b80a…6243`） |
 | 签名私钥 | 测试期临时 Ed25519，仅开发机仓库外 `%USERPROFILE%\.skiff-secrets\catalog-signing.pem`；仓库与文档不保存 |
 | 再生成 | 改 `deploy/skiff-server/catalog/**` 后递增 `channel.json.seq` → `skiff-server mirror --catalog deploy/skiff-server/catalog --schema deploy/skiff-server/schema --out <dist>` → 复制到 `deploy/mirror/` → push |
-| 客户端配置 | 测试机 `/etc/skiff/config.toml` 的 `[catalog]` 已启用；就地升级（`sh install.sh`）不改该段 |
+| 客户端配置 | **出厂即启用官方源**（2026-12-10 起）：`/etc/skiff/config.toml` **不写** `[catalog]` 段也照样拉取——默认值在 `core::config::build_catalog_settings` 装配（`enabled=true` + 两条官方基址 + 内置公钥）。要换源/关源走面板「设置 → 插件商店源」，或手写 `[catalog]` 段（显式值优先）；就地升级（`sh install.sh`）不碰该段 |
+| 本机网络实测（2026-12-10） | `raw.githubusercontent.com` **偶发静默超时**（curl 12 s 无响应，同一时刻 skiff 客户端能通）；`cdn.jsdelivr.net` 稳定 1 s 内 200。抓取总预算按剩余源数均分（`catalog::mirror_budget`），所以 raw 打不通时 jsDelivr 仍有一次机会——这正是双源顺序的意义 |
 | 用例归属 | 本册只记坐标；验收步骤与预期见 [TEST_MATRIX/08-SELFHOST_MIRROR.md](../TEST_MATRIX/08-SELFHOST_MIRROR.md) |
 
 ## 3. 账号与口令

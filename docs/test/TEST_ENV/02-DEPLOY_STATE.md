@@ -6,7 +6,39 @@
 
 ## 5. 当前部署
 
-> **2026-12-10 05:35 就地升级：插件改为商店单通道，发布包不再携带 `.wbpkg`（当前；包 head `18e94d4`）**
+> **2026-12-10 17:15 就地升级：出厂默认启用官方源 + 后台换源 + 自己上传插件包（当前；包 head `5fa366b`）**
+> - **包**：CI run `48510021863` 全绿、Release run `48510983123`（head `5fa366b`，`publish=true`）。
+>   amd64 取包 `sha256sum -c` = OK。
+> - **安装**：`sh install.sh`（无参数，不改 `config.toml`）exit 0 → `systemctl restart skiff`。
+> - **出厂默认实测（核心需求）**：把 `/etc/skiff/config.toml` 的 `[catalog]` 段摘掉（＝全新安装
+>   的配置文件形态）+ 清 `/www/skiff/catalog` 缓存 → 重启 → 登录后打开商店：
+>   `state=fresh`、`source=https://raw.githubusercontent.com/php-nil/skiff/main/deploy/mirror`、
+>   `total=8`、`key_configured=true`、`can_install=true`、`seq=4`，**首屏 1038 ms**。
+>   配置里一个 `[catalog]` 键都没写——出厂即用，无需手改。
+> - **后台换源实测**：`POST /ui/v1/settings/catalog` 提交「jsDelivr + 尾斜杠 + 重复项」→ 200，
+>   写盘后 `mirrors = ["https://cdn.jsdelivr.net/gh/php-nil/skiff@main/deploy/mirror"]`
+>   （尾斜杠去掉、重复合并为 1 条），配置里其余根键（`entry_prefix` / `listen` / `tls_enabled` /
+>   `allow_reduced_sandbox` / `allow_insecure_http`）逐字未变，审计 `settings.catalog.update ok
+>   enabled=true channel=stable mirrors=1 key=builtin`；重启 + 清缓存后 `state=fresh`、
+>   `source=jsDelivr`、`total=8`——换的源真的生效。
+> - **自己上传安装实测**：`POST /ui/v1/plugins/install/upload`（裸字节）
+>   - 非法包（8 KiB 随机字节）→ 400 `tar 解析失败: Unknown frame descriptor`，
+>     `.incoming` 文件数不变（不留暂存）；
+>   - 官方 `com.skiff.testkit` 包（337,688 B，取自 `deploy/mirror/blobs/sha256/…`）→ 200，
+>     `id=com.skiff.testkit version=0.1.0 from=upload channel=local source=本地上传 token_len=24`，
+>     `permissions` 为 manifest 声明的 6 条；
+>   - `POST /ui/v1/plugins/install/confirm` → 作业 `job-1796894133-10b4b650` `succeeded`，
+>     `skiff plugin list` 出现 `com.skiff.testkit 0.1.0 installed`（验完已 `plugin remove` 清掉）。
+> - **上机暴露并修复的缺陷**：raw.githubusercontent 在本机**偶发静默超时**（curl 实测 12 s 无响应），
+>   而抓取循环把 10 s 总预算**整份交给第一个源**，raw 吃满后 `deadline` 归零、jsDelivr 一次都没被访问
+>   → 出厂默认在真实网络里等于只有一个源。已改为按剩余源数均分（`catalog::mirror_budget`），
+>   随本轮包上线（head `dfd9936`/`5fa366b`）。
+> - **验收表**：本轮只做了针对性端到端（上述四项 + `/healthz` 200 + 登录），未重跑
+>   `accept.sh --group all`（上一轮 49 PASS / 0 FAIL / 3 SKIP 的契约未变）。
+> - **访问**：`http://10.10.15.4:18080/wq2kujhi/login`，用户 `admin`，口令见 `/root/iter/admin-pw.txt`。
+> - **配置现状**：`/etc/skiff/config.toml` 无 `[catalog]` 段（出厂形态），其余键与上轮逐字相同。
+>
+> **2026-12-10 05:35 就地升级：插件改为商店单通道，发布包不再携带 `.wbpkg`（包 head `18e94d4`）**
 > - **背景**：官方插件此前被发两遍——CI 用发布私钥打 8 个 `.wbpkg` 塞进安装包 `official/`，
 >   本地另打一份提交进 `deploy/skiff-server/catalog/assets/official/` 供商店用。同一批源码
 >   两条签名链、两处版本升级，安装包一半体积（6.1 MB）是插件二进制。

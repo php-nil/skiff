@@ -4,7 +4,38 @@
 
 ---
 
-## 8. 最近一次验收结论（截至 2026-12-10 05:35：插件改商店单通道，发布包不再携带 `.wbpkg`）
+## 8. 最近一次验收结论（截至 2026-12-10 17:15：出厂默认启用官方源 + 后台换源 + 自己上传插件包）
+
+**2026-12-10 就地升级（当前包 head `5fa366b`）：商店「开箱可用、源可换、包可上传」PASS**
+
+- **CI（通过）**：run `48510021863` 全绿（11 个 job，含新增的上传/换源/预算均分用例）。
+  Release run `48510983123`（head `5fa366b`，`publish=true`）双架构 + publish success。
+- **出厂默认实测（通过，本轮核心）**：清 `/www/skiff/catalog` 缓存 + 摘掉 `config.toml` 的
+  `[catalog]` 段（＝全新安装形态）→ 重启 → 登录 → `GET /ui/v1/store`：
+  `state=fresh`、`source=https://raw.githubusercontent.com/php-nil/skiff/main/deploy/mirror`、
+  `total=8`、`seq=4`、`key_configured=true`、`can_install=true`、首屏 **1038 ms**。
+  配置文件里**一个 `[catalog]` 键都没有**，用户不需要任何手工配置。
+- **后台换源（通过）**：`POST /ui/v1/settings/catalog` 提交 `enabled=true` / `stable` /
+  「jsDelivr 尾斜杠 + 同项重复」/ 空公钥 → 200；写盘后
+  `mirrors = ["https://cdn.jsdelivr.net/gh/php-nil/skiff@main/deploy/mirror"]`
+  （尾斜杠去掉、重复合并），其余根键（`entry_prefix` / `listen` / `tls_enabled` /
+  `allow_reduced_sandbox` / `allow_insecure_http`）逐字未变；审计
+  `settings.catalog.update ok enabled=true channel=stable mirrors=1 key=builtin`；
+  重启 + 清缓存后 `state=fresh` / `source=jsDelivr` / `total=8`——换源真生效。
+- **自己上传安装（通过）**：非法包（8 KiB 随机）→ 400 `tar 解析失败`，`.incoming` 不增；
+  官方 `com.skiff.testkit`（337,688 B，取自 `deploy/mirror/blobs/sha256/…`）→ 200，
+  `from=upload` / `channel=local` / `source=本地上传` / `token_len=24` / 6 条权限；
+  `POST /ui/v1/plugins/install/confirm` → 作业 `succeeded` → `skiff plugin list` 见
+  `com.skiff.testkit 0.1.0 installed`（验完 `plugin remove` 清掉）。
+- **上机暴露的缺陷（已修，本包内含）**：raw.githubusercontent 在该机**偶发静默超时**
+  （curl 12 s 无响应），而抓取循环把 10 s 总预算整份交给第一个源 → raw 吃满后
+  `deadline` 归零、jsDelivr 一次都没被访问，出厂默认在真实网络里等于只有一个源。
+  改为按剩余源数均分（`catalog::mirror_budget`，`cargo` 用例
+  `unreachable_first_mirror_still_falls_back_to_next` 钉住）。
+- **未复跑**：`accept.sh --group all`（上轮 49 PASS / 0 FAIL / 3 SKIP 的契约本批未改）。
+- **访问**：`http://10.10.15.4:18080/wq2kujhi/login`，用户 `admin`，口令见 `/root/iter/admin-pw.txt`。
+
+> 上一轮（2026-12-10 05:35）：插件改商店单通道，发布包不再携带 `.wbpkg`（head `18e94d4`）
 
 **2026-12-10 就地升级（当前包 head `18e94d4` / 10,113,855 B / `eca42534…17e02`）：分发单通道切换 PASS**
 

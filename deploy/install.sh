@@ -494,7 +494,8 @@ echo "     镜像拉不动多半是网络：用 --registry-mirror <host> 配加�
 echo "  5) 默认只监听 127.0.0.1:18080；对外请配 TLS 或反代（见 config.toml.example）"
 if [ -f "$OFFICIAL_DIR/public-key.txt" ]; then
 echo "  6) 官方插件（经商店安装，权限逐条确认）："
-echo "       在 /etc/skiff/config.toml 的 [catalog] 段启用官方源后，打开面板「插件 → 商店」"
+echo "       打开面板「插件 → 商店」即可，官方源出厂已启用（无需改配置）"
+echo "       换自建源或关闭商店：面板「设置 → 插件商店源」（改完重启生效）"
 echo "       官方公钥已由首启自动信任（$OFFICIAL_DIR/public-key.txt），无需手动导入"
 fi
 echo "────────────────────────────────────────────────────────"
