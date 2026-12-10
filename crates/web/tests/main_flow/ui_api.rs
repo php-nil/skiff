@@ -1245,8 +1245,22 @@ async fn ui_v1_key_response_shapes_are_frozen() {
     let v: serde_json::Value = serde_json::from_str(&body).unwrap();
     assert_key_set(
         &v["data"],
-        &["panel", "account", "keys", "can_admin", "flash"],
+        &["panel", "account", "keys", "can_admin", "flash", "catalog"],
         "GET /ui/v1/settings/security",
+    );
+    // 商店源快照：字段只增不改（设置页读它渲染「插件商店源」卡片）。
+    assert_key_set(
+        &v["data"]["catalog"],
+        &[
+            "enabled",
+            "channel",
+            "mirrors",
+            "mirrors_text",
+            "public_key",
+            "public_key_is_builtin",
+            "config_path",
+        ],
+        "GET /ui/v1/settings/security catalog",
     );
     assert_key_set(
         &v["data"]["panel"],

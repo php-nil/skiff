@@ -938,8 +938,11 @@ async fn ui_store_keeps_auth_and_frozen_fields() {
     assert!(data["state"]["label"].is_string());
     assert!(data["message"].is_string());
     assert_eq!(data["channel"], "stable");
-    assert!(data["key_configured"].is_boolean());
-    assert_eq!(data["can_install"], data["key_configured"]);
+    // 出厂即内置官方公钥：启用目录时 `key_configured` 必须为真。
+    assert_eq!(data["key_configured"], serde_json::json!(true));
+    // 但本夹具没有镜像地址也没有缓存，目录状态是「拒绝」——安装入口必须关掉：
+    // `can_install` 不能在拿不到已验证清单时独立为真。
+    assert_eq!(data["can_install"], serde_json::json!(false));
     assert_eq!(data["total"], 0);
     assert_eq!(data["scope"], "plugins");
     assert_eq!(data["sections"].as_array().unwrap().len(), 1);
