@@ -765,14 +765,7 @@ async fn ui_v1_key_response_shapes_are_frozen() {
     ];
 
     // 商店接口在目录未启用时返回 404，这里用启用目录的 harness 覆盖 200 形状。
-    let h = harness_full_with_catalog(
-        Form::Native,
-        Tier::Basic,
-        skiff_app::catalog::CatalogSettings {
-            enabled: true,
-            ..Default::default()
-        },
-    );
+    let h = harness_full_with_catalog(Form::Native, Tier::Basic, catalog_enabled_offline());
     h.state.init_tasks().expect("任务服务应能初始化");
     let root = h.data_dir.join("www/sites/a.local");
     std::fs::create_dir_all(&root).unwrap();

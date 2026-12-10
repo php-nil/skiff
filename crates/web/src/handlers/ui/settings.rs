@@ -128,7 +128,7 @@ pub async fn settings(
                 .public_key_hex()
                 .unwrap_or_default()
                 .to_string(),
-            public_key_is_builtin: state.cfg.catalog.public_key.is_none(),
+            public_key_is_builtin: state.cfg.catalog.public_key_is_builtin(),
             config_path: if must_change {
                 String::new()
             } else {

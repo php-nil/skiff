@@ -78,14 +78,15 @@ pub struct CatalogSettings {
 impl Default for CatalogSettings {
     /// 面向用户的默认值（出厂配置）：启用 + 官方源 + 内置官方公钥。
     ///
-    /// 测试要「一定不联网」请显式写 `enabled: false`（`serde` 反序列化不受影响：
-    /// 配置文件缺省字段时由 `core::config` 决定，这里是结构体级默认）。
+    /// 测试要「一定不联网」请显式写 `enabled: false` **并清空 `mirrors`**
+    /// （只关 enabled 不够：默认镜像指向真实公网地址，CI runner 有网）。
+    /// 配置文件缺省字段时由 `core::config` 按同一口径装配，这里是结构体级默认。
     fn default() -> Self {
         Self {
             enabled: true,
             channel: "stable".into(),
             mirrors: OFFICIAL_MIRRORS.iter().map(|m| (*m).to_string()).collect(),
-            public_key: None,
+            public_key: verify::BUILTIN_PUBLIC_KEY.map(str::to_string),
             allow_unsigned: false,
             timeout: DEFAULT_TIMEOUT,
             extra_roots: Vec::new(),
@@ -94,8 +95,26 @@ impl Default for CatalogSettings {
 }
 
 impl CatalogSettings {
+    /// 生效的可信公钥：**已装配好的值**，字段本身就是最终答案。
+    ///
+    /// `public_key` 只在装配处填补（`core::config` 从 `[catalog].public_key` 读，
+    /// 缺省时填 [`verify::BUILTIN_PUBLIC_KEY`]），结构体本身不做回落——这样
+    /// `None` 只有一个含义：**本机没有任何可信公钥**，安装/下载必须拒绝
+    /// （`StoreInstallError::KeyMissing`）。若把回落写在这里，那条拒绝分支就再
+    /// 也无法被构造出来，安全保证会退化成不可测的死码。
     pub fn public_key_hex(&self) -> Option<&str> {
-        self.public_key.as_deref().or(verify::BUILTIN_PUBLIC_KEY)
+        self.public_key.as_deref()
+    }
+
+    /// 生效公钥是否就是本构建内置的官方公钥（设置页标注「内置」用）。
+    ///
+    /// 用户手抄同一串也算内置——页面要回答的是「现在信的是不是我」，不是「谁填的」。
+    /// 没有内置公钥的构建恒为 `false`。
+    pub fn public_key_is_builtin(&self) -> bool {
+        match (self.public_key.as_deref(), verify::BUILTIN_PUBLIC_KEY) {
+            (Some(key), Some(builtin)) => key.eq_ignore_ascii_case(builtin),
+            _ => false,
+        }
     }
 }
 

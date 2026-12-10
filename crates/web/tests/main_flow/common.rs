@@ -70,16 +70,33 @@ pub fn harness_lifecycle() -> Harness {
 }
 
 pub fn harness_full(form: Form, tier: Tier) -> Harness {
-    // 默认夹具必须不联网：`CatalogSettings::default()` 是面向用户的默认值
-    // （启用官方源），测试里显式关掉，商店用例自己传带假传输层的配置。
+    // 默认夹具必须不联网：`CatalogSettings::default()` 是面向用户的出厂值
+    // （启用 + 官方公网源），所以这里**同时**关掉 enabled 与 mirrors——
+    // 只关 enabled 不够，默认镜像仍会让「读快照」类用例真的发出请求
+    // （CI runner 有外网，会拉到真实清单，字段集与条目数全部随风漂移）。
+    // 需要启用态的用例用 `catalog_enabled_offline()`。
     harness_full_with_catalog(
         form,
         tier,
         skiff_app::catalog::CatalogSettings {
             enabled: false,
+            mirrors: Vec::new(),
             ..Default::default()
         },
     )
+}
+
+/// 「启用但无镜像」的商店配置：留下启用态的字段语义（`key_configured`、
+/// `can_install`、权限与审计路径），但一个远端都不读——不触网、不读缓存。
+///
+/// 公钥用默认值（内置官方公钥）：`public_key: None` 是「本机无可信公钥」，
+/// 那些用例要的是「有公钥但目录没数据」，别混用。
+pub fn catalog_enabled_offline() -> skiff_app::catalog::CatalogSettings {
+    skiff_app::catalog::CatalogSettings {
+        enabled: true,
+        mirrors: Vec::new(),
+        ..Default::default()
+    }
 }
 
 /// 指定商店目录配置的 harness：商店安装入口的路由与审计测试用。

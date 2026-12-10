@@ -423,7 +423,13 @@ fn build_catalog_settings(file: &CatalogFile) -> Result<skiff_app::catalog::Cata
             bail!("catalog.mirrors 必须是 http:// 或 https:// 地址: {mirror}");
         }
     }
-    let public_key = env_str("SKIFF_CATALOG_PUBLIC_KEY").or(file.public_key.clone());
+    // 出厂即内置官方公钥：`[catalog].public_key` 缺省时用 `verify::BUILTIN_PUBLIC_KEY`
+    // 填满，装配出的 settings 里 `public_key` 就是**生效值**（结构体不再回落，
+    // 这样「没有任何可信公钥」在类型上是可表达的、那条拒绝分支才测得到）。
+    // 用户换自建源必须写自己的公钥，否则验签会按 key_id 不匹配拒绝。
+    let public_key = env_str("SKIFF_CATALOG_PUBLIC_KEY")
+        .or(file.public_key.clone())
+        .or_else(|| skiff_app::catalog::verify::BUILTIN_PUBLIC_KEY.map(str::to_string));
     if let Some(raw) = &public_key {
         skiff_app::catalog::verify::parse_public_key(raw)
             .map_err(|e| anyhow::anyhow!("catalog.public_key 非法: {e}"))?;
@@ -710,10 +716,14 @@ mod tests {
             .collect();
         assert_eq!(c.catalog.mirrors, want, "默认镜像必须是官方源");
         assert!(!c.catalog.allow_unsigned);
-        assert!(
-            c.catalog.public_key_hex().is_some(),
-            "内置官方公钥必须可用，否则默认源验签必然失败"
+        // 出厂即内置官方公钥：装配出的 `public_key` 是**生效值**（结构体不再回落，
+        // 所以这里断言等值而不只是 `is_some`——回落若被写回结构体，这条会红）。
+        assert_eq!(
+            c.catalog.public_key_hex(),
+            skiff_app::catalog::verify::BUILTIN_PUBLIC_KEY,
+            "缺省 [catalog].public_key 时必须装配出内置官方公钥"
         );
+        assert!(c.catalog.public_key_is_builtin());
 
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("config.toml");
@@ -723,11 +733,18 @@ mod tests {
              mirrors = [\"https://cdn.example/skiff\"]\ntimeout_secs = 5\n",
         )
         .unwrap();
-        let c = Config::load(Some(path), true).unwrap();
+        let c = Config::load(Some(path.clone()), true).unwrap();
         assert!(c.catalog.enabled);
         assert_eq!(c.catalog.channel, "night");
         assert_eq!(c.catalog.mirrors, vec!["https://cdn.example/skiff"]);
         assert_eq!(c.catalog.timeout.as_secs(), 5);
+
+        // 自建源要写自己的公钥：显式值必须覆盖内置值，否则验签永远对不上。
+        let custom = "11".repeat(32);
+        std::fs::write(&path, format!("[catalog]\npublic_key = \"{custom}\"\n")).unwrap();
+        let c = Config::load(Some(path.clone()), true).unwrap();
+        assert_eq!(c.catalog.public_key_hex(), Some(custom.as_str()));
+        assert!(!c.catalog.public_key_is_builtin());
     }
 
     /// 用户可以在配置里关掉官方源：`enabled = false` 必须一次网络调用都不发生。

@@ -898,14 +898,7 @@ async fn store_api_returns_200_when_mirror_silently_drops_packets() {
 /// 商店规范页交付 budding 壳页。
 #[tokio::test]
 async fn store_canonical_path_serves_shell() {
-    let h = harness_full_with_catalog(
-        Form::Native,
-        Tier::Basic,
-        skiff_app::catalog::CatalogSettings {
-            enabled: true,
-            ..Default::default()
-        },
-    );
+    let h = harness_full_with_catalog(Form::Native, Tier::Basic, catalog_enabled_offline());
     let token = login(&h.app, "admin", "pw-test-123").await;
     // 确认页与商店同属 `/plugins` 分组；它必须命中壳页，而不是通用插件功能页路由。
     // Docker 应用页同样必须命中壳页，而不是被 Docker 子页兜底逻辑吞掉。
@@ -935,14 +928,7 @@ async fn ui_store_keeps_auth_and_frozen_fields() {
     let v: serde_json::Value = serde_json::from_str(&body).unwrap();
     assert_eq!(v["error"]["code"], "lookup.not_found");
 
-    let h = harness_full_with_catalog(
-        Form::Native,
-        Tier::Basic,
-        skiff_app::catalog::CatalogSettings {
-            enabled: true,
-            ..Default::default()
-        },
-    );
+    let h = harness_full_with_catalog(Form::Native, Tier::Basic, catalog_enabled_offline());
     let token = login(&h.app, "admin", "pw-test-123").await;
     let (status, _, body) = get_ui(&h.app, "/ui/v1/store", Some(&token), None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -963,7 +949,7 @@ async fn ui_store_keeps_auth_and_frozen_fields() {
     assert!(data.get("upgrade").is_none());
 }
 
-/// 升级包下载：未认证 401、缺 CSRF 403、viewer 403；管理员在无固定公钥时不假成功。
+/// 升级包下载：未认证 401、缺 CSRF 403、viewer 403；管理员在目录无数据时不假成功。
 #[tokio::test]
 async fn ui_store_upgrade_download_requires_csrf_and_admin() {
     // 目录未启用时也先按未认证处理，不泄露目录状态。
@@ -978,14 +964,7 @@ async fn ui_store_upgrade_download_requires_csrf_and_admin() {
     .await;
     assert_eq!(status, StatusCode::UNAUTHORIZED, "{text}");
 
-    let h = harness_full_with_catalog(
-        Form::Native,
-        Tier::Basic,
-        skiff_app::catalog::CatalogSettings {
-            enabled: true,
-            ..Default::default()
-        },
-    );
+    let h = harness_full_with_catalog(Form::Native, Tier::Basic, catalog_enabled_offline());
     let admin = login(&h.app, "admin", "pw-test-123").await;
     let viewer = login(&h.app, "viewer", "pw-test-123").await;
     let csrf = h.state.csrf_token(&admin);
@@ -1017,7 +996,9 @@ async fn ui_store_upgrade_download_requires_csrf_and_admin() {
     let v: serde_json::Value = serde_json::from_str(&text).unwrap();
     assert_eq!(v["error"]["code"], "auth.forbidden");
 
-    // 管理员但目录未配置固定公钥：400 明确拒绝，不发起下载。
+    // 管理员但目录没有任何条目：400 明确拒绝，不假成功。
+    // （「无可信公钥」拒绝由 `upgrade_download_requires_configured_key` 覆盖，
+    //   出厂已内置官方公钥，那条路径只能靠显式构造空公钥的配置触发。）
     let (status, text) = post_ui_json(
         &h.app,
         "/ui/v1/store/upgrades/0.2.0/download",
@@ -1027,20 +1008,13 @@ async fn ui_store_upgrade_download_requires_csrf_and_admin() {
     )
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{text}");
-    assert!(text.contains("公钥"), "{text}");
+    assert!(text.contains("升级条目"), "{text}");
 }
 
 /// 商店安装与确认：CSRF、PluginManage 权限和确认令牌校验都复用旧链路。
 #[tokio::test]
 async fn ui_store_install_and_confirm_keep_csrf_and_permission_semantics() {
-    let h = harness_full_with_catalog(
-        Form::Native,
-        Tier::Basic,
-        skiff_app::catalog::CatalogSettings {
-            enabled: true,
-            ..Default::default()
-        },
-    );
+    let h = harness_full_with_catalog(Form::Native, Tier::Basic, catalog_enabled_offline());
     let admin = login(&h.app, "admin", "pw-test-123").await;
     let viewer = login(&h.app, "viewer", "pw-test-123").await;
     let csrf = h.state.csrf_token(&admin);
