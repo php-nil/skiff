@@ -521,7 +521,19 @@ fn multiple_mirrors_share_one_fetch_budget() {
     );
     assert_eq!(snap.state, CatalogState::Offline);
     assert_eq!(hang.calls(), 3, "三个源各拿一份均分预算，都要被尝试");
-    assert!(snap.message.contains("镜像源不可达"), "{}", snap.message);
+    // 无缓存时的空态文案，三个源各自的失败原因都要被带出去（不是「预算耗尽」）。
+    assert!(
+        snap.message.contains("尚未连上任何镜像源"),
+        "{}",
+        snap.message
+    );
+    for i in 0..3 {
+        assert!(
+            snap.message.contains(&format!("m{i}.example")),
+            "第 {i} 个源的失败原因必须出现在文案里：{}",
+            snap.message
+        );
+    }
 }
 
 /// 首个源静默丢包、第二个源正常：必须回落到第二个源。
