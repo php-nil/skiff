@@ -73,6 +73,8 @@ curl -ks -b "$J" "$B/ui/v1/menu" | grep -c '"key"'   # 一级分组与二级项�
 | PLUGIN-10 | 卸载清理菜单/路由但保留 data、清空授权 | `[上机]` 已装 monitor 且 `data/` 有采样文件与授权 | 卸载 monitor；看 `/www/skiff/plugins/com.skiff.monitor/data`；重装 | 菜单与 `/$P/plugin/<id>` 消失；data 文件原样保留；授权清空，重装需重新确认 | □通过 / □失败 | `crates/web/src/handlers/plugins.rs`、`crates/app`、`plugins/README.md` |
 | PLUGIN-11 | 重装/升级保留既有授权，新增声明不自动授予 | `[上机]` 已装 monitor，装时只勾选部分权限并手授 `path:/proc` | 记下详情页授权项；上传同版本包覆盖重装；再上传更高版本；查看授权与确认页 | 重装/升级均直接安装、不再弹确认页；授权项与原来一致；manifest 新增声明不被自动授予 | □通过 / □失败 | `crates/plugin/src/install.rs`、`crates/web/src/handlers/plugins.rs`、`crates/core/src/commands/` |
 | PLUGIN-12 | 内置任务删除的 RPC 状态与文案 | `[上机]` 已装 cron | 调 `cron/rpc`，`{"method":"remove","params":{"id":"builtin:db-vacuum"}}` | HTTP 400（命令层与插件 RPC 统一按业务/参数错误返回）；正文保留「内置任务不可删除（只能停用）」；不得出现「请确认计划任务持有 scheduler 权限」 | □通过 / □失败 | `crates/web/src/handlers/plugins.rs`、`plugins/cron/src/` |
+| PLUGIN-13 | 上传插件包自己安装（商店之外） | `[上机]` 管理员账号 + 一个已签名的 `.wbpkg` | 插件中心点「上传插件包」选包；在确认页核对权限后确认；再换一个签名者未受信任的包上传 | 第一个包：确认页标题「确认安装 · 上传插件包」、来源「本地上传」，确认后作业成功、插件出现在列表、`.incoming/` 无残留；第二个包：直接 400「未导入该包的公钥（指纹 …）」，暂存目录无残留 | □通过 / □失败 | `crates/web/src/handlers/ui/plugins.rs`（`POST /ui/v1/plugins/install/upload`）、`crates/web/static/budding/budding-boot.js`（`skiffPluginUpload`）、`crates/web/src/handlers/plugins.rs`（`verify_for_confirm`） |
+| PLUGIN-14 | 后台换源 / 关源 | `[上机]` 管理员账号 | 设置 →「插件商店源」：改渠道为 night、镜像改成不可达地址并保存；重启后打开插件市场；再改回默认并重启 | 保存提示「重启后生效」且 `[catalog]` 段只改这几行；重启后插件市场提示镜像不可达但仍可用本地缓存；改回默认后恢复显示条目；把开关设为关闭并重启，导航里插件市场入口消失、`/plugins/store` 提示未启用 | □通过 / □失败 | `crates/web/src/handlers/ui/settings.rs`（`POST /ui/v1/settings/catalog`）、`crates/app/src/catalog/`、`crates/core/src/config.rs` |
 
 最小回归命令：
 

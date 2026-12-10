@@ -45,10 +45,44 @@ pub struct SettingsFlashItem {
     pub error: String,
 }
 
+/// 设置页「插件商店源」区块：只读快照 + 表单初值。
+///
+/// `public_key` 返回**生效值**（显式配置或内置官方公钥），`public_key_builtin`
+/// 标明它是不是内置的——两者分开，用户才知道「清空这一栏」会回到官方源。
+#[derive(Debug, Serialize)]
+pub struct SettingsCatalogItem {
+    pub enabled: bool,
+    pub channel: String,
+    pub mirrors: Vec<String>,
+    /// 表单初值：一行一个（与保存时的解析规则对称）。
+    pub mirrors_text: String,
+    /// 生效的公钥（显式配置或内置官方公钥）。
+    pub public_key: String,
+    /// `true` = 上面这枚来自内置常量，不是配置里写的。
+    pub public_key_is_builtin: bool,
+    /// 配置路径：保存后提示「重启才生效」时要写出来。
+    pub config_path: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct SettingsCatalogBody {
+    #[serde(default)]
+    pub enabled: bool,
+    #[serde(default)]
+    pub channel: String,
+    /// 换行 / 逗号分隔的镜像地址列表。
+    #[serde(default)]
+    pub mirrors: String,
+    /// 留空 = 用内置官方公钥（`catalog.public_key` 行被删除）。
+    #[serde(default)]
+    pub public_key: String,
+}
+
 #[derive(Debug, Serialize)]
 pub struct SettingsData {
     pub panel: SettingsPanelItem,
     pub account: SettingsAccountItem,
+    pub catalog: SettingsCatalogItem,
     pub keys: Vec<SettingsKeyItem>,
     pub can_admin: bool,
     pub flash: SettingsFlashItem,

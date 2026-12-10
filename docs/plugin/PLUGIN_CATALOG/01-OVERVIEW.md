@@ -17,7 +17,7 @@
 | 官方插件集 | **6 个**：**容器守护**（零内核改动，链路验证）→ **主机监控**（含进程/网络只读视图）→ **计划任务** → **FTP 管理** → **防火墙** → **软件源**（Nginx 站点与文件管理已内核化，按落地难度排序） |
 | 目录 | 顶层 `plugins/`，作为**第二个 cargo workspace**，与 `crates/` 平级（已完成） |
 | 能力前置 | `fs` 宿主授权已补齐（`path:` 对象 grant + 分块读写 + 六动词）；`docker` 的通用分发已覆盖容器 create/remove/update/exec、镜像 pull、`compose.up/down`；`net` 一律 501 |
-| 开箱即用 | 官方插件**只经商店分发**（镜像托管在仓库 `deploy/mirror/`），发布包仅带 `official/public-key.txt` 作 TOFU 种子；安装仍需在面板逐条确认权限。出厂 `[catalog].enabled=false`，须先启用官方源 |
+| 开箱即用 | 官方插件**只经商店分发**（镜像托管在仓库 `deploy/mirror/`），发布包仅带 `official/public-key.txt` 作 TOFU 种子；安装仍需在面板逐条确认权限。出厂**默认启用**官方源（`catalog::OFFICIAL_MIRRORS`，内置公钥 `aff5b80a…`），可在「设置 → 插件商店源」换源或关闭；也可以「插件中心 → 上传插件包」手工装 `.wbpkg` |
 | 能力面扩张 | 新增两个内核原语：`ftp`（FTP 管理）与 `firewall`（防火墙 / fail2ban），均涉及 `wire`/`pkgfmt`/SDK/插件 manifest 同步；契约见 [KERNEL_FTP_CONTRACT.md](../../contract/KERNEL_FTP_CONTRACT.md) 与 [KERNEL_FIREWALL_CONTRACT.md](../../contract/KERNEL_FIREWALL_CONTRACT.md)。2026-11-16 追加通用 `exec` 面（`bin:` 授权 + 全审计），此后新宿主功能不再新增专用面 |
 
 **主结论**：竞品用户预期的是文件、网站、监控、防火墙、计划任务/备份、应用部署、数据库七个入口，而 Skiff 把可枚举范围的这些能力全部放在插件层、把全盘与站点主数据留在内核——所以「内核不内置」不能变成「用户装完只有容器页」。当前 6 个官方插件（连同 testkit 共 7 个签名包）已与内核能力补齐一起交付；目录上按独立发布物组织，不混进内核 workspace。计划任务仍走「调度**插件接口**」而非宿主 shell；`exec` 能力面是另一件事——它解决的是「新宿主功能不再需要内核发版」，不是给计划任务提供执行通道。

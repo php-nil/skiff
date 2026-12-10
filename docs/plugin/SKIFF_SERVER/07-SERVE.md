@@ -55,7 +55,7 @@
 
 #### 决策一：长期托管形态
 
-**结论（已定案）：一期用内网静态服务（`skiff-server serve`，纯 HTTP）作为默认源与分发形态；对象存储 + 自定义域名（+CDN）后置，不作为一期交付项。** 默认镜像为 `http://10.66.52.7:8080`（§11.1）；客户端契约只依赖 **路径稳定 + 字节不变 + 验签 + `seq` 防回滚**，不依赖 TLS、ETag、Range 或任何缓存语义。
+**结论（已定案）：`serve` 是自建/内网分发的形态（典型 `http://10.66.52.7:8080`，纯 HTTP）；官方源直接取仓库 `deploy/mirror/`（GitHub raw + jsDelivr），不另设托管服务；对象存储 + 自定义域名（+CDN）后置，不作为一期交付项。** 客户端契约只依赖 **路径稳定 + 字节不变 + 验签 + `seq` 防回滚**，不依赖 TLS、ETag、Range 或任何缓存语义。
 
 选择内网 `serve` 先行的理由：
 
@@ -160,7 +160,9 @@ skiff-server serve --dist ./dist --listen 0.0.0.0:8443 \
   --tls-cert server.pem --tls-key server.key
 ```
 
-客户端侧：一期内网 HTTP 默认源为 `[catalog].mirrors = ["http://10.66.52.7:8080"]`，不需要证书。
+客户端侧：出厂默认源是仓库 `deploy/mirror/`（GitHub raw + jsDelivr 两条基址，见
+`catalog::OFFICIAL_MIRRORS`）。自建/内网 HTTP 源时填 `[catalog].mirrors = ["http://10.66.52.7:8080"]`，
+不需要证书；改法见面板「设置 → 插件商店源」（保存后重启生效）。
 若改用 HTTPS + 自签证书，则 `[catalog].mirrors = ["https://<IP>:8443"]` 且
 `[catalog].ca_bundle = "/etc/skiff/catalog-ca.pem"`（语义见 §4.5；CA 只追加信任锚，校验不放松）。
 

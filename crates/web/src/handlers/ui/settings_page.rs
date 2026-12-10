@@ -302,7 +302,103 @@ pub fn security_schema(data: &Value, username: &str, role: &str) -> Value {
         ));
     }
 
+    if can_admin {
+        body.push(catalog_card(data));
+    }
+
     kit::page("设置", "口令、两步验证与面板访问", body)
+}
+
+/// 插件商店源：出厂走官方源，这里可换镜像、换渠道或整体关闭。
+///
+/// 表单只覆盖 `[catalog]` 段；保存后必须重启才生效（配置在启动时装配进目录客户端）。
+fn catalog_card(data: &Value) -> Value {
+    let c = data.get("catalog");
+    let enabled = c.map(|v| flag(v, "/enabled")).unwrap_or(true);
+    let channel = c.map(|v| text(v, "/channel")).unwrap_or("stable");
+    let builtin = c.map(|v| flag(v, "/public_key_is_builtin")).unwrap_or(true);
+    let key_text = c.map(|v| text(v, "/public_key")).unwrap_or("");
+    let config_path = c.map(|v| text(v, "/config_path")).unwrap_or("");
+    let mirrors_text = c.map(|v| text(v, "/mirrors_text")).unwrap_or("");
+
+    let mut lines = vec![
+        format!(
+            "状态：{}",
+            if enabled {
+                "已启用（面板显示插件市场）"
+            } else {
+                "已关闭（不拉取、不显示插件市场）"
+            }
+        ),
+        format!("渠道：{channel}"),
+        format!(
+            "镜像：{}",
+            if mirrors_text.is_empty() {
+                "未配置（只用本地缓存）".to_string()
+            } else {
+                mirrors_text.replace('\n', " → ")
+            }
+        ),
+        format!(
+            "根文档签名公钥：{}",
+            if builtin {
+                "内置官方公钥".to_string()
+            } else {
+                format!("配置值 {}…", key_text.chars().take(16).collect::<String>())
+            }
+        ),
+    ];
+    lines.push("自建源用另一把私钥签名时，必须在此填入那枚公钥，否则清单验签会失败。".to_string());
+
+    let form = kit::form(
+        json!({ "type": "skiffCatalogSave" }),
+        vec![
+            kit::select(
+                "enabled",
+                "启用插件商店",
+                if enabled { "true" } else { "false" },
+                vec![("true", "启用"), ("false", "关闭")],
+            ),
+            kit::select(
+                "channel",
+                "渠道",
+                channel,
+                vec![("stable", "stable（稳定）"), ("night", "night（尝鲜）")],
+            ),
+            {
+                let mut node = kit::textarea("mirrors", "镜像地址（一行一个，按序回落）", 3);
+                node["props"]["hint"] = json!(
+                    "可填基址（指向 channels/ 的目录）或根文档地址（以 .json 结尾）；只接受 http/https"
+                );
+                node
+            },
+            {
+                let mut node =
+                    kit::text_input("public_key", "根文档签名公钥（留空 = 内置官方公钥）");
+                node["props"]["hint"] = json!("64 位十六进制；换自建源时必填");
+                node
+            },
+        ],
+        "保存（重启后生效）",
+        Some(json!({
+            "enabled": if enabled { "true" } else { "false" },
+            "channel": channel,
+            "mirrors": mirrors_text,
+            "public_key": if builtin { "" } else { key_text },
+        })),
+    );
+
+    kit::card(
+        "插件商店源",
+        vec![
+            kit::detail_lines("当前配置", lines),
+            form,
+            notice(format!(
+                "写入 {config_path} 的 [catalog] 段，重启 skiff 服务后生效。\
+                 关闭商店不影响已安装插件的运行；插件包仍可用「插件中心 → 上传插件包」手工安装。"
+            )),
+        ],
+    )
 }
 
 /// 菜单设置：按账号保存顺序、显隐与固定。

@@ -609,6 +609,8 @@
         skiffComposeAction: composeAction,
         skiffComposeEdit: composeEdit,
         skiffSettingsSave: settingsSave,
+        skiffCatalogSave: catalogSave,
+        skiffPluginUpload: pluginUpload,
         skiffMenuWrite: menuWrite,
         skiffUiThemeWrite: uiThemeWrite,
         skiffUiPreset: uiPresetApply,
@@ -1307,6 +1309,81 @@
       });
   }
 
+
+  /// 插件商店源：写 `[catalog]`（启用 / 渠道 / 镜像 / 公钥）。
+  ///
+  /// 生效需要重启（进程启动时把配置装配进目录客户端），所以保存后**不整页重载**——
+  /// 重载会让人误以为「已经换源了」，这里只提示文案并留下当前表单值。
+  function catalogSave(args, ctx) {
+    var values = null;
+    try {
+      values = ctx.scope.get('values');
+    } catch (e) {
+      values = null;
+    }
+    values = values || {};
+    var payload = {
+      enabled: String(values.enabled) === 'true',
+      channel: String(values.channel || 'stable'),
+      mirrors: String(values.mirrors || ''),
+      public_key: String(values.public_key || '')
+    };
+    return submitJson('/settings/catalog', payload)
+      .then(function (data) {
+        toast((data && data.message) || '已保存', 'success');
+      })
+      .catch(function (error) {
+        toast('保存失败：' + (error && error.message ? error.message : String(error)), 'error');
+      });
+  }
+
+  /// 上传插件包：原生文件选择 → 一次性 POST 字节 → 验签通过后进权限确认页。
+  ///
+  /// 不用 budding 的 `file` 组件：它的上传通道固定指向文件管理的分片接口，
+  /// 而插件包需要「选中即上传、验签后立刻给确认页」这一条更短的路径。
+  /// 确认与落盘仍走 `/plugins/install/confirm` 与 `plugin.install` 作业，
+  /// 上传本身不执行任何插件代码。
+  function pluginUpload() {
+    var input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.wbpkg';
+    input.style.display = 'none';
+    document.body.appendChild(input);
+    input.addEventListener('change', function () {
+      var file = input.files && input.files[0];
+      if (input.parentNode) input.parentNode.removeChild(input);
+      if (!file) return;
+      toast('正在上传并验签 ' + file.name + '，请稍候…', 'info');
+      fetch(apiBase + '/plugins/install/upload', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/octet-stream',
+          'x-csrf-token': (sessionState && sessionState.csrf_token) || ''
+        },
+        body: file
+      })
+        .then(function (resp) {
+          return readJson(resp).then(function (body) {
+            return { status: resp.status, body: body };
+          });
+        })
+        .then(function (res) {
+          if (res.status !== 200 || !res.body || !res.body.data) {
+            toast(errorMessage(res), 'error');
+            return;
+          }
+          pendingInstall = res.body.data;
+          pendingConfirm = pendingInstall;
+          navigatePage(prefix + '/plugins/store/confirm');
+        })
+        .catch(function (error) {
+          toast('上传失败：' + (error && error.message ? error.message : String(error)), 'error');
+        });
+    });
+    input.click();
+  }
 
   /// JSON 写请求的唯一通道：统一 CSRF 头、401 跳登录、错误信封解析。
   /// 两个出口只差「URL 前缀」与「响应取哪一层」，语义差异写在下面各自的包装里。
@@ -2183,16 +2260,18 @@
       });
   }
 
-  /// 取消安装确认：清掉内存里的暂存数据再回商店。
+  /// 取消安装确认：清掉内存里的暂存数据再回来源页。
   ///
   /// 只做路由跳转是不够的——`pendingInstall` 留着会让「返回」再次进入确认页，
-  /// 提交早已过期的令牌只会得到 400。
+  /// 提交早已过期的令牌只会得到 400。来源页按 `from` 区分：商店安装回市场，
+  /// 本地上传回插件中心（上传本来就不在商店流程里）。
   function storeCancel() {
+    var from = pendingInstall && pendingInstall.from;
     pendingInstall = null;
     pendingConfirm = null;
     storeBusy = '';
     storeEpoch += 1;
-    navigatePage(prefix + '/plugins/store');
+    navigatePage(prefix + (from === 'upload' ? '/plugins' : '/plugins/store'));
     return Promise.resolve();
   }
 
@@ -2202,12 +2281,13 @@
     var egress = data.egress || [];
     var permissions = data.permissions || [];
     var resources = data.resources || [];
+    var uploaded = data.from === 'upload';
     var body = [];
     body.push(
       detailLines('待安装插件', [
         '名称：' + data.name + '（' + data.id + '）',
         '版本：' + data.version + ' · API ' + data.api,
-        '来源：' + data.channel + ' · ' + data.source,
+        '来源：' + (uploaded ? '本地上传' : data.channel + ' · ' + data.source),
         '签名：' + (data.signed ? '已验证' : '未验证') + ' · 公钥 ' + data.key_id,
         '宿主能力：' + (requires.length ? requires.join(', ') : '无'),
         '出网：' + (egress.length ? egress.join(', ') : '无（默认拒绝）')
@@ -2244,7 +2324,10 @@
     });
     return {
       type: 'page',
-      props: { title: '确认安装 · 插件市场', subtitle: data.name },
+      props: {
+        title: uploaded ? '确认安装 · 上传插件包' : '确认安装 · 插件市场',
+        subtitle: data.name
+      },
       body: body
     };
   }

@@ -629,6 +629,12 @@ async fn ui_settings_returns_frozen_fields_and_scopes_keys() {
     assert!(data["keys"].is_array());
     assert!(data["flash"]["notice"].is_string());
     assert!(data["flash"]["error"].is_string());
+    // 商店源快照：出厂默认启用官方源，公钥来自内置常量。
+    assert!(data["catalog"]["enabled"].is_boolean());
+    assert!(data["catalog"]["channel"].is_string());
+    assert!(data["catalog"]["mirrors"].is_array());
+    assert!(data["catalog"]["mirrors_text"].is_string());
+    assert!(!data["catalog"]["public_key"].as_str().unwrap().is_empty());
 
     let viewer = login(&h.app, "viewer", "pw-test-123").await;
     let (status, _, body) = get_ui(&h.app, "/ui/v1/settings/security", Some(&viewer), None).await;
@@ -640,6 +646,99 @@ async fn ui_settings_returns_frozen_fields_and_scopes_keys() {
         data["keys"].as_array().unwrap().is_empty(),
         "viewer 不得看到信任公钥"
     );
+}
+
+/// 商店源保存：只改 `[catalog]` 段（含清空公钥行＝回内置），非法输入在写盘前拒绝。
+#[tokio::test]
+async fn ui_settings_catalog_write_only_touches_catalog_section() {
+    let h = harness();
+    let admin = login(&h.app, "admin", "pw-test-123").await;
+    let viewer = login(&h.app, "viewer", "pw-test-123").await;
+    let csrf = h.state.csrf_token(&admin);
+    let viewer_csrf = h.state.csrf_token(&viewer);
+
+    let (status, text) = post_ui_json(
+        &h.app,
+        "/ui/v1/settings/catalog",
+        &admin,
+        Some(&csrf),
+        &serde_json::json!({
+            "enabled": true,
+            "channel": "night",
+            // 换行 + 尾部斜杠 + 重复项：解析后必须规范化成两项
+            "mirrors": "https://mirror.example/skiff.json/\n https://mirror2.example/ \nhttps://mirror.example/skiff.json",
+            "public_key": ""
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    let on_disk = std::fs::read_to_string(h.data_dir.join("config.toml")).unwrap();
+    assert!(on_disk.contains("[catalog]"), "{on_disk}");
+    assert!(on_disk.contains("channel = \"night\""), "{on_disk}");
+    assert_eq!(
+        on_disk.matches("mirrors = [").count(),
+        1,
+        "镜像列表只能有一行生效值: {on_disk}"
+    );
+    assert!(
+        on_disk.contains("\"https://mirror.example/skiff.json\""),
+        "尾部斜杠必须去掉: {on_disk}"
+    );
+    assert!(
+        !on_disk.contains("public_key"),
+        "公钥留空必须删掉该行（回内置官方公钥）: {on_disk}"
+    );
+    let audit = h.state.db().recent_audit(10).unwrap();
+    assert!(
+        audit
+            .iter()
+            .any(|e| e.action == "settings.catalog.update" && e.result == "ok"),
+        "保存商店源必须落审计: {audit:?}"
+    );
+
+    // 启用但一个镜像都不填：配置错误，写盘前拒绝。
+    let (status, _) = post_ui_json(
+        &h.app,
+        "/ui/v1/settings/catalog",
+        &admin,
+        Some(&csrf),
+        &serde_json::json!({ "enabled": true, "channel": "stable", "mirrors": "", "public_key": "" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    // 非 http(s) 协议：拒绝（与配置加载端同一口径）。
+    let (status, _) = post_ui_json(
+        &h.app,
+        "/ui/v1/settings/catalog",
+        &admin,
+        Some(&csrf),
+        &serde_json::json!({ "enabled": true, "channel": "stable", "mirrors": "ftp://x/", "public_key": "" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    // 公钥不是 64 位十六进制：拒绝。
+    let (status, _) = post_ui_json(
+        &h.app,
+        "/ui/v1/settings/catalog",
+        &admin,
+        Some(&csrf),
+        &serde_json::json!({ "enabled": true, "channel": "stable", "mirrors": "https://m.example/", "public_key": "zz" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    // 非管理员：403（不落盘、不审计成功）。
+    let (status, _) = post_ui_json(
+        &h.app,
+        "/ui/v1/settings/catalog",
+        &viewer,
+        Some(&viewer_csrf),
+        &serde_json::json!({ "enabled": false, "channel": "stable", "mirrors": "", "public_key": "" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
 }
 
 /// 面板保存：CSRF 头、Admin 权限与字段校验都复用旧表单口径。

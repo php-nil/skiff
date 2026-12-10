@@ -116,6 +116,25 @@ pub async fn settings(
             totp_pending_secret: pending_secret.clone(),
             totp_pending_uri: pending_uri,
         },
+        // 商店源：配置快照（改完要重启才生效，页面负责提示）。
+        catalog: SettingsCatalogItem {
+            enabled: state.cfg.catalog.enabled,
+            channel: state.cfg.catalog.channel.clone(),
+            mirrors: state.cfg.catalog.mirrors.clone(),
+            mirrors_text: state.cfg.catalog.mirrors.join("\n"),
+            public_key: state
+                .cfg
+                .catalog
+                .public_key_hex()
+                .unwrap_or_default()
+                .to_string(),
+            public_key_is_builtin: state.cfg.catalog.public_key.is_none(),
+            config_path: if must_change {
+                String::new()
+            } else {
+                state.cfg.config_path.display().to_string()
+            },
+        },
         keys,
         can_admin: can_admin && !must_change,
         flash: SettingsFlashItem { notice, error },
@@ -164,6 +183,96 @@ pub async fn settings_panel_update(
     let message = handlers::settings::apply_panel_update(&state, &user, &ip, &form)
         .await
         .map_err(|m| ApiError(AppError::BadRequest(m)))?;
+    let mut resp = Json(json!({ "data": { "message": message } })).into_response();
+    resp.headers_mut()
+        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    Ok(resp)
+}
+
+/// `POST /ui/v1/settings/catalog`：保存插件商店源（启用开关 / 渠道 / 镜像 / 公钥）。
+///
+/// 只改写 `[catalog]` 段，不碰其它字段；写盘仍走 `write_config_updates_via`
+/// （语法 + `FileConfig` 语义双重复验，失败不落盘）。**生效需要重启**：镜像列表
+/// 与公钥在进程启动时装配进 `CatalogService`，运行期改配置不会热切换。
+pub async fn settings_catalog_update(
+    State(state): State<Arc<AppState>>,
+    UiAuthUser(user): UiAuthUser,
+    parts: Parts,
+    Json(body): Json<SettingsCatalogBody>,
+) -> Result<Response, ApiError> {
+    guard::permission(&user, skiff_model::Permission::Admin)?;
+    guard::csrf(&state, &user, &parts)?;
+    let bad = |m: String| ApiError(AppError::BadRequest(m));
+
+    let channel = body.channel.trim().to_string();
+    let channel = if channel.is_empty() {
+        "stable".to_string()
+    } else {
+        channel
+    };
+    if channel != "stable" && channel != "night" {
+        return Err(bad(format!("渠道只支持 stable 或 night：{channel}")));
+    }
+    let mirrors = skiff_app::panel_settings::parse_mirrors(&body.mirrors).map_err(bad)?;
+    if body.enabled && mirrors.is_empty() {
+        return Err(bad(
+            "启用商店时必须至少填一个镜像地址（不需要官方源可以关掉开关）".into(),
+        ));
+    }
+    let key_raw = body.public_key.trim().to_string();
+    let public_key = if key_raw.is_empty() {
+        None
+    } else {
+        skiff_app::catalog::verify::parse_public_key(&key_raw)
+            .map_err(|e| bad(format!("公钥非法（应为 64 位十六进制）：{e}")))?;
+        Some(key_raw)
+    };
+
+    use skiff_app::panel_settings::{toml_string, toml_string_array, write_config_updates_via};
+    let updates: Vec<(&str, Option<String>)> = vec![
+        (
+            "catalog.enabled",
+            Some(if body.enabled { "true" } else { "false" }.into()),
+        ),
+        ("catalog.channel", Some(toml_string(&channel))),
+        ("catalog.mirrors", Some(toml_string_array(&mirrors))),
+        ("catalog.public_key", public_key.as_deref().map(toml_string)),
+    ];
+    write_config_updates_via(&state.cfg.config_path, &updates, |p, b| {
+        state.admin_fs().write_kernel(p, b)
+    })
+    .map_err(bad)?;
+
+    let ip = handlers::client_ip(&state, &parts);
+    state.audit_or_log(
+        &user.user.username,
+        &ip,
+        "settings.catalog.update",
+        "catalog",
+        "ok",
+        &format!(
+            "enabled={} channel={channel} mirrors={} key={}",
+            body.enabled,
+            mirrors.len(),
+            match public_key.as_deref() {
+                Some(_) => "custom",
+                None => "builtin",
+            }
+        ),
+    );
+
+    let message = format!(
+        "已写入 {}：商店{}，渠道 {channel}，镜像 {} 个，公钥{}。\
+         重启 skiff 服务后生效；重启前仍按旧配置拉取。",
+        state.cfg.config_path.display(),
+        if body.enabled { "启用" } else { "关闭" },
+        mirrors.len(),
+        if public_key.is_some() {
+            "使用自定义值"
+        } else {
+            "回到内置官方公钥"
+        }
+    );
     let mut resp = Json(json!({ "data": { "message": message } })).into_response();
     resp.headers_mut()
         .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
@@ -582,6 +691,7 @@ pub(super) fn router() -> Router<Arc<AppState>> {
     Router::new()
         .route("/ui/v1/settings/security", get(settings))
         .route("/ui/v1/settings/panel", post(settings_panel_update))
+        .route("/ui/v1/settings/catalog", post(settings_catalog_update))
         .route(
             "/ui/v1/settings/menu",
             get(settings_menu).post(settings_menu_update),

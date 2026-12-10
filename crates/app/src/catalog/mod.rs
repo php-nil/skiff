@@ -42,10 +42,25 @@ pub const FAILURE_TTL: Duration = Duration::from_secs(5 * 60);
 /// 最坏情况还要叠加一次建连上限（[`fetch::CONNECT_TIMEOUT`]）。
 pub const FETCH_BUDGET: Duration = Duration::from_secs(10);
 
+/// 官方源：仓库 `deploy/mirror/` 的**基址**（其下有 `channels/<channel>/`）。
+///
+/// 为什么不用 v2 根文档地址（`…/skiff.json`）：`runtime_index::index_target` 在 v2 根
+/// 组件未命中缓存时要按「基址 + `channels/<ch>/runtime-index/<kind>.json`」拼运行环境
+/// 清单地址，根文档形态会直接返回「无远端清单」——新生儿第一次打开「新建运行环境」
+/// 就只剩目录大版本可用。两种形态客户端都支持，但出厂值选基址，两个入口都能用。
+///
+/// 顺序即优先级：GitHub raw 最新（5 分钟级缓存），jsDelivr 作可达性回落
+/// （国内网络常见 raw 不通）。两处是同一份仓库文件，签名与 `seq` 防回滚由客户端校验，
+/// 中间 CDN 拿到过期副本只会被摘要/`seq` 拒掉，不会污染缓存。
+pub const OFFICIAL_MIRRORS: &[&str] = &[
+    "https://raw.githubusercontent.com/php-nil/skiff/main/deploy/mirror",
+    "https://cdn.jsdelivr.net/gh/php-nil/skiff@main/deploy/mirror",
+];
+
 /// 目录接入的运行期配置（由 `Config` 的 `[catalog]` 段派生）。
 #[derive(Debug, Clone)]
 pub struct CatalogSettings {
-    /// 默认 `false`：不拉取、不显示商店入口。
+    /// 默认 `true`：出厂即带官方源（用户可在「设置 → 插件商店源」改镜像或关闭）。
     pub enabled: bool,
     pub channel: String,
     /// 镜像基地址；按序回退，末尾斜杠会被忽略。
@@ -61,11 +76,15 @@ pub struct CatalogSettings {
 }
 
 impl Default for CatalogSettings {
+    /// 面向用户的默认值（出厂配置）：启用 + 官方源 + 内置官方公钥。
+    ///
+    /// 测试要「一定不联网」请显式写 `enabled: false`（`serde` 反序列化不受影响：
+    /// 配置文件缺省字段时由 `core::config` 决定，这里是结构体级默认）。
     fn default() -> Self {
         Self {
-            enabled: false,
+            enabled: true,
             channel: "stable".into(),
-            mirrors: Vec::new(),
+            mirrors: OFFICIAL_MIRRORS.iter().map(|m| (*m).to_string()).collect(),
             public_key: None,
             allow_unsigned: false,
             timeout: DEFAULT_TIMEOUT,

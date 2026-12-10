@@ -1205,3 +1205,150 @@ async fn ui_plugin_toggle_and_delete_keep_csrf_and_permission_semantics() {
     let v: serde_json::Value = serde_json::from_str(&text).unwrap();
     assert_eq!(v["error"]["code"], "auth.forbidden");
 }
+
+/// 本地上传插件包：落暂存 → 验签 → 返回确认数据；确认后走同一条 `plugin.install` 作业。
+///
+/// 这条是「商店之外的安装入口」的契约：上传本身不执行任何插件代码，只产出一份
+/// 待确认的暂存包；权限/对象授权确认与商店安装完全同一段。
+#[tokio::test]
+async fn plugin_upload_stages_package_then_confirms_and_installs() {
+    let h = harness();
+    let admin = login(&h.app, "admin", "pw-test-123").await;
+    let csrf = h.state.csrf_token(&admin);
+    let (pkg, pubkey, kid) = build_package_api(&h.data_dir, "1.0");
+    h.state.db().trust_key(&kid, &pubkey, "测试作者").unwrap();
+    let bytes = std::fs::read(&pkg).unwrap();
+
+    let resp = h
+        .app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/ui/v1/plugins/install/upload")
+                .header(header::COOKIE, format!("skiff_dev_session={admin}"))
+                .header("x-csrf-token", csrf.as_str())
+                .header(header::CONTENT_TYPE, "application/octet-stream")
+                .body(Body::from(bytes))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let v: serde_json::Value = serde_json::from_str(&body_text(resp).await).unwrap();
+    let confirmation = &v["data"];
+    assert_eq!(confirmation["id"], "com.example.demo");
+    assert_eq!(confirmation["version"], "0.1.0");
+    assert_eq!(confirmation["signed"], true, "签名包必须标成已验证");
+    assert_eq!(confirmation["from"], "upload", "确认页据此区分来源");
+    let token = confirmation["token"]
+        .as_str()
+        .expect("上传必须返回确认令牌")
+        .to_string();
+    assert_eq!(token.len(), 24, "令牌长度必须与确认端一致");
+    let staged = h
+        .data_dir
+        .join("plugins")
+        .join(".incoming")
+        .join(format!("{token}.wbpkg"));
+    assert!(staged.exists(), "暂存包必须落在 .incoming/{token}.wbpkg");
+
+    let (status, text) = post_ui_json(
+        &h.app,
+        "/ui/v1/plugins/install/confirm",
+        &admin,
+        Some(&csrf),
+        &serde_json::json!({ "token": token, "grant": [], "resource": [] }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    let v: serde_json::Value = serde_json::from_str(&text).unwrap();
+    let job_id = v["data"]["job_id"].as_str().unwrap().to_string();
+    let job = wait_job(&h.state, &job_id).await;
+    assert_eq!(job.status, skiff_app::jobs::JobStatus::Succeeded, "{job:?}");
+    assert!(h.state.db().plugin("com.example.demo").unwrap().is_some());
+    assert!(!staged.exists(), "安装成功后暂存包必须由内核通道清理");
+
+    let audit = h.state.db().recent_audit(20).unwrap();
+    assert!(
+        audit.iter().any(|e| e.action == "plugin.upload"
+            && e.target == "com.example.demo"
+            && e.result == "ok"),
+        "上传入口必须留审计: {audit:?}"
+    );
+}
+
+/// 未信任公钥的包上传即被拒，且不把半成品留在暂存区。
+#[tokio::test]
+async fn plugin_upload_rejects_untrusted_key_and_leaves_no_staging() {
+    let h = harness();
+    let admin = login(&h.app, "admin", "pw-test-123").await;
+    let csrf = h.state.csrf_token(&admin);
+    // 不导入公钥：包的签名者不在信任库
+    let (pkg, _pubkey, _kid) = build_package_api(&h.data_dir, "1.0");
+    let bytes = std::fs::read(&pkg).unwrap();
+
+    let resp = h
+        .app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/ui/v1/plugins/install/upload")
+                .header(header::COOKIE, format!("skiff_dev_session={admin}"))
+                .header("x-csrf-token", csrf.as_str())
+                .header(header::CONTENT_TYPE, "application/octet-stream")
+                .body(Body::from(bytes))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+    let text = body_text(resp).await;
+    assert!(
+        text.contains("未导入该包的公钥"),
+        "必须给出可操作的信任提示: {text}"
+    );
+    let incoming = h.data_dir.join("plugins").join(".incoming");
+    let leftovers = std::fs::read_dir(&incoming)
+        .map(|it| it.filter_map(|e| e.ok()).count())
+        .unwrap_or(0);
+    assert_eq!(leftovers, 0, "验签失败不得留下暂存包");
+}
+
+/// 上传入口的准入：无插件管理权限 403、空包 400、缺 CSRF 403。
+#[tokio::test]
+async fn plugin_upload_requires_permission_csrf_and_nonempty_body() {
+    let h = harness();
+    let admin = login(&h.app, "admin", "pw-test-123").await;
+    let csrf = h.state.csrf_token(&admin);
+    let viewer = login(&h.app, "viewer", "pw-test-123").await;
+    let viewer_csrf = h.state.csrf_token(&viewer);
+
+    let upload = |session: String, csrf: String, body: Vec<u8>| {
+        let app = h.app.clone();
+        async move {
+            app.oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/ui/v1/plugins/install/upload")
+                    .header(header::COOKIE, format!("skiff_dev_session={session}"))
+                    .header("x-csrf-token", csrf)
+                    .header(header::CONTENT_TYPE, "application/octet-stream")
+                    .body(Body::from(body))
+                    .unwrap(),
+            )
+            .await
+            .unwrap()
+        }
+    };
+
+    let resp = upload(viewer.clone(), viewer_csrf.clone(), b"x".to_vec()).await;
+    assert_eq!(resp.status(), StatusCode::FORBIDDEN, "viewer 不得上传");
+
+    let resp = upload(admin.clone(), String::new(), b"x".to_vec()).await;
+    assert_eq!(resp.status(), StatusCode::FORBIDDEN, "缺 CSRF 头必须拒绝");
+
+    let resp = upload(admin, csrf, Vec::new()).await;
+    assert_eq!(resp.status(), StatusCode::BAD_REQUEST, "空包必须拒绝");
+}

@@ -6,9 +6,14 @@ use super::model::{Manifest, SignatureFile};
 
 pub use skiff_sign::{key_id_of, parse_public_key, signing_input, SIGNING_DOMAIN};
 
-/// 内置公钥。仓库**不放真实私钥**，因此这里默认没有可用的内置公钥：
-/// 未配置 `catalog.public_key` 时只能接受未签名渠道（且需开发模式显式允许）。
-pub const BUILTIN_PUBLIC_KEY: Option<&str> = None;
+/// 内置官方公钥：`deploy/mirror/skiff.json.sig` 的签名者
+/// （`key_id = aff5b80a6f298a48c16195fa9ae9747617378855ef598c54342a6f023bac6243`）。
+///
+/// 只放**公钥**——私钥在发布机/CI secret，仓库与二进制里都没有。它的作用仅限
+/// 「验官方根文档」：插件包本身还要过 `plugin::trust` 的信任库（TOFU / 手工导入）。
+/// 用户换自建源时签名者不同，必须在配置里写 `catalog.public_key`，否则验签失败。
+pub const BUILTIN_PUBLIC_KEY: Option<&str> =
+    Some("638ea221b2c29b8b470d36a64d977987d54eb882b26e6ce62b799e060fcd5cb4");
 
 /// 校验清单签名。任何一步不符都返回可读原因，调用方必须拒绝使用该清单。
 ///

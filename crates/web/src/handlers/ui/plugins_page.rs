@@ -33,6 +33,30 @@ pub fn plugins_schema(data: &Value, tab: &str) -> Value {
     ))] } }),
     ];
 
+    // 自己装的插件：商店之外的 .wbpkg（离线包、自编译包、他人分享）也能装，
+    // 但确认页与商店安装是同一套权限/对象授权清单，不给「静默安装」的口子。
+    if can_admin && tab != "updates" {
+        body.push(kit::card(
+            "自己安装插件包",
+            vec![
+                kit::text_line(
+                    "已有 .wbpkg 文件时可直接上传安装；安装前仍会逐条列出权限与对象授权，确认后才写入。",
+                ),
+                kit::flex(
+                    json!({ "gap": 8 }),
+                    vec![
+                        kit::action_button(
+                            "上传插件包",
+                            vec![json!({ "type": "skiffPluginUpload" })],
+                            "tonal",
+                        ),
+                        kit::nav_link("到插件市场挑选", "${prefix}/plugins/store"),
+                    ],
+                ),
+            ],
+        ));
+    }
+
     if tab == "updates" {
         body.push(kit::alert(
             "info",

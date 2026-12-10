@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use axum::body::Bytes;
 use axum::routing::{get, post};
 use axum::Router;
 
@@ -262,10 +263,120 @@ pub async fn plugin_install_status(
     }))
 }
 
+/// 单个上传包的大小上限。与安装器的归档上限（100 MiB）不同口径：面板上传是
+/// **一次性内存请求**，官方包最大 2.4 MB，16 MiB 足够宽松，也能挡住误传大文件。
+const PLUGIN_UPLOAD_MAX_BYTES: usize = 16 * 1024 * 1024;
+
+/// 24 位字母数字的确认令牌（与 [`plugin_confirm`] 的校验口径一致）。
+fn upload_token() -> String {
+    loop {
+        let token: String = skiff_identity::new_token()
+            .chars()
+            .filter(char::is_ascii_alphanumeric)
+            .take(24)
+            .collect();
+        if token.len() == 24 {
+            return token;
+        }
+    }
+}
+
+/// `POST /ui/v1/plugins/install/upload`：用户自己上传 `.wbpkg` 后进入权限确认。
+///
+/// 「自己装的插件」与商店安装共用同一条下半程：落
+/// `plugins/.incoming/<token>.wbpkg` → 信任判定 → 返回确认数据（token / 权限 /
+/// 对象授权）。确认与落盘仍由 [`plugin_confirm`] + `plugin.install` 作业负责，
+/// 不存在「上传即执行」的旁路——这正是与直接解包执行的区别。
+///
+/// 请求体是裸字节（`application/octet-stream`）：包本身就是二进制，multipart 只多
+/// 一层边界解析，还会被部分中间层改写。路由此处单独抬高体积上限。
+pub async fn plugin_upload(
+    State(state): State<Arc<AppState>>,
+    UiAuthUser(user): UiAuthUser,
+    parts: Parts,
+    body: Bytes,
+) -> Result<Response, ApiError> {
+    guard::permission(&user, skiff_model::Permission::PluginManage)?;
+    guard::csrf(&state, &user, &parts)?;
+    if body.is_empty() {
+        return Err(ApiError(AppError::BadRequest(
+            "上传内容为空（请选择 .wbpkg 插件包）".into(),
+        )));
+    }
+    if body.len() > PLUGIN_UPLOAD_MAX_BYTES {
+        return Err(ApiError(AppError::BadRequest(format!(
+            "插件包超过上传上限（{} MiB）",
+            PLUGIN_UPLOAD_MAX_BYTES / 1024 / 1024
+        ))));
+    }
+    let fs = state.admin_fs_arc();
+    // 放弃确认遗留的暂存包也在本入口产生，清理不能只挂在商店准备段上。
+    skiff_app::commands::store::cleanup_stale_incoming(
+        &fs,
+        &state.cfg.data_dir,
+        skiff_app::commands::store::INCOMING_TTL,
+    );
+    let incoming = state.cfg.data_dir.join("plugins").join(".incoming");
+    let token = upload_token();
+    let path = incoming.join(format!("{token}.wbpkg"));
+    let size = body.len();
+    let write_to = path.clone();
+    let write_root = incoming.clone();
+    handlers::blocking_fs(move || {
+        fs.ensure_dir_kernel(&write_root)?;
+        fs.write_kernel_mode(&write_to, &body, 0o600)
+    })
+    .await
+    .map_err(ApiError)?
+    .map_err(|e| ApiError(AppError::Internal(format!("写入暂存包失败：{e}"))))?;
+
+    let trust = match handlers::plugins::verify_for_confirm(&state, &path) {
+        Ok(trust) => trust,
+        Err(e) => {
+            // 验签失败不留在磁盘上：确认页不会出现，文件也没有任何去处。
+            let _ = state.admin_fs().remove_kernel(&path);
+            return Err(ApiError(e));
+        }
+    };
+    let mut confirmation = skiff_app::commands::store::confirmation_json(
+        &skiff_app::commands::store::PreparedInstall {
+            token: token.clone(),
+            path: path.clone(),
+            trust,
+            channel: "local".into(),
+            source: "本地上传".into(),
+        },
+    );
+    // 确认页按来源切换标题与「取消」去向：商店安装回市场，上传安装回插件中心。
+    confirmation["from"] = json!("upload");
+    let ip = handlers::client_ip(&state, &parts);
+    state.audit_or_log(
+        &user.user.username,
+        &ip,
+        "plugin.upload",
+        confirmation["id"].as_str().unwrap_or(""),
+        "ok",
+        &format!(
+            "version={} key_id={} size={}",
+            confirmation["version"].as_str().unwrap_or(""),
+            confirmation["key_id"].as_str().unwrap_or(""),
+            size
+        ),
+    );
+    write_done(confirmation)
+}
+
 pub(super) fn router() -> Router<Arc<AppState>> {
     Router::new()
         .route("/ui/v1/plugins", get(plugins))
         .route("/ui/v1/plugins/install/confirm", post(plugin_confirm))
+        // 上传包一次性进内存，独立抬高体积上限（默认 2 MiB 装不下官方插件包）。
+        .route(
+            "/ui/v1/plugins/install/upload",
+            post(plugin_upload).layer(axum::extract::DefaultBodyLimit::max(
+                PLUGIN_UPLOAD_MAX_BYTES,
+            )),
+        )
         .route(
             "/ui/v1/plugins/install/{job_id}",
             get(plugin_install_status),

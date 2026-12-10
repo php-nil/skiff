@@ -98,6 +98,8 @@
 | `account.totp_enabled` / `must_change_password` | bool | 账户安全状态（只读） |
 | `account.totp_pending_secret` / `totp_pending_uri` | string | 已生成但未启用的 TOTP 密钥与 `otpauth://` 绑定串；无暂存密钥时为空串 |
 | `keys[]` | array | `{key_id, fingerprint_short, label}`；仅管理员返回，viewer 为空 |
+| `catalog.enabled` / `channel` / `mirrors[]` | bool / string / array | 插件商店源快照（`mirrors_text` 为换行分隔的表单初值） |
+| `catalog.public_key` / `public_key_is_builtin` | string / bool | 生效的根文档签名公钥；`true` 表示来自内置常量（清空表单即回到它） |
 | `can_admin` | bool | 是否可编辑面板配置 |
 | `flash.notice` / `flash.error` | string | 本次读取消费的会话提示（刷新不重放） |
 
@@ -114,6 +116,7 @@
 | `/ui/v1/settings/keys/{id}` | 无 | `{message}`；仅 Admin |
 | `/ui/v1/settings/menu` | `{action, key?, layout?, width?, max?}` | `{message}`；偏好只写当前账号，动作与旧表单同源（`up`/`down`/`hide`/`show`/`pin`/`unpin`/`layout`/`width`/`reset`） |
 | `/ui/v1/settings/docker` | `{registry_mirror, image_prefix}` | `{message}`；仅 Admin，落盘/回滚/审计与旧表单同源 |
+| `/ui/v1/settings/catalog` | `{enabled, channel, mirrors, public_key}` | `{message}`；`mirrors` 为换行/逗号分隔串（只收 http/https，去重去尾斜杠），`public_key` 留空=删行回内置；启用时镜像不得为空；仅 Admin，审计 `settings.catalog.update`，**重启生效** |
 
 **菜单设置与 Docker 设置（第二十二批）**
 

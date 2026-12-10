@@ -194,6 +194,43 @@ pub fn validate_port(port: u16) -> Result<u16, String> {
     Ok(port)
 }
 
+/// 解析并规范化商店镜像列表（面板输入：换行 / 逗号 / 空格分隔）。
+///
+/// 规则与配置加载端一致：只接受 `http://` / `https://`；去空、去尾部斜杠、按序去重。
+/// 空列表合法（等于「不联网，只用本地快照」），但**启用**时必须至少一项——
+/// 否则页面永远显示「未配置镜像源」，属于配置错误而不是合法状态。
+pub fn parse_mirrors(raw: &str) -> Result<Vec<String>, String> {
+    let mut out: Vec<String> = Vec::new();
+    for item in raw.split(['\n', '\r', ',', ' ', '\t']) {
+        let v = item.trim().trim_end_matches('/');
+        if v.is_empty() {
+            continue;
+        }
+        if !(v.starts_with("http://") || v.starts_with("https://")) {
+            return Err(format!("镜像地址必须是 http:// 或 https:// 开头: {v}"));
+        }
+        if v.len() > 2048 {
+            return Err("镜像地址过长（>2048 字符）".into());
+        }
+        if !out.iter().any(|x| x == v) {
+            out.push(v.to_string());
+        }
+    }
+    Ok(out)
+}
+
+/// 把字符串列表渲染成 `config.toml` 的数组字面量。
+pub fn toml_string_array(items: &[String]) -> String {
+    format!(
+        "[{}]",
+        items
+            .iter()
+            .map(|m| toml_string(m))
+            .collect::<Vec<_>>()
+            .join(", ")
+    )
+}
+
 /// 端口占用检测。当前正在监听的同一地址直接放行（不能因为自己占着就拒绝保存）。
 ///
 /// 只做一次短绑定探针，成功即释放；失败的绑定错误原样带出，便于区分「被占用」与

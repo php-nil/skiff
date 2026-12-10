@@ -13,8 +13,8 @@
 - 列表页 `GET /{prefix}/plugins` 读的是 SQLite 的 `plugins` 表（`state.db().plugins()`），**不扫描目录**；
   顶部导航的插件入口也由这些行生成。表为空时页面显示「还没有安装插件」，导航里没有插件项。
 - `install.sh` **只复制插件签名公钥**到 `/www/skiff/official/`，不装任何插件（2026-12-10 起发布包
-  不再携带 `.wbpkg`）。插件在面板「插件 → 商店」安装；商店不可用（`[catalog]` 未启用）时，
-  手工上传 `.wbpkg` 效果相同。
+  不再携带 `.wbpkg`）。插件在面板「插件 → 商店」安装（出厂默认启用官方源）；商店不可用或要装
+  商店之外拿到的包时，用「插件中心 → 上传插件包」选本地 `.wbpkg`，确认页与商店安装同一套权限清单。
 - 信任库为空时安装会被 TOFU 拒绝。**2026-11-04 起**，`official/public-key.txt` 会在首启时自动写入信任库；仅当公钥文件缺失或指纹不符时，才需要执行 `skiff trust import <公钥文件> --label official`（或面板「设置 → 信任公钥」）。CLI 报错会区分「包自带公钥但未信任」与「包里没带公钥」，并打印带真实路径的一步命令。
 - `allow_reduced_sandbox = false` 时，官方 7 个包的 manifest 没有显式关闭 `requires_full_sandbox`
   （默认 true），安装会全部被拒；本机配置 `allow_reduced_sandbox = true` 才可装。

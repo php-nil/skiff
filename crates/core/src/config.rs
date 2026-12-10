@@ -399,7 +399,8 @@ fn default_web_root() -> PathBuf {
 }
 
 fn build_catalog_settings(file: &CatalogFile) -> Result<skiff_app::catalog::CatalogSettings> {
-    let enabled = env_bool("SKIFF_CATALOG_ENABLED", file.enabled.unwrap_or(false));
+    // 出厂默认启用官方源（用户可在「设置 → 插件商店源」改镜像或关闭）。
+    let enabled = env_bool("SKIFF_CATALOG_ENABLED", file.enabled.unwrap_or(true));
     let channel = env_str("SKIFF_CATALOG_CHANNEL")
         .or(file.channel.clone())
         .unwrap_or_else(|| "stable".into());
@@ -462,11 +463,16 @@ fn build_catalog_settings(file: &CatalogFile) -> Result<skiff_app::catalog::Cata
     })
 }
 
-/// 一期默认镜像：本机内网静态源。协议放宽到 HTTP，信任由签名 + `seq` 保证（§15.5）。
-const DEFAULT_CATALOG_MIRROR: &str = "http://10.66.52.7:8080";
-
+/// 默认镜像 = 官方源（`deploy/mirror/` 的 v2 根文档）。
+///
+/// 常量只有一处定义（`skiff_app::catalog::OFFICIAL_MIRRORS`）：发布侧改官方地址时
+/// 客户端默认值随之变化，不必再改一遍配置层。信任仍由签名 + 摘要 + `seq` 保证，
+/// 与传输层是否加密无关（§15.5）。
 fn default_catalog_mirrors() -> Vec<String> {
-    vec![DEFAULT_CATALOG_MIRROR.to_string()]
+    skiff_app::catalog::OFFICIAL_MIRRORS
+        .iter()
+        .map(|m| (*m).to_string())
+        .collect()
 }
 
 fn is_http_url(url: &str) -> bool {
@@ -694,16 +700,20 @@ mod tests {
     }
 
     #[test]
-    fn catalog_defaults_off_and_reads_file_section() {
+    fn catalog_defaults_on_with_official_source_and_reads_file_section() {
         let c = Config::load(None, true).unwrap();
-        assert!(!c.catalog.enabled, "商店目录必须默认关闭");
+        assert!(c.catalog.enabled, "出厂默认启用官方源");
         assert_eq!(c.catalog.channel, "stable");
-        assert_eq!(
-            c.catalog.mirrors,
-            vec!["http://10.66.52.7:8080"],
-            "默认镜像是一期内网 HTTP 源"
-        );
+        let want: Vec<String> = skiff_app::catalog::OFFICIAL_MIRRORS
+            .iter()
+            .map(|m| (*m).to_string())
+            .collect();
+        assert_eq!(c.catalog.mirrors, want, "默认镜像必须是官方源");
         assert!(!c.catalog.allow_unsigned);
+        assert!(
+            c.catalog.public_key_hex().is_some(),
+            "内置官方公钥必须可用，否则默认源验签必然失败"
+        );
 
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("config.toml");
@@ -718,6 +728,16 @@ mod tests {
         assert_eq!(c.catalog.channel, "night");
         assert_eq!(c.catalog.mirrors, vec!["https://cdn.example/skiff"]);
         assert_eq!(c.catalog.timeout.as_secs(), 5);
+    }
+
+    /// 用户可以在配置里关掉官方源：`enabled = false` 必须一次网络调用都不发生。
+    #[test]
+    fn catalog_can_be_disabled_explicitly() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.toml");
+        std::fs::write(&path, "[catalog]\nenabled = false\n").unwrap();
+        let c = Config::load(Some(path), true).unwrap();
+        assert!(!c.catalog.enabled);
     }
 
     /// 显式 `mirrors = []` 表示「不联网、只用本地快照」，不能被默认值顶掉。

@@ -18,8 +18,9 @@ systemctl status skiff --no-pager
 
 **官方插件不再随内核升级同步**（2026-12-10 起）：发布包只带签名公钥，插件经商店安装与升级。
 升级内核后插件保持原版本；要升级插件走「插件 → 商店」（或 `skiff plugin install <包>`），
-版本与内容比对完全由商店通道负责。`[catalog]` 未启用时商店不可用，需先在
-`/etc/skiff/config.toml` 打开官方源。
+版本与内容比对完全由商店通道负责。出厂默认启用官方源（`catalog::OFFICIAL_MIRRORS` +
+内置官方公钥），要换源或关闭时在面板「设置 → 插件商店源」改（写 `[catalog]` 段，重启生效）；
+商店不可用时，也可用「插件中心 → 上传插件包」或 `skiff plugin install <包>` 手工装。
 
 ### 2.6 回滚
 
@@ -103,11 +104,11 @@ skiff plugin install /root/demo-0.1.0.wbpkg --yes \
 skiff plugin list
 ```
 
-**官方插件（经商店安装，E 组推荐先用它们冒烟）**——发布包不带插件本体：先在
-`/etc/skiff/config.toml` 启用 `[catalog]`（官方源），再到面板「插件 → 商店」装
-guard/monitor/cron/ftp/firewall/sources/realm 与 `com.skiff.testkit`（架构测试台；
-原 nginx 插件已于 2026-11-04 内核化为「网站」一级功能）。商店安装同样逐条确认权限，
-下面的 CLI 形式适合批量/无人值守场景（包从商店下载缓存后再装）：
+**官方插件（经商店安装，E 组推荐先用它们冒烟）**——发布包不带插件本体：出厂默认启用
+官方源，直接到面板「插件 → 商店」装 guard/monitor/cron/ftp/firewall/sources/realm 与
+`com.skiff.testkit`（架构测试台；原 nginx 插件已于 2026-11-04 内核化为「网站」一级功能）；
+内网/离线机若不改 `[catalog]`，用「插件中心 → 上传插件包」从商店源码目录取包手工装。
+商店安装同样逐条确认权限，下面的 CLI 形式适合批量/无人值守场景（包从商店下载缓存后再装）：
 
 ```sh
 # 公钥不需要手动导入：发布包的 official/public-key.txt 由首启自动信任（见 §2.11 注）

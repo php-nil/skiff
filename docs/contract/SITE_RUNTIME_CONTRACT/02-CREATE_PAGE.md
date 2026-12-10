@@ -150,9 +150,12 @@
   面板里的可选版本永远慢一拍。
   - **路径固定、不可配**：`<镜像基址>/channels/<channel>/runtime-index/<kind>.json`，
     三个类型各一份（`php.json` / `node.json` / `rust.json`）。基址取
-    `[catalog].mirrors` **首项**（默认 `http://10.66.52.7:8080`，一期只走 HTTP），渠道取
+    `[catalog].mirrors` **首项**（出厂默认 `https://raw.githubusercontent.com/php-nil/skiff/main/deploy/mirror`，
+    回落 `https://cdn.jsdelivr.net/gh/php-nil/skiff@main/deploy/mirror`），渠道取
     `[catalog].channel`（默认 `stable`）；`mirrors = []` 表示不联网，只用面板内置副本/目录大版本。
-    取数与 `[catalog].enabled` **无关**：商店目录默认关闭也照取清单（清单不签名，不走签名链）。
+    取数与 `[catalog].enabled` **无关**：商店被关掉也照取清单（清单不签名，不走签名链）。
+    首项若配成 v2 根文档地址（以 `.json` 结尾），本清单**取不到**（没有基址可拼），
+    此时只剩内置副本与目录大版本——这也是出厂值选基址形态的原因。
     清单落在渠道目录下而不是根目录，是因为服务端产物里 `channels/<name>/` 是唯一的可变层
     （[SKIFF_SERVER/01-DESIGN.md §2.2](../../plugin/SKIFF_SERVER/01-DESIGN.md)）。
   - **格式 `skiff.server.runtime-index/v1`**（schema 随产物发在

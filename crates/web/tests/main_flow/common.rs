@@ -70,7 +70,16 @@ pub fn harness_lifecycle() -> Harness {
 }
 
 pub fn harness_full(form: Form, tier: Tier) -> Harness {
-    harness_full_with_catalog(form, tier, Default::default())
+    // 默认夹具必须不联网：`CatalogSettings::default()` 是面向用户的默认值
+    // （启用官方源），测试里显式关掉，商店用例自己传带假传输层的配置。
+    harness_full_with_catalog(
+        form,
+        tier,
+        skiff_app::catalog::CatalogSettings {
+            enabled: false,
+            ..Default::default()
+        },
+    )
 }
 
 /// 指定商店目录配置的 harness：商店安装入口的路由与审计测试用。

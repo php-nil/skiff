@@ -146,7 +146,9 @@ pub const BUDDING_ICONS_VERSION: &str = "1.9.4";
 /// v71：上游升 1.9.1——Pack 改回内联 `packs` 按类型懒加载；列表用原生 `showLoadMoreEnd`、
 ///   `code` 用原生 `status`；页内 query 跳转改内置 `navigate` + `refreshPage`，
 ///   删除壳侧 `skiffQueryNav` 自定义动作。
-pub const SHELL_VERSION: &str = "71";
+/// v72：设置页新增「插件商店源」表单（`skiffCatalogSave`）；插件中心新增「上传插件包」
+///   入口（`skiffPluginUpload`），确认页按 `from` 区分商店安装与本地上传。
+pub const SHELL_VERSION: &str = "72";
 
 /// 稳定别名 → 版本化真实文件名：别名不复制第二份字节，只做映射（SDUI D11）。
 fn resolve_alias(rel: &str) -> String {
