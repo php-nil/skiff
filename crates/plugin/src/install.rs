@@ -902,6 +902,11 @@ requires = {requires}
     /// 装前第三道闸：内核 API 不兼容的包在**所有入口**都装不进去。
     ///
     /// 此前这道判定只在商店安装、插件任务门禁与 Web 确认页，CLI 直装可绕过。
+    ///
+    /// 夹具只能用「主版本同、次版本超前」这一形态：`api = "9.0"` 这类主版本越界会在
+    /// `pack_dir` 的 manifest 格式校验（`validate_api` 的主版本白名单）就失败，根本走不到
+    /// 装前闸。次版本上限只有这道闸在管（`api_compatible`），所以必须按内核当前版本推导，
+    /// KERNEL_API 升级后用例不用改。
     #[test]
     fn incompatible_kernel_api_is_rejected_before_install() {
         use skiff_pkgfmt::SigningKey;
@@ -913,6 +918,12 @@ requires = {requires}
         let arch = skiff_pkgfmt::host_arch();
         std::fs::create_dir_all(src.join("bin").join(&arch)).unwrap();
         std::fs::write(src.join("bin").join(&arch).join("plugin"), b"test-binary").unwrap();
+        let api = {
+            let (major, minor) = skiff_wire::KERNEL_API
+                .split_once('.')
+                .expect("KERNEL_API 必须是 主.次");
+            format!("{major}.{}", minor.parse::<u32>().unwrap() + 1)
+        };
         std::fs::write(
             src.join("manifest.toml"),
             format!(
@@ -920,7 +931,7 @@ requires = {requires}
 name = "Future"
 version = "1.0.0"
 key_id = "{}"
-api = "9.0"
+api = "{api}"
 requires_full_sandbox = false
 requires = ["docker"]
 [[permissions]]
