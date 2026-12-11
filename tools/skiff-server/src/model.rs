@@ -9,23 +9,10 @@ use std::collections::BTreeSet;
 use anyhow::{bail, Result};
 use serde::{Deserialize, Serialize};
 
-pub const CHANNEL_SCHEMA: &str = "skiff.server.channel/v1";
-pub const INDEX_SCHEMA: &str = "skiff.server.index/v1";
-pub const MANIFEST_SCHEMA: &str = "skiff.server.manifest/v1";
-pub const BLOB_PREFIX: &str = "blobs/sha256/";
-
-pub const KNOWN_CHANNELS: &[&str] = &["stable", "night"];
-pub const KNOWN_CAPABILITIES: &[&str] = &[
-    "docker",
-    "identity",
-    "fs",
-    "net",
-    "exec",
-    "interop",
-    "scheduler",
-    "ftp",
-    "firewall",
-];
+// schema 标识、内容寻址前缀、渠道与能力面：与内核客户端共用同一份契约常量。
+pub use skiff_catalog_fmt::index::{
+    BLOB_PREFIX, CHANNEL_SCHEMA, INDEX_SCHEMA, KNOWN_CAPABILITIES, KNOWN_CHANNELS, MANIFEST_SCHEMA,
+};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -716,4 +703,142 @@ pub fn validate_date(value: &str) -> Result<()> {
         bail!("日期超出合法范围: {value}");
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 完整的一份 `index.json`：每个可选字段都给了值，用于锁字段契约。
+    const FULL_INDEX: &str = r#"
+{
+  "schema": "skiff.server.index/v1",
+  "channel": "stable",
+  "seq": 7,
+  "generated_at": "2026-12-11T00:00:00Z",
+  "plugins": [{
+    "id": "com.example.demo",
+    "name": "Demo",
+    "categories": ["tool"],
+    "tags": ["t"],
+    "keywords": ["k"],
+    "version": "1.0.0",
+    "api": "1.3",
+    "channel": "stable",
+    "key_id": "0000000000000000000000000000000000000000000000000000000000000000",
+    "requires": ["docker"],
+    "summary": "示例插件",
+    "published_at": "2026-12-11T00:00:00Z",
+    "yanked": false,
+    "yank_reason": "示例原因",
+    "pkg_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+    "pkg_url": "blobs/sha256/1111",
+    "size": 42,
+    "asset": "plugins/demo.wbpkg"
+  }],
+  "apps": [{
+    "id": "com.example.app",
+    "name": "App",
+    "categories": ["tool"],
+    "tags": ["t"],
+    "keywords": ["k"],
+    "icon": "icon.png",
+    "homepage": "https://example.com",
+    "featured": true,
+    "version": "1.0.0",
+    "summary": "示例应用",
+    "min_kernel": "1.0",
+    "images": [{ "ref": "nginx:1", "digest": "sha256:2222" }],
+    "env": [{ "key": "TZ", "default": "UTC" }],
+    "ports": [{ "container": 80, "protocol": "tcp" }],
+    "volumes": ["./data:/data"],
+    "compose_sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+    "compose_url": "blobs/sha256/3333",
+    "size": 43,
+    "asset": "apps/app.yaml",
+    "yanked": false,
+    "yank_reason": "示例原因"
+  }],
+  "runtimes": [{
+    "kind": "php",
+    "version": "8.5.13",
+    "image": "skiff/php:8.5",
+    "image_digest": "sha256:4444",
+    "eol": "2030-12-31",
+    "api_min": "1.3",
+    "default": true,
+    "yanked": false,
+    "yank_reason": "示例原因"
+  }],
+  "upgrades": [{
+    "version": "1.2.3",
+    "arch": "x86_64",
+    "channel": "stable",
+    "min_from": "1.2.0",
+    "changelog_url": "https://example.com/changelog",
+    "pkg_sha256": "5555555555555555555555555555555555555555555555555555555555555555",
+    "pkg_url": "blobs/sha256/5555",
+    "size": 44,
+    "asset": "kernel/skiff.tgz"
+  }],
+  "revoked": [{ "id": "com.example.old", "version": "1.0.0", "sha256": "6666", "reason": "漏洞", "at": "2026-12-11T00:00:00Z" }],
+  "revoked_apps": [{ "id": "com.example.old", "version": "1.0.0", "sha256": "6666", "reason": "漏洞", "at": "2026-12-11T00:00:00Z" }],
+  "revoked_runtimes": [{ "id": "php", "version": "8.5.13", "sha256": "6666", "reason": "漏洞", "at": "2026-12-11T00:00:00Z" }]
+}
+"#;
+
+    /// `allow` 之外出现的键即「服务端发了契约没登记的字段」——客户端会静默忽略。
+    fn assert_keys(v: &serde_json::Value, allow: &[&str], what: &str) {
+        let obj = v.as_object().unwrap_or_else(|| panic!("{what} 不是对象"));
+        for k in obj.keys() {
+            assert!(
+                allow.contains(&k.as_str()),
+                "{what} 出现未登记字段 `{k}`：先改 crates/catalog-fmt 的字段清单"
+            );
+        }
+    }
+
+    /// 索引文档与各条目的字段必须与 `skiff-catalog-fmt::index` 的清单一致。
+    ///
+    /// 两侧结构不能共用（客户端宽松解析、服务端严格校验），字段名靠这条用例对齐：
+    /// 服务端加字段忘了登记，这里就红。
+    #[test]
+    fn index_document_matches_field_contract() {
+        use skiff_catalog_fmt::index as c;
+
+        let index: IndexFile = serde_json::from_str(FULL_INDEX).expect("夹具必须可解析");
+        let v = serde_json::to_value(&index).unwrap();
+
+        assert_eq!(
+            v.as_object().unwrap().len(),
+            c::INDEX_FIELDS.len(),
+            "索引字段数与契约不符：{} vs {}",
+            v.as_object().unwrap().len(),
+            c::INDEX_FIELDS.len()
+        );
+        assert_keys(&v, c::INDEX_FIELDS, "index.json");
+
+        for p in v["plugins"].as_array().unwrap() {
+            assert_keys(p, c::PLUGIN_ENTRY_FIELDS, "index.plugins[]");
+        }
+        for a in v["apps"].as_array().unwrap() {
+            assert_keys(a, c::APP_ENTRY_FIELDS, "index.apps[]");
+        }
+        for r in v["runtimes"].as_array().unwrap() {
+            assert_keys(r, c::RUNTIME_ENTRY_FIELDS, "index.runtimes[]");
+        }
+        for u in v["upgrades"].as_array().unwrap() {
+            assert_keys(u, c::UPGRADE_ENTRY_FIELDS, "index.upgrades[]");
+        }
+        for key in ["revoked", "revoked_apps", "revoked_runtimes"] {
+            for e in v[key].as_array().unwrap() {
+                assert_keys(e, c::REVOKED_ENTRY_FIELDS, key);
+            }
+        }
+
+        // 反向：契约登记的字段必须真的被服务端产出（漏字段同样会打断客户端）。
+        for f in c::INDEX_FIELDS {
+            assert!(v.get(*f).is_some(), "index.json 缺契约字段 `{f}`");
+        }
+    }
 }

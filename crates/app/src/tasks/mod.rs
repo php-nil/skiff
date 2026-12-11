@@ -30,9 +30,9 @@ use skiff_sched::Schedule;
 
 /// 内核插件 API 版本（manifest `api` 不兼容即视为不可用）。
 ///
-/// 1.3 起支持随包 schema（`ui/schema/<view>.json`）；兼容判定统一用
-/// `skiff_pkgfmt::manifest::api_compatible`，旧 1.0–1.2 插件仍可用。
-pub const KERNEL_API: &str = "1.3";
+/// 定义在 `skiff-wire`（插件↔内核契约的唯一来源），此处只做转出，供调度门禁与
+/// 页面提示引用同一份值；装前闸门在 `skiff-plugin::install_package`。
+pub use skiff_wire::KERNEL_API;
 /// 内置任务名：站点备份。
 pub const BUILTIN_SITE_BACKUP: &str = "site-backup";
 /// 内置任务名：数据库整理。

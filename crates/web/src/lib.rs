@@ -14,7 +14,10 @@ pub mod handlers;
 pub mod labels;
 pub mod middleware;
 mod templates;
+// 主题与读模型：只被表现层消费，随 SSR 壳页一起从 `skiff-app` 迁来
+pub mod theme;
 pub mod util;
+pub mod views;
 
 // 上下文（`AppState` / `WebConfig`）住在 `skiff-app`（装配层），这里不设路径别名：
 // 处理器直接写 `skiff_app::AppState`，层归属在调用点可见。这三项仍对外再导出，

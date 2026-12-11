@@ -57,6 +57,46 @@ pub struct JobItem {
     pub active: bool,
 }
 
+/// 作业详情（`GET /ui/v1/jobs/{id}` 的 `data`）：列表字段 + 详情扩展 + 首屏日志尾。
+///
+/// 时间字段一律 RFC3339 UTC（D9）；`logs` 是已格式化的首屏日志文本，
+/// `lookback` 是轮询起点游标。
+#[derive(Debug, Serialize)]
+pub struct JobDetailItem {
+    pub id: String,
+    pub title: String,
+    pub kind_label: String,
+    pub target_label: String,
+    pub status_label: String,
+    pub status_class: String,
+    pub phase_label: String,
+    pub progress: i64,
+    pub indeterminate: bool,
+    pub cancellable: bool,
+    pub cancel_requested: bool,
+    pub created_by: String,
+    pub created_by_role: String,
+    pub requester_ip: String,
+    pub created_at: String,
+    pub started_at: Option<String>,
+    pub finished_at: Option<String>,
+    pub duration: String,
+    pub exit_code: String,
+    pub trigger: String,
+    pub error_class: String,
+    pub error_detail: String,
+    /// 作业结果原样（空对象也保留，前端按 `{}` 判空）。
+    pub result: serde_json::Value,
+    pub params: serde_json::Value,
+    pub steps: serde_json::Value,
+    pub retry_of: String,
+    pub can_cancel: bool,
+    pub can_retry: bool,
+    pub lookback: i64,
+    pub logs: String,
+    pub can_admin: bool,
+}
+
 /// 审计列表查询参数：关键字 `q`、分类 `category`、`limit`（默认 50 / 上限 200）与签名游标。
 ///
 /// `schema` 只在页面加载时由前端传 `true`；翻页跳转不带该参数。

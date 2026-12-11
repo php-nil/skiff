@@ -22,6 +22,8 @@ skiff-pkgfmt = { path = "../../crates/pkgfmt" }
 skiff-sign = { path = "../../crates/sign" }
 # 应用模板的 compose 严格子集校验复用唯一实现（skiff-docker / xtask 同源）。
 skiff-compose = { workspace = true }
+# 商店清单契约：schema 常量与文档字段清单，与内核客户端同源
+skiff-catalog-fmt = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }

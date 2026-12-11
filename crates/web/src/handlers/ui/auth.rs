@@ -98,7 +98,7 @@ pub async fn session(
         entry_prefix: state.cfg.entry_prefix.clone(),
         api_version: API_VERSION,
         theme: {
-            let theme = skiff_app::theme::current(&state);
+            let theme = crate::theme::current(&state);
             SessionTheme {
                 primary: theme.primary,
                 menu: theme.menu,

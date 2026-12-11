@@ -3,7 +3,8 @@
 //! 这份 crate 只回答四件事：任务长什么样、缓冲怎么收/怎么放、什么时候该跑、跑完怎么结算。
 //! 不碰 SQLite、不碰 Docker、不碰 UDS、不碰 HTTP——这些都由上层接线：
 //!
-//! - 持久化：`TaskStore`（本 crate 只给内存实现，SQLite 由 `skiff-store` 接入）；
+//! - 持久化：`TaskStore`（本 crate 只给内存实现，SQLite 实现是 `skiff-app` 的
+//!   `tasks::store::SqliteTaskStore`，行类型在 `skiff-store`）；
 //! - 插件唤醒：`PluginGate`（是否安装/启用/API 兼容由 `skiff-plugin` 回答）；
 //! - 执行：执行体的**输入输出契约**（`RunTicket` / `SampleTicket` / `ExecOutput`）；
 //!   执行体本身（调插件 RPC、await、超时）由 `skiff-app` 的任务接线负责；

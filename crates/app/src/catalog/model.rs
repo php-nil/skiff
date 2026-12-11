@@ -8,9 +8,8 @@ use std::path::Path;
 
 use serde::Deserialize;
 
-pub const MANIFEST_SCHEMA: &str = "skiff.server.manifest/v1";
-pub const INDEX_SCHEMA: &str = "skiff.server.index/v1";
-pub const BLOB_PREFIX: &str = "blobs/sha256/";
+// schema 标识与内容寻址前缀的唯一来源：与服务端生成侧共用同一份契约常量。
+pub use skiff_catalog_fmt::index::{BLOB_PREFIX, INDEX_SCHEMA, MANIFEST_SCHEMA};
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct Manifest {

@@ -1,11 +1,11 @@
 //! 运行环境读模型：详情所需的核心取数（视图、绑定站点、PHP 配置文件、端口能力）
-//! 在这里收口，SSR 详情页与 `/ui/v1` 共用；日志/编辑器等条件扩展仍由各自 handler 处理。
+//! 在这里收口；日志/编辑器等条件扩展仍由各自 handler 处理。
 
 use skiff_store::{Site, KIND_NODE, KIND_PHP, KIND_RUST};
 
-use crate::sites::runtime_catalog::kind_label;
-use crate::sites::{PhpConfigFile, RuntimeJob, RuntimeVersionState, RuntimeView, SiteError};
-use crate::AppState;
+use skiff_app::sites::runtime_catalog::kind_label;
+use skiff_app::sites::{PhpConfigFile, RuntimeJob, RuntimeVersionState, RuntimeView, SiteError};
+use skiff_app::AppState;
 
 /// 运行环境行读模型：列表页与 `/ui/v1` 共用同一份取值与派生。
 ///
@@ -133,7 +133,7 @@ pub fn version_display(
     image: &str,
     container_exists: bool,
 ) -> (String, String) {
-    match crate::sites::runtime_version_state(actual, container_exists) {
+    match skiff_app::sites::runtime_version_state(actual, container_exists) {
         RuntimeVersionState::Actual(v) => (v.to_string(), format!("目标 {target} · {image}")),
         RuntimeVersionState::NotInstalled => (target.to_string(), "未安装".into()),
         RuntimeVersionState::Unreadable => (target.to_string(), "版本未读取".into()),
@@ -177,7 +177,7 @@ pub async fn detail(state: &AppState, id: &str) -> Result<RuntimeDetailRead, Sit
     };
     // 进程型环境（Node.js / Rust）：端口可改、应用健康可探测、同配置可克隆。
     let port_editable = matches!(view.runtime.kind.as_str(), KIND_NODE | KIND_RUST);
-    let port_range = crate::sites::runtime_catalog::port_range(&view.runtime.kind)
+    let port_range = skiff_app::sites::runtime_catalog::port_range(&view.runtime.kind)
         .map(|r| format!("{}–{}", r.start(), r.end()))
         .unwrap_or_default();
     Ok(RuntimeDetailRead {

@@ -1619,7 +1619,7 @@ async fn ui_theme_menu_page_and_contrast() {
     assert_eq!(v["data"]["adjusted"], true, "{text}");
     let primary = v["data"]["primary"].as_str().unwrap();
     assert!(
-        skiff_app::theme::contrast(primary, "#121212") >= skiff_app::theme::MIN_CONTRAST,
+        skiff_web::theme::contrast(primary, "#121212") >= skiff_web::theme::MIN_CONTRAST,
         "校正后主色对比度不足：{primary}"
     );
 

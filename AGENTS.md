@@ -12,7 +12,7 @@
 
 | 路径                   | 类型   | 说明                                                                                                                    |
 | -------------------- | ---- | --------------------------------------------------------------------------------------------------------------------- |
-| `crates/`            | 子项目  | 根 workspace 的 18 个 crate（分层与依赖方向见 `docs/sections/08-engineering.md`）                                                  |
+| `crates/`            | 子项目  | 根 workspace 的 19 个 crate（分层与依赖方向见 `docs/sections/08-engineering.md`）                                                  |
 | `plugins/`           | 子项目  | 第二 workspace（`exclude = ["plugins"]`）：`common`、7 个官方插件、testkit 与 `pack.sh`                                            |
 | `xtask/`             | 工具   | `check`（1Panel 变量、Compose 字段子集）与 `verify-pkg`                                                                         |
 | `tools/`             | 工具   | `bin/`（`cargo.cmd` / `git.cmd` 闸门）、`gate.ps1`、`linux-check.sh`、`iter.sh`、`perf/`、`skiff-server/`                      |
@@ -38,7 +38,7 @@
 ### 4.1 架构优先与变更原则
 
 - **全局视野，拒绝临时凑合**：修 Bug 或做小功能也**严禁**绕过既有架构、硬编码或破坏模块分层。**分层禁令**：`policy` / `pkgfmt` / `wire` 不得依赖 `store` / `docker`；`app` 不含路由与模板；`impl` 必须与类型同 crate。
-- **边界防御**：引入跨模块调用、新增公共方法或改变数据流向，必须先理清上下游依赖并遵循既定设计。**单一来源**：插件↔内核协议只在 `skiff-wire`；TOFU 判定只在 `plugin::trust::resolve`；动词→Docker 分发只在 `Docker::execute`；角色→权限矩阵只在 `skiff_model::Permission`；路径授权代数只在 `skiff_model::path`（唯一有意例外：`skiff-fs` 的 I/O 感知解析器，见 `docs/impl/KERNEL_FS_IMPL_NOTES.md` §2.2.1）。
+- **边界防御**：引入跨模块调用、新增公共方法或改变数据流向，必须先理清上下游依赖并遵循既定设计。**单一来源**：插件↔内核协议（含清单 `api` 等级 `KERNEL_API`）只在 `skiff-wire`；商店清单的 schema 标识与文档字段清单只在 `skiff-catalog-fmt`；TOFU 判定只在 `plugin::trust::resolve`；动词→Docker 分发只在 `Docker::execute`；角色→权限矩阵只在 `skiff_model::Permission`；路径授权代数只在 `skiff_model::path`（唯一有意例外：`skiff-fs` 的 I/O 感知解析器，见 `docs/impl/KERNEL_FS_IMPL_NOTES.md` §2.2.1）。
 - **重构与修复并重**：既有技术债导致 Bug 频发时，在合理范围内内聚修复，或标记并列入「待决策问题」。
 - **数字纪律**：未实测的数字与能力声明只标「设计目标 / 待实测」，不得当已验证事实引用。
 - **展示文案归属**：随视图结构变化的文案留 `crates/app/src/views/*`；纯枚举（作业/任务状态、扩展来源、目录状态）留 `crates/web/src/labels.rs`；与配色 class 或视图语义绑定的状态文案留对应 handler。三处归属各有理由，统一迁移要同时动 SSR 与 JSON 两个消费面且无行为收益，不为此单独开批次（见 `docs/impl/KERNEL_ARCH_AUDIT.md` §2 N26）。

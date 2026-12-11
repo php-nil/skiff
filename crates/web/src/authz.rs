@@ -32,11 +32,6 @@ pub fn authorize_for(user: &CurrentUser, permission: Permission) -> Result<(), A
     handlers::require_permission(user, permission)
 }
 
-/// 展示用：不产生错误，供页面计算「可见动作」。不能替代 [`authorize`]。
-pub fn allowed(user: &CurrentUser, action: Action) -> bool {
-    actions::spec(action).allows(user.role())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -72,7 +67,7 @@ mod tests {
         assert!(is_forbidden(authorize(&viewer, SITE_DELETE)));
         assert!(is_forbidden(authorize(&viewer, FILE_WRITE)));
         assert!(is_forbidden(authorize(&viewer, CONTAINER_START)));
-        assert!(!allowed(&viewer, PLUGIN_INSTALL));
+        assert!(is_forbidden(authorize(&viewer, PLUGIN_INSTALL)));
     }
 
     #[test]

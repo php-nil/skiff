@@ -7,7 +7,7 @@ use std::sync::Arc;
 use serde_json::Value;
 
 use crate::error::AppError;
-use crate::templates::{TaskRow, TaskRunRow};
+use crate::handlers::ui::{TaskItem, TaskRunItem};
 use skiff_app::AppState;
 
 /// 命令调用主体：用户名 + 客户端 IP，只用于审计，不参与权限判定。
@@ -37,7 +37,7 @@ fn state_label(v: &Value) -> (String, String) {
     ("待执行".into(), "ok".into())
 }
 
-pub(crate) fn row_of(v: &Value) -> TaskRow {
+pub(crate) fn row_of(v: &Value) -> TaskItem {
     let id = v["id"].as_str().unwrap_or("").to_string();
     let (state_text, state_class) = state_label(v);
     let (last_text, last_class) = match v.get("last").and_then(|l| l.as_object()) {
@@ -54,7 +54,7 @@ pub(crate) fn row_of(v: &Value) -> TaskRow {
         }
         None => ("从未执行".to_string(), "muted".to_string()),
     };
-    TaskRow {
+    TaskItem {
         builtin: id.starts_with("builtin:"),
         id,
         name: v["name"].as_str().unwrap_or("").to_string(),
@@ -76,7 +76,7 @@ pub(crate) fn row_of(v: &Value) -> TaskRow {
     }
 }
 
-pub(crate) fn run_row(v: &Value) -> TaskRunRow {
+pub(crate) fn run_row(v: &Value) -> TaskRunItem {
     let result = v["result"].as_str().unwrap_or("");
     let (result_text, class) = match result {
         "ok" => ("成功", "ok"),
@@ -95,7 +95,7 @@ pub(crate) fn run_row(v: &Value) -> TaskRunRow {
         .filter(|s| !s.is_empty())
         .unwrap_or("")
         .to_string();
-    TaskRunRow {
+    TaskRunItem {
         trigger: trigger.to_string(),
         started_text: v["started_text"].as_str().unwrap_or("-").to_string(),
         duration: format!(

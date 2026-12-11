@@ -69,22 +69,7 @@ pub async fn task_detail(
     let payload = view["task"]["payload"].clone();
     let runs: Vec<TaskRunItem> = view["runs"]
         .as_array()
-        .map(|a| {
-            a.iter()
-                .map(|v| {
-                    let r = handlers::tasks::run_row(v);
-                    TaskRunItem {
-                        trigger: r.trigger,
-                        started_text: r.started_text,
-                        duration: r.duration,
-                        result: r.result,
-                        result_class: r.result_class,
-                        detail: r.detail,
-                        missed: r.missed,
-                    }
-                })
-                .collect()
-        })
+        .map(|a| a.iter().map(handlers::tasks::run_row).collect())
         .unwrap_or_default();
     let can_admin = user.can(skiff_model::Permission::Admin);
     let schema = q

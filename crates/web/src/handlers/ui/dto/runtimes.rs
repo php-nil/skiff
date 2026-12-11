@@ -26,7 +26,30 @@ pub struct RuntimeJobItem {
     pub updated_at: String,
 }
 
-/// 运行环境列表项（字段冻结，只增不改；与页面 `RuntimeRow` 同源）。
+/// 抽屉里可勾选/取消的扩展项（PHP 扩展与按名装的 PECL 项同一形状）。
+#[derive(Debug, Clone, Serialize)]
+pub struct ExtensionItem {
+    pub key: String,
+    pub label: String,
+    pub description: String,
+    pub enabled: bool,
+    pub default_on: bool,
+    pub builtin: bool,
+    /// 数据库 / 图片 / 加密 / 缓存 / 其他（来自单一来源目录）。
+    pub category: String,
+    /// 镜像内置 / 源码内置 / PECL。
+    pub source: String,
+    /// 支持热装（安装后重启容器生效）。
+    pub hot: bool,
+    /// 编译较重，确认弹窗标预计耗时。
+    pub heavy: bool,
+    /// 重项预计耗时文案；轻量项为空。
+    pub estimated_time: String,
+    /// 依赖提示（「将临时安装 X/Y」）；不可用项不进入清单。
+    pub support_note: String,
+}
+
+/// 运行环境列表项（字段冻结，只增不改；取自 `views::runtimes` 读模型）。
 #[derive(Debug, Clone, Serialize)]
 pub struct RuntimeItem {
     pub id: String,

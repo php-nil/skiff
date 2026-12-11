@@ -1147,10 +1147,10 @@ fn budding_boot_has_ui_theme_and_web_env_entries() {
             .contains("\"/settings/ui?schema=true\""),
         "界面设置的页面取数地址必须指到 /ui/v1/settings/ui"
     );
-    // 主题 CSS 由服务端出：颜色计算只有 `skiff_app::theme` 一处，前端不再重算。
+    // 主题 CSS 由服务端出：颜色计算只有 `skiff_web::theme` 一处，前端不再重算。
     assert!(
-        spa.contains("pub fn theme_css(theme: &skiff_app::theme::Theme) -> String"),
-        "壳主题必须由服务端生成 CSS（与 skiff_app::theme 同源）"
+        spa.contains("pub fn theme_css(theme: &crate::theme::Theme) -> String"),
+        "壳主题必须由服务端生成 CSS（与 skiff_web::theme 同源）"
     );
     assert!(
         spa.contains(r#"<style id="skiff-shell-theme">{theme_css}</style>"#),

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/core", "crates/store", "crates/identity", "crates/docker", "crates/plugin", "crates/pkgfmt", "crates/wire", "crates/model", "crates/policy", "crates/compose", "crates/sdk", "crates/app", "crates/web", "crates/cron", "crates/sched", "crates/fs", "crates/host", "crates/sign", "xtask", "tools/skiff-server"]
+members = ["crates/core", "crates/store", "crates/identity", "crates/docker", "crates/plugin", "crates/pkgfmt", "crates/catalog-fmt", "crates/wire", "crates/model", "crates/policy", "crates/compose", "crates/sdk", "crates/app", "crates/web", "crates/cron", "crates/sched", "crates/fs", "crates/host", "crates/sign", "xtask", "tools/skiff-server"]
 # 官方插件是第二个 workspace（见 plugins/README.md），不并进根 workspace：
 # 否则根三关会把插件构建一起拖进来，且发布物与开发产物同 target 互相顶掉。
 exclude = ["plugins"]
@@ -77,6 +77,7 @@ skiff-store = { path = "crates/store" }
 skiff-identity = { path = "crates/identity" }
 skiff-docker = { path = "crates/docker" }
 skiff-pkgfmt = { path = "crates/pkgfmt" }
+skiff-catalog-fmt = { path = "crates/catalog-fmt" }
 skiff-plugin = { path = "crates/plugin" }
 skiff-app = { path = "crates/app" }
 skiff-web = { path = "crates/web" }

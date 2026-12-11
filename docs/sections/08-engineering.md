@@ -11,7 +11,7 @@ skiff/
 │   │               #   + 非流式路由组的 request_timeout；budding 壳页回落、/ui/v1 JSON、WS/SSE（终端/日志流）、
 │   │               #   静态托管、反代 X-Forwarded-* 处理；
 │   │               #   CSRF/RBAC/审计在 handler 内，限流只在登录路径；
-│   │               #   static/ + templates/ 前端资源（无 node，rust-embed；askama 只剩错误页与插件工作台）
+│   │               #   static/ 前端资源（无 node，rust-embed）；askama 只剩错误页（`templates/error.html`）
 │   ├── docker/     # ★核心② Docker 管理：bollard 封装、动词白名单 + 对象 grant + 参数字段策略、
 │   │               #   路径校验(§5.5)、Compose 生命周期、容器 exec 终端(hijack)、日志流
 │   ├── plugin/     # ★核心③ 插件体系（内核侧）：manifest / ed25519 签名校验、Supervisor
@@ -26,10 +26,12 @@ skiff/
 │   ├── pkgfmt/     # 支撑：.wbpkg 包格式/manifest/签名编解码（内核与 SDK 共用，禁止各写一份）
 │   ├── cron/       # 支撑：5 段 cron 表达式解析/匹配/下次触发（装包校验、内核调度、计划任务插件共用）
 │   ├── sched/      # 支撑：调度纯逻辑（cron 匹配、单飞、错过补偿）；不能反向依赖 app
-│   ├── fs/         # 支撑：文件操作原语（路径代数 + 临时文件/rename 原子替换 + 回收站），内核与插件共用
+│   ├── fs/         # 支撑：内核侧文件操作原语（路径代数 + 临时文件/rename 原子替换 + 回收站）；插件侧另有 `plugin/fsops.rs`（UDS 分帧 + `data/` 相对语义）
 │   ├── host/       # 支撑：宿主命令执行通道（systemd-run 瞬态单元 / 普通子进程）——**唯一实现**，
 │   │               #   插件能力面与内核动作共用；授权判定不在这里
-│   ├── wire/       # 支撑：插件↔内核 UDS 协议帧编解码 + 路由常量 + 协议版本闸（纯函数，无运行时）
+│   ├── wire/       # 支撑：插件↔内核 UDS 协议帧编解码 + 路由常量 + 协议版本闸 + 清单 `api` 等级（纯常量，无运行时）
+│   ├── catalog-fmt/# 支撑：商店清单契约（schema 标识 / 内容寻址前缀 / 文档字段清单），客户端解析与服务端生成共用
+│   │               #   零依赖：只装常量，结构与两种 derive 仍各自拥有
 │   ├── model/      # 支撑：跨 crate 共享词汇（Role/Grant/Form/Permission/Cidr/Verb/ContainerSpec/Actor）
 │   │               #   + 路径代数（within/normalize/..段判定），零 I/O（纯值类型，不碰文件系统）
 │   ├── app/        # 支撑：应用上下文（AppState/WebConfig）+ 用例层；按域分 sites / nginx / tasks /
@@ -67,17 +69,18 @@ skiff/
 | `pkgfmt` | `model`、`cron`、`sign` | `store`、`docker`、`web` |
 | `cron` | chrono | `store`、`docker`、`web` |
 | `wire` | serde_json | `store`、`docker`、`web` |
+| `catalog-fmt` | 无（纯常量） | 全部（谁都不许往里塞逻辑） |
 | `docker` | `policy`、`compose`、`model`、bollard | `web`、`core` |
 | `plugin` | `pkgfmt`、`wire`、`store`、`model`（不含 HTTP 框架：能力面只回「状态码数字 + 消息」，响应组装在 `core`） | `docker`、`web`、`core`、`app` |
 | `sdk` | `pkgfmt`、`wire` | `store`、`docker`、`web` |
 | `host` | tokio（+ tracing） | `store`、`docker`、`web`、`app`、`plugin` |
 | `fs` | `model`（+ serde / sha2 / 系统调用封装） | `store`、`docker`、`web`、`app` |
 | `sign` | ed25519-dalek、sha2、hex（零 I/O） | `store`、`docker`、`web`、`app` |
-| `app` | `model`、`store`、`identity`、`docker`、`plugin`、`pkgfmt`、`sched`、`fs`、`host`、`sign`（+ `ureq`/`webpki-roots`/`rustls-pemfile`/`ed25519-dalek`：商店目录客户端，本仓唯一出网组件） | `web`、`core` |
+| `app` | `model`、`store`、`identity`、`docker`、`plugin`、`pkgfmt`、`catalog-fmt`、`wire`、`sched`、`fs`、`host`、`sign`（+ `ureq`/`webpki-roots`/`rustls-pemfile`/`ed25519-dalek`：商店目录客户端，本仓唯一出网组件） | `web`、`core` |
 | `web` | `app`、`model`、`store`、`identity`、`docker`、`plugin`、`pkgfmt` | `core` |
 | `core`(bin) | 以上全部 | — |
 
-判定类代码（`policy`）与格式/协议类代码（`pkgfmt`/`wire`）都不允许依赖 `store`/`docker`：
+判定类代码（`policy`）与格式/协议类代码（`pkgfmt`/`wire`/`catalog-fmt`）都不允许依赖 `store`/`docker`：
 它们的安全结论必须能在没有数据库、没有 Docker 的环境里被单独验证。
 
 `model` 只放**没有行为、没有 I/O** 的词汇与纯值类型（`Role`/`Grant`/`Form`/`Permission`/
@@ -89,7 +92,10 @@ skiff/
 它不依赖 `web`。插件能力面的**权限判定与命令编排**住在 `plugin`，但 `plugin` 不得反向依赖
 `app`——宿主上下文经 `plugin::CapabilityHost` 这个 trait 注入（依赖倒置）。`app` 的准入规则：
 用例编排、领域服务、读模型可以进；路由、模板、HTTP 形状不进；跨域共享词汇进 `model`。
-当前 `app` 内按域划分为 sites / nginx / tasks / catalog / files-admin / menu / theme；`views/` 存与模板无关的读模型（`/ui/v1` 与插件工作台共用），`commands/` 存用例编排（含 `plugin.rs` 插件生命周期）。
+当前 `app` 内按域划分为 sites / nginx / tasks / catalog / files-admin / menu；`commands/` 存用例编排
+（含 `plugin.rs` 插件生命周期）。`/ui/v1` 的读模型与主题计算曾沉淀在 `app::views` / `app::theme`，
+但 SSR 壳页迁走后只剩表现层一个消费方，2026-12-11 已随 `templates.rs` 的瘦身一并迁进 `web`
+（`web::views` / `web::theme`）——`app` 不再持任何「只有 web 会读」的视图形状。
 
 **能力面 × 实现位置**（能力面的判定与编排只在 `plugin`；HTTP 形状与宿主特权执行属内核装配）：
 

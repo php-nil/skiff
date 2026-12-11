@@ -339,22 +339,6 @@ pub async fn resolve_container(
     })
 }
 
-pub fn container_view(
-    c: &skiff_docker::client::ContainerRow,
-) -> crate::templates::ContainerRowView {
-    crate::templates::ContainerRowView {
-        id: c.id.clone(),
-        short_id: c.short_id(),
-        name: c.name.clone(),
-        image: crate::util::truncate(&c.image, 60),
-        state: c.state.clone(),
-        status: crate::util::truncate(&c.status, 60),
-        project: c.project.clone().unwrap_or_default(),
-        protected: c.protected,
-        unprotected_kernel: c.unprotected_kernel,
-    }
-}
-
 /// 「异常容器」的唯一判定：概览待办、异常列表与 `?filter=error` 共用。
 ///
 /// `created` 是尚未启动的新容器，不算异常；除 `running` / `created` 外的

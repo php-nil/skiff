@@ -18,8 +18,8 @@ use skiff_app::actions as act;
 use skiff_app::jobs::{Job, JobStatus};
 
 use crate::error::AppError;
+use crate::handlers::ui::{JobDetailItem, JobItem};
 use crate::middleware::AuthUser;
-use crate::templates::{JobDetailView, JobRowView};
 use skiff_app::AppState;
 
 /// SSE 每次从库里取的增量上限。
@@ -27,23 +27,8 @@ pub(crate) const LOG_PAGE: i64 = 500;
 /// SSE 尾随间隔：服务端尾随 DB，客户端只负责追加。
 const TAIL_INTERVAL: Duration = Duration::from_millis(400);
 
-fn fmt_ts(ts: Option<i64>) -> String {
-    crate::util::fmt_local_time(ts, "%Y-%m-%d %H:%M:%S", "-")
-}
-
 pub(crate) fn fmt_log_time(at: i64) -> String {
     crate::util::fmt_local_time(Some(at), "%H:%M:%S", "")
-}
-
-fn fmt_duration(ms: i64) -> String {
-    let secs = (ms / 1000).max(0);
-    if secs < 60 {
-        format!("{secs} 秒")
-    } else if secs < 3600 {
-        format!("{} 分 {} 秒", secs / 60, secs % 60)
-    } else {
-        format!("{} 时 {} 分", secs / 3600, (secs % 3600) / 60)
-    }
 }
 
 fn kind_label(kind: &str) -> &'static str {
@@ -123,8 +108,8 @@ fn exit_code_text(job: &Job) -> String {
         .unwrap_or_else(|| "-".into())
 }
 
-pub(crate) fn row_of(job: &Job) -> JobRowView {
-    JobRowView {
+pub(crate) fn row_of(job: &Job) -> JobItem {
+    JobItem {
         id: job.id.clone(),
         title: job.title.clone(),
         kind_label: kind_label(&job.kind).to_string(),
@@ -134,15 +119,20 @@ pub(crate) fn row_of(job: &Job) -> JobRowView {
         phase_label: job.phase_label.clone(),
         progress: job.progress,
         indeterminate: job.progress < 0,
-        duration: fmt_duration(job.duration_ms),
+        duration: crate::util::fmt_duration_ms(job.duration_ms),
         created_by: job.created_by.clone(),
-        created_at: fmt_ts(Some(job.created_at)),
+        created_at: crate::util::fmt_rfc3339(job.created_at),
         active: job.active(),
     }
 }
 
-pub(crate) fn detail_of(job: &Job, log_cursor: i64, log_text: String) -> JobDetailView {
-    JobDetailView {
+pub(crate) fn detail_of(
+    job: &Job,
+    log_cursor: i64,
+    log_text: String,
+    can_admin: bool,
+) -> JobDetailItem {
+    JobDetailItem {
         id: job.id.clone(),
         title: job.title.clone(),
         kind_label: kind_label(&job.kind).to_string(),
@@ -157,30 +147,29 @@ pub(crate) fn detail_of(job: &Job, log_cursor: i64, log_text: String) -> JobDeta
         created_by: job.created_by.clone(),
         created_by_role: job.created_by_role.clone(),
         requester_ip: job.requester_ip.clone(),
-        created_at: fmt_ts(Some(job.created_at)),
-        started_at: fmt_ts(job.started_at),
-        finished_at: fmt_ts(job.finished_at),
-        duration: fmt_duration(job.duration_ms),
+        created_at: crate::util::fmt_rfc3339(job.created_at),
+        started_at: job.started_at.map(crate::util::fmt_rfc3339),
+        finished_at: job.finished_at.map(crate::util::fmt_rfc3339),
+        duration: crate::util::fmt_duration_ms(job.duration_ms),
         exit_code: exit_code_text(job),
         trigger: trigger_label(job),
         error_class: job.error_class.clone().unwrap_or_default(),
         error_detail: job.error_detail.clone().unwrap_or_default(),
-        result_json: if job.result.as_object().is_some_and(|o| o.is_empty()) {
-            String::new()
-        } else {
-            serde_json::to_string_pretty(&job.result).unwrap_or_default()
-        },
-        params_json: serde_json::to_string_pretty(&job.params).unwrap_or_default(),
+        result: job.result.clone(),
+        params: job.params.clone(),
+        steps: job.steps.clone(),
         retry_of: job.retry_of.clone().unwrap_or_default(),
-        can_cancel: job.can_cancel(),
+        // Web 安装包含拉镜像/重建容器，步骤不可中断；任务中心不展示取消入口。
+        can_cancel: job.can_cancel() && job.kind != skiff_app::jobs::KIND_WEB_INSTALL,
         // 命令执行不提供「重试」：它由插件在授权有效期内提交，重放一条特权命令
         // 必须重新走插件的授权判定（插件可能已被卸载、`bin:` 授权可能已收回），
         // 页面不显示这个按钮，`retry_job` 也会以「无执行器」拒绝。
         can_retry: job.can_retry()
             && job.retry_supported()
             && job.kind != skiff_app::jobs::KIND_HOST_EXEC,
-        log_cursor,
-        log_text,
+        lookback: log_cursor,
+        logs: log_text,
+        can_admin,
     }
 }
 

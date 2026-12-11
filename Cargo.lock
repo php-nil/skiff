@@ -1919,6 +1919,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "skiff-catalog-fmt",
  "skiff-docker",
  "skiff-fs",
  "skiff-host",
@@ -1930,6 +1931,7 @@ dependencies = [
  "skiff-server",
  "skiff-sign",
  "skiff-store",
+ "skiff-wire",
  "tempfile",
  "tokio",
  "toml",
@@ -1937,6 +1939,10 @@ dependencies = [
  "ureq",
  "webpki-roots 0.26.11",
 ]
+
+[[package]]
+name = "skiff-catalog-fmt"
+version = "0.1.0"
 
 [[package]]
 name = "skiff-compose"
@@ -2107,6 +2113,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "skiff-catalog-fmt",
  "skiff-compose",
  "skiff-pkgfmt",
  "skiff-sign",

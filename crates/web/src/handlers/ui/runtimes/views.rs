@@ -6,7 +6,7 @@ pub async fn runtimes(
     Query(q): Query<PageListQuery>,
 ) -> Result<Response, ApiError> {
     crate::authz::authorize_for(&user, skiff_model::Permission::Admin).map_err(ApiError)?;
-    let views = skiff_app::views::runtimes::list(&state).await;
+    let views = crate::views::runtimes::list(&state).await;
     let needle = q.q.as_deref().unwrap_or("").trim().to_lowercase();
     let rows: Vec<(String, RuntimeItem)> = views
         .iter()
@@ -20,7 +20,7 @@ pub async fn runtimes(
                     .contains(&needle)
         })
         .map(|v| {
-            let row = skiff_app::views::runtimes::row(v);
+            let row = crate::views::runtimes::row(v);
             let job = v.job.as_ref().map(|j| RuntimeJobItem {
                 state: j.state.as_str().to_string(),
                 label: crate::labels::runtime_job_state(j.state).to_string(),
@@ -29,8 +29,8 @@ pub async fn runtimes(
                 error: j.error.clone(),
                 active: j.active(),
                 failed: j.state == skiff_app::sites::RuntimeJobState::Failed,
-                started_at: rfc3339(j.started_at),
-                updated_at: rfc3339(j.updated_at),
+                started_at: crate::util::fmt_rfc3339(j.started_at),
+                updated_at: crate::util::fmt_rfc3339(j.updated_at),
             });
             (
                 v.runtime.id.clone(),
@@ -58,8 +58,8 @@ pub async fn runtimes(
                     endpoint_full: row.endpoint_full,
                     implemented: row.implemented,
                     is_default: row.is_default,
-                    created_at: rfc3339(v.runtime.created_at),
-                    updated_at: rfc3339(v.runtime.updated_at),
+                    created_at: crate::util::fmt_rfc3339(v.runtime.created_at),
+                    updated_at: crate::util::fmt_rfc3339(v.runtime.updated_at),
                     job,
                 },
             )
@@ -129,12 +129,12 @@ pub async fn runtime_detail(
     Query(q): Query<RuntimeFileQuery>,
 ) -> Result<Response, ApiError> {
     crate::authz::authorize_for(&user, skiff_model::Permission::Admin).map_err(ApiError)?;
-    let read = skiff_app::views::runtimes::detail(&state, &id)
+    let read = crate::views::runtimes::detail(&state, &id)
         .await
         .map_err(AppError::from)
         .map_err(ApiError)?;
     let view = read.view;
-    let row = handlers::sites::runtime_row(&state, &view);
+    let row = crate::views::runtimes::row(&view);
     let is_php = view.runtime.kind == skiff_store::KIND_PHP;
     let is_node = view.runtime.kind == skiff_store::KIND_NODE;
     let php = skiff_app::sites::PhpRuntimeConfig::from_json(&view.runtime.config_json);
@@ -150,30 +150,12 @@ pub async fn runtime_detail(
             })
         })
         .collect();
-    let extensions: Vec<serde_json::Value> = if is_php {
+    let extensions: Vec<ExtensionItem> = if is_php {
         handlers::sites::extension_options(
             &view.extensions,
             &view.runtime.version,
             &view.runtime.image,
         )
-        .into_iter()
-        .map(|e| {
-            json!({
-                "key": e.key,
-                "label": e.label,
-                "description": e.description,
-                "enabled": e.enabled,
-                "default_on": e.default_on,
-                "builtin": e.builtin,
-                "category": e.category,
-                "source": e.source,
-                "hot": e.hot,
-                "heavy": e.heavy,
-                "estimated_time": e.estimated_time,
-                "support_note": e.support_note,
-            })
-        })
-        .collect()
     } else {
         Vec::new()
     };
@@ -212,11 +194,11 @@ pub async fn runtime_detail(
         "data": {
         "runtime": {
             "id": row.id,
-            "kind": { "code": row.kind_key, "label": row.kind_label },
+            "kind": { "code": row.kind, "label": row.kind_label },
             "name": row.name,
             "version": row.version,
             "version_display": row.version_display,
-            "state": { "code": view.effective_state, "label": row.state_label },
+            "state": { "code": view.effective_state, "label": handlers::sites::runtime_state_text(&view) },
             "image": row.image,
             "endpoint_short": row.endpoint_short,
             "endpoint_full": row.endpoint_full,

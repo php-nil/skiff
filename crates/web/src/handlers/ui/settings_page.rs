@@ -494,7 +494,7 @@ pub fn menu_schema(data: &Value) -> Value {
 
 /// 壳主题预设：整套配色（主色 / 页面底色 / 菜单底色）一次套用。
 ///
-/// 三套配色对应品牌定稿的三个方向，第一套与 `skiff_app::theme` 的缺省值一致：
+/// 三套配色对应品牌定稿的三个方向，第一套与 `crate::theme` 的缺省值一致：
 /// - 深潜：深墨绿导航 + 暖白内容 + 青绿主色（缺省）；
 /// - 石墨：纯白导航 + 中性底 + 靛紫主色；
 /// - 灯塔：近黑底 + 青柠主色（整体暗色）。
@@ -841,9 +841,9 @@ mod tests {
         for (name, desc, primary, page, menu, menu_custom) in UI_THEME_PRESETS {
             assert!(!name.is_empty() && !desc.is_empty(), "预设必须有名称与说明");
             assert!(menu_custom, "预设都要显式给菜单底色，不能靠自动推导");
-            let ratio = skiff_app::theme::contrast(primary, menu);
+            let ratio = crate::theme::contrast(primary, menu);
             assert!(
-                ratio >= skiff_app::theme::MIN_CONTRAST,
+                ratio >= crate::theme::MIN_CONTRAST,
                 "预设「{name}」主色 {primary} 在菜单 {menu} 上对比度不足：{ratio:.2}"
             );
             assert_ne!(page, menu, "预设「{name}」页面底色与菜单底色不能相同");
@@ -854,8 +854,8 @@ mod tests {
     #[test]
     fn first_preset_matches_default_theme() {
         let (_, _, primary, page, menu, _) = UI_THEME_PRESETS[0];
-        assert_eq!(primary, skiff_app::theme::DEFAULT_PRIMARY);
-        assert_eq!(page, skiff_app::theme::DEFAULT_PAGE);
-        assert_eq!(menu, skiff_app::theme::DEFAULT_MENU);
+        assert_eq!(primary, crate::theme::DEFAULT_PRIMARY);
+        assert_eq!(page, crate::theme::DEFAULT_PAGE);
+        assert_eq!(menu, crate::theme::DEFAULT_MENU);
     }
 }

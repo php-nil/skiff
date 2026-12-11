@@ -71,7 +71,7 @@ pub fn sites_page_schema(
         .iter()
         .filter(|v| v.is_listed())
         .map(|v| {
-            let row = skiff_app::views::runtimes::row(v);
+            let row = crate::views::runtimes::row(v);
             let mut title = format!("{} {} · {}", row.kind_label, row.version, row.name);
             if v.effective_state != "running" {
                 title.push_str(&format!(

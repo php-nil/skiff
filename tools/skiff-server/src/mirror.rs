@@ -15,11 +15,10 @@ use crate::build::{sha256_hex, Artifact};
 use crate::model::{AppEntry, IndexFile, PluginEntry, RevokedEntry, RuntimeEntry, SignatureFile};
 use crate::sign::{manifest_signing_input, Signer};
 
-pub const ROOT_SCHEMA: &str = "skiff.mirror/v1";
-pub const PLUGINS_SCHEMA: &str = "skiff.mirror.plugins/v1";
-pub const DOCKER_APPS_SCHEMA: &str = "skiff.mirror.docker-apps/v1";
-pub const RUNTIME_IMAGES_SCHEMA: &str = "skiff.mirror.runtime-images/v1";
-pub const KERNEL_UPGRADES_SCHEMA: &str = "skiff.mirror.kernel-upgrades/v1";
+// 与内核客户端共用同一份镜像协议常量（组件键由 `build` 内部按固定顺序拼装）。
+use skiff_catalog_fmt::mirror::{
+    DOCKER_APPS_SCHEMA, KERNEL_UPGRADES_SCHEMA, PLUGINS_SCHEMA, ROOT_SCHEMA, RUNTIME_IMAGES_SCHEMA,
+};
 
 #[derive(Serialize)]
 struct RootDoc {

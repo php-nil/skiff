@@ -1,6 +1,6 @@
 //! 设置页账户安全读模型：TOTP 开关与待确认 secret/otpauth URI。
 
-use crate::AppState;
+use skiff_app::AppState;
 
 /// 账户安全展示数据。
 pub struct AccountSecurity {

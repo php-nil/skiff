@@ -43,7 +43,7 @@ mod tests {
     #[test]
     fn builtin_networks_cannot_be_removed() {
         // 判定在 `NetworkRow`；视图层只消费 can_remove。
-        assert!(!skiff_app::views::resources::network_row(row("bridge", "abc")).can_remove);
-        assert!(skiff_app::views::resources::network_row(row("app-net", "def")).can_remove);
+        assert!(!crate::views::resources::network_row(row("bridge", "abc")).can_remove);
+        assert!(crate::views::resources::network_row(row("app-net", "def")).can_remove);
     }
 }

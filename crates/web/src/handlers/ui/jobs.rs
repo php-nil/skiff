@@ -60,44 +60,9 @@ pub async fn job_detail(
         .map(|r| format!("[{}] {}", handlers::jobs::fmt_log_time(r.at), r.line))
         .collect::<Vec<_>>()
         .join("\n");
-    let view = handlers::jobs::detail_of(&job, cursor, log_text);
-    let mut body = json!({
-        "data": {
-            "id": view.id,
-            "title": view.title,
-            "kind_label": view.kind_label,
-            "target_label": view.target_label,
-            "status_label": view.status_label,
-            "status_class": view.status_class,
-            "phase_label": view.phase_label,
-            "progress": view.progress,
-            "indeterminate": view.indeterminate,
-            "cancellable": view.cancellable,
-            "cancel_requested": view.cancel_requested,
-            "created_by": view.created_by,
-            "created_by_role": view.created_by_role,
-            "requester_ip": view.requester_ip,
-            "created_at": rfc3339(job.created_at),
-            "started_at": job.started_at.map(rfc3339),
-            "finished_at": job.finished_at.map(rfc3339),
-            "duration": view.duration,
-            "exit_code": view.exit_code,
-            "trigger": view.trigger,
-            "error_class": view.error_class,
-            "error_detail": view.error_detail,
-            "result": job.result.clone(),
-            "params": job.params.clone(),
-            "steps": job.steps.clone(),
-            "retry_of": view.retry_of,
-            // Web 安装包含拉镜像/重建容器，步骤不可中断；任务中心不展示取消入口。
-            "can_cancel": view.can_cancel
-                && job.kind != skiff_app::jobs::KIND_WEB_INSTALL,
-            "can_retry": view.can_retry,
-            "lookback": cursor,
-            "logs": view.log_text,
-            "can_admin": user.can(skiff_model::Permission::Admin),
-        }
-    });
+    let can_admin = user.can(skiff_model::Permission::Admin);
+    let data = handlers::jobs::detail_of(&job, cursor, log_text, can_admin);
+    let mut body = json!({ "data": data });
     if q.with_schema {
         let prefix = format!("/{}", state.cfg.entry_prefix);
         let schema = super::jobs_page::job_detail_schema(&body["data"], &prefix);

@@ -34,7 +34,7 @@ fn triple(hex: &str) -> String {
 
 /// 壳主题 CSS：把当前主题写成文档级变量，作为壳页内联 `<style>` 下发。
 ///
-/// 颜色全部取自 `skiff_app::theme::current`（已做对比度校正与前景色推导），
+/// 颜色全部取自 `crate::theme::current`（已做对比度校正与前景色推导），
 /// 前端不再重算一遍亮度/黑白——两套实现迟早会漂移，而这里只有一处。
 ///
 /// - `--v-theme-*` 存 `r, g, b` 三元组（与 budding 自身主题口径一致）；
@@ -42,14 +42,14 @@ fn triple(hex: &str) -> String {
 ///   `--v-theme-surface` 默认值，类选择器优先级高于 `:root`，必须在外壳元素上覆盖；
 /// - Vuetify 会在 `.v-theme--light/.v-theme--dark` 上重复声明，故一律 `!important`，
 ///   保证全站（含弹层）与深浅模式读到同一套配色。
-pub fn theme_css(theme: &skiff_app::theme::Theme) -> String {
+pub fn theme_css(theme: &crate::theme::Theme) -> String {
     let primary = triple(&theme.primary);
     let on_primary = triple(&theme.on_primary);
     let page = triple(&theme.page);
     let page_text = triple(&theme.page_text);
     let menu = triple(&theme.menu);
     let menu_text = triple(&theme.menu_text);
-    let surface = triple(&skiff_app::theme::surface(&theme.page));
+    let surface = triple(&crate::theme::surface(&theme.page));
     let rgba = |rgb: &str, alpha: &str| format!("rgba({rgb}, {alpha})");
     let mut css = String::new();
     // `.bud-admin` 自身不带 `.v-theme--*` 类，它的 `background: rgb(var(--v-theme-surface))`
@@ -106,8 +106,8 @@ pub fn theme_css(theme: &skiff_app::theme::Theme) -> String {
     ));
     // 暗底页面（预设「灯塔」）：次级面也要压到同一色阶，否则表格头、斑马纹、
     // 内嵌块仍是 Vuetify 浅色主题的浅灰，在黑底上比白卡片更刺眼。
-    if skiff_app::theme::is_dark_page(&theme.page) {
-        let raised = triple(&skiff_app::theme::surface_raised(&theme.page));
+    if crate::theme::is_dark_page(&theme.page) {
+        let raised = triple(&crate::theme::surface_raised(&theme.page));
         css.push_str(&format!(
             ":root,.v-theme--light,.v-theme--dark{{\
              --v-theme-surface-variant:{raised} !important;\
@@ -263,7 +263,7 @@ fn login_redirect(state: &AppState, parts: &Parts) -> Response {
 
 /// 已认证请求的壳页响应（供带能力面门禁的页面复用，如 `/{p}/files`）。
 pub fn shell_page(state: &AppState) -> Response {
-    let theme = skiff_app::theme::current(state);
+    let theme = crate::theme::current(state);
     let body = shell_html(&state.cfg.entry_prefix, &theme_css(&theme));
     (
         [
@@ -418,7 +418,7 @@ mod tests {
     /// 主题 CSS 由服务端出：颜色取自已校正的主题对象，前端不再重算亮度/对比度。
     #[test]
     fn theme_css_covers_shell_variables() {
-        let theme = skiff_app::theme::Theme {
+        let theme = crate::theme::Theme {
             primary: "#1867c0".into(),
             menu: "#ffffff".into(),
             page: "#f5f5f5".into(),
@@ -450,7 +450,7 @@ mod tests {
         assert!(css.contains(".v-application{background:rgb(245, 245, 245) !important}"));
 
         // 暗底页面（预设「灯塔」）：卡片与次级面都要抬亮，不能留白卡片。
-        let dark = theme_css(&skiff_app::theme::Theme {
+        let dark = theme_css(&crate::theme::Theme {
             primary: "#b8f04b".into(),
             menu: "#0b0e0c".into(),
             page: "#080a09".into(),
@@ -472,7 +472,7 @@ mod tests {
         );
 
         // 非法值不许拼出坏 CSS。
-        let broken = theme_css(&skiff_app::theme::Theme {
+        let broken = theme_css(&crate::theme::Theme {
             primary: "oops".into(),
             ..theme
         });

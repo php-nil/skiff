@@ -17,7 +17,7 @@ pub async fn settings(
 ) -> Result<Response, ApiError> {
     let can_admin = user.can(skiff_model::Permission::Admin);
     let must_change = user.must_change_password();
-    let security = skiff_app::views::settings::account_security(&state, user.user.id)
+    let security = crate::views::settings::account_security(&state, user.user.id)
         .map_err(|e| ApiError(AppError::from(e)))?
         .ok_or_else(|| ApiError(AppError::NotFound("用户不存在".into())))?;
     let keys = if can_admin && !must_change {
@@ -343,7 +343,7 @@ pub async fn settings_ui(
     UiAuthUser(user): UiAuthUser,
     Query(q): Query<PageFlagQuery>,
 ) -> Result<Response, ApiError> {
-    let theme = skiff_app::theme::current(&state);
+    let theme = crate::theme::current(&state);
     let data = UiThemeData {
         primary: theme.primary,
         menu: theme.menu,
@@ -381,9 +381,9 @@ pub async fn settings_ui_update(
     // 主题保存没有独立动作 id，走按权限判定的入口（不绕过 `authz`）。
     crate::authz::authorize_for(&user, skiff_model::Permission::Admin).map_err(ApiError)?;
     guard::csrf(&state, &user, &parts)?;
-    let saved = skiff_app::theme::save(
+    let saved = crate::theme::save(
         &state,
-        &skiff_app::theme::ThemeInput {
+        &crate::theme::ThemeInput {
             primary: body.primary,
             menu: body.menu,
             page: body.page,

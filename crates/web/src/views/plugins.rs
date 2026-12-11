@@ -1,11 +1,11 @@
-//! 插件行读模型：SSR 页面与 `/ui/v1` 共用同一份取数与派生。
+//! 插件行读模型：`/ui/v1/plugins` 的取数与派生。
 //!
 //! 只装业务数据；`running` 由调用方按 Supervisor 实际状态填（这里默认 false）。
 
 use skiff_pkgfmt::Manifest;
 use skiff_store::PluginRecord;
 
-use crate::AppState;
+use skiff_app::AppState;
 
 #[derive(Debug, Clone)]
 pub struct PluginRow {

@@ -14,14 +14,14 @@ use skiff_docker::{project_of, service_of, Verb};
 
 use crate::error::AppError;
 use crate::handlers;
-use crate::templates::{ComposeProjectView, ComposeServiceView};
+use crate::handlers::ui::{ComposeProjectItem, ComposeServiceItem, StatusDto};
 use skiff_app::{AppState, CurrentUser};
 
 /// 读取容器列表并按项目归组；选中项目时附带每个服务最近 100 行日志。
 pub(crate) async fn status_of(
     state: &AppState,
     selected: &str,
-) -> (Vec<ComposeProjectView>, Vec<ComposeServiceView>, String) {
+) -> (Vec<ComposeProjectItem>, Vec<ComposeServiceItem>, String) {
     if !state.docker().available() {
         return (Vec::new(), Vec::new(), String::new());
     }
@@ -45,7 +45,7 @@ pub(crate) async fn status_of(
     }
     let projects = groups
         .into_iter()
-        .map(|(name, (managed, services, running))| ComposeProjectView {
+        .map(|(name, (managed, services, running))| ComposeProjectItem {
             name,
             managed,
             services,
@@ -68,13 +68,16 @@ pub(crate) async fn status_of(
                 }
                 Err(e) => format!("日志读取失败：{e}"),
             };
-            services.push(ComposeServiceView {
+            services.push(ComposeServiceItem {
                 service: service_of(&row.labels)
                     .map(str::to_string)
                     .unwrap_or_else(|| row.name.clone()),
                 container: row.name.clone(),
                 id: row.id.clone(),
-                state: row.state.clone(),
+                state: StatusDto {
+                    code: row.state.clone(),
+                    label: crate::handlers::ui::container_state_label(&row.state).to_string(),
+                },
                 status: row.status.clone(),
                 image: row.image.clone(),
                 managed: row.labels.contains_key("io.skiff.project"),

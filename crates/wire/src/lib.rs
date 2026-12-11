@@ -25,6 +25,16 @@ pub const MAX_HEAD: usize = 64 * 1024;
 /// 排查成本远高于握手时的一次显式拒绝。
 pub const PROTOCOL_VERSION: u32 = 1;
 
+/// 内核插件 API 版本（插件清单 `api` 字段声明的目标等级）。
+///
+/// 与 [`PROTOCOL_VERSION`] 是两条独立的轴：后者是 UDS 帧协议，两端必须**完全一致**；
+/// 这里约束的是清单里的能力等级，判定规则是「主版本相同、次版本不高于内核」
+/// （`skiff_pkgfmt::manifest::api_compatible`）。放在本 crate 的理由与路由常量相同：
+/// 它属于「插件 ↔ 内核契约」，内核的装前闸门、调度门禁与插件侧读到的必须是同一个值。
+///
+/// 1.3 起支持随包 schema（`ui/schema/<view>.json`）；旧 1.0–1.2 插件仍可装、可用。
+pub const KERNEL_API: &str = "1.3";
+
 /// 协议版本请求头名（两端共用，取值是十进制版本号）。
 pub const PROTOCOL_HEADER: &str = "x-skiff-protocol";
 

@@ -13,6 +13,9 @@ skiff-identity = { workspace = true }
 skiff-docker = { workspace = true }
 skiff-plugin = { workspace = true }
 skiff-pkgfmt = { workspace = true }
+skiff-catalog-fmt = { workspace = true }
+# 插件↔内核契约：清单 `api` 等级（KERNEL_API）与 UDS 帧协议同源
+skiff-wire = { workspace = true }
 skiff-sched = { workspace = true }
 skiff-fs = { workspace = true }
 skiff-host = { workspace = true }

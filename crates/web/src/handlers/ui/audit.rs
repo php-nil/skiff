@@ -49,7 +49,7 @@ pub async fn audit(
             let category = skiff_model::AuditCategory::of(&a.action);
             AuditItem {
                 id: a.id,
-                ts: rfc3339(a.ts),
+                ts: crate::util::fmt_rfc3339(a.ts),
                 ts_label: crate::util::fmt_local_time(Some(a.ts), "%Y-%m-%d %H:%M:%S", "—"),
                 category: category.key().to_string(),
                 category_label: crate::labels::audit_category(category).to_string(),

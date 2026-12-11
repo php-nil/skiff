@@ -1,4 +1,5 @@
-//! 站点列表读模型：取数、运行态派生与关键字过滤都在这里，SSR 与 `/ui/v1` 共用。
+//! 站点列表读模型：取数、运行态派生与关键字过滤都在这里，`/ui/v1` 直接消费
+//! （SSR 壳页已迁到 budding，本 crate 是唯一消费方）。
 //!
 //! 读模型只携带领域事实（状态码、是否启用 HTTPS、证书是否就绪等）；中文文案与
 //! CSS class 属于展示映射，统一在 `skiff-web` 侧生成，避免 JSON 字段依赖样式词表。
@@ -7,8 +8,8 @@ use std::path::Path as FsPath;
 
 use skiff_store::{Runtime, Site, TYPE_PROXY, TYPE_RUNTIME, TYPE_STATIC};
 
-use crate::sites::{site_index_dir, RuntimeView};
-use crate::AppState;
+use skiff_app::sites::{site_index_dir, RuntimeView};
+use skiff_app::AppState;
 
 /// 站点列表项：一对一映射到 web 的 `SiteView` 与 `/ui/v1` 的 `SiteItem`。
 #[derive(Debug, Clone)]
@@ -111,7 +112,7 @@ pub fn summary(
         .map(|r| {
             format!(
                 "{} {}",
-                crate::sites::runtime_catalog::kind_label(&r.kind),
+                skiff_app::sites::runtime_catalog::kind_label(&r.kind),
                 r.version
             )
         })

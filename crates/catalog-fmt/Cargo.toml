@@ -1,0 +1,9 @@
+[package]
+name = "skiff-catalog-fmt"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "商店清单契约：schema 常量与文档字段清单（客户端解析与服务端生成共用，零运行时依赖）"
+
+[dependencies]

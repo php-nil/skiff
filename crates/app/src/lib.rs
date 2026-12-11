@@ -14,17 +14,17 @@ pub mod commands;
 pub mod cursor;
 pub mod db_async;
 pub mod docker_daemon;
+mod exec_ticket;
 pub mod host;
 pub mod jobs;
+mod login_gate;
 pub mod menu;
 pub mod nginx;
 pub mod panel_settings;
 pub mod runtime_index;
 pub mod sites;
 pub mod tasks;
-pub mod theme;
 pub mod time_fmt;
-pub mod views;
 
 use std::collections::{HashMap, HashSet};
 use std::net::SocketAddr;
@@ -39,6 +39,9 @@ use skiff_store::{Db, Role, User};
 use tokio::sync::{Mutex, Semaphore};
 
 use skiff_model::{Cidr, Permission, RoleExt, Scope, ScopeSet};
+
+use exec_ticket::{consume_ticket, prune_tickets, ExecTicket, EXEC_TICKET_MAX, EXEC_TICKET_TTL};
+use login_gate::{login_gate, note_failure, LoginAttempt};
 
 /// Web 层需要的配置子集（由 `skiff` 主 crate 从 env > config.toml > 默认 构造）。
 #[derive(Debug, Clone)]
@@ -202,151 +205,6 @@ pub struct FlashMessage {
 /// flash 的保存时长与条目上限：旧消息未取走会自动过期，避免内存常驻。
 pub const FLASH_TTL: Duration = Duration::from_secs(600);
 pub const FLASH_MAX_ENTRIES: usize = 512;
-
-#[derive(Debug, Clone)]
-pub struct LoginAttempt {
-    pub failures: u32,
-    pub first_failure: Instant,
-    pub blocked_until: Option<Instant>,
-}
-
-pub const LOGIN_WINDOW: Duration = Duration::from_secs(300);
-pub const LOGIN_MAX_FAILURES: u32 = 5;
-pub const LOGIN_BLOCK: Duration = Duration::from_secs(300);
-/// 限流表条目上限。登录失败可能来自任意源 IP（含可信代理下 `X-Forwarded-For` 的取值），
-/// 条目此前只增不删 —— 一张永不回收的表本身就是内存 DoS 面。超限时先回收过期条目，
-/// 仍超限再按最早失败时间淘汰最旧的。
-pub const LOGIN_TRACK_MAX: usize = 4096;
-
-fn new_attempt(now: Instant) -> LoginAttempt {
-    LoginAttempt {
-        failures: 0,
-        first_failure: now,
-        blocked_until: None,
-    }
-}
-
-/// 条目是否还值得保留：封禁未结束，或仍在统计窗口内。
-fn attempt_live(e: &LoginAttempt, now: Instant) -> bool {
-    if let Some(until) = e.blocked_until {
-        return now < until;
-    }
-    now.saturating_duration_since(e.first_failure) <= LOGIN_WINDOW
-}
-
-fn prune_attempts(map: &mut HashMap<String, LoginAttempt>, now: Instant) {
-    map.retain(|_, e| attempt_live(e, now));
-    // 留 1/4 余量再清一次，避免「每来一个新 IP 就全表扫一遍」。
-    let target = LOGIN_TRACK_MAX * 3 / 4;
-    if map.len() <= target {
-        return;
-    }
-    // 仍超限：最旧的先出局。只在越界时发生，O(n log n) 不在热路径上。
-    let mut by_age: Vec<(Instant, String)> = map
-        .iter()
-        .map(|(k, e)| (e.first_failure, k.clone()))
-        .collect();
-    by_age.sort();
-    for (_, key) in by_age.into_iter().take(map.len() - target) {
-        map.remove(&key);
-    }
-}
-
-/// 限流判定：同 IP 5 次/5 分钟，超限封禁 5 分钟（§6.3）。`now` 显式传入以便单测。
-fn login_gate(map: &mut HashMap<String, LoginAttempt>, ip: &str, now: Instant) -> Result<(), u64> {
-    let e = map
-        .entry(ip.to_string())
-        .or_insert_with(|| new_attempt(now));
-    if let Some(until) = e.blocked_until {
-        if now < until {
-            return Err(until.saturating_duration_since(now).as_secs().max(1));
-        }
-        *e = new_attempt(now);
-    }
-    if now.saturating_duration_since(e.first_failure) > LOGIN_WINDOW && e.failures > 0 {
-        e.failures = 0;
-        e.first_failure = now;
-    }
-    Ok(())
-}
-
-fn note_failure(map: &mut HashMap<String, LoginAttempt>, ip: &str, now: Instant) {
-    if !map.contains_key(ip) && map.len() >= LOGIN_TRACK_MAX {
-        prune_attempts(map, now);
-    }
-    let e = map
-        .entry(ip.to_string())
-        .or_insert_with(|| new_attempt(now));
-    e.failures += 1;
-    if e.failures >= LOGIN_MAX_FAILURES {
-        e.blocked_until = Some(now + LOGIN_BLOCK);
-    }
-}
-
-// ---------------------------------------------------------------------------
-// 容器终端单连票据（§6.2）
-//
-// WS 握手只靠 Cookie 时，一张被其它页面骗开的连接与「本人点击」不可区分。票据把
-// 「谁、对哪个容器、什么权限」在 HTTP 侧先固化成一次性凭据，WS 侧只认票据：
-// - 30 秒 TTL：来得及升级，来不及被复制到别处；
-// - 一次性：消费即删，重放无效；
-// - 绑定 session_id + 容器 id：跨会话或换容器都不认。
-// 内存里只存票据的 sha256，明文只在响应体里出现一次（与会话/Token 同一原则）。
-// ---------------------------------------------------------------------------
-pub const EXEC_TICKET_TTL: Duration = Duration::from_secs(30);
-/// 票据表上限：管理员误连/重复点击不会撑爆内存；越界先回收过期再按最早到期淘汰。
-pub const EXEC_TICKET_MAX: usize = 512;
-
-#[derive(Debug, Clone)]
-pub struct ExecTicket {
-    pub session_id: String,
-    pub container_id: String,
-    pub expires_at: Instant,
-}
-
-fn ticket_live(t: &ExecTicket, now: Instant) -> bool {
-    now < t.expires_at
-}
-
-fn prune_tickets(map: &mut HashMap<String, ExecTicket>, now: Instant) {
-    map.retain(|_, t| ticket_live(t, now));
-    let target = EXEC_TICKET_MAX * 3 / 4;
-    if map.len() <= target {
-        return;
-    }
-    let mut by_expiry: Vec<(Instant, String)> =
-        map.iter().map(|(k, t)| (t.expires_at, k.clone())).collect();
-    by_expiry.sort();
-    for (_, key) in by_expiry.into_iter().take(map.len() - target) {
-        map.remove(&key);
-    }
-}
-
-/// 核销票据。**无论校验是否通过都先删除**：一张被错误会话出示的票据应视为已泄露，
-/// 留着只会让同一张票被反复试探。
-fn consume_ticket(
-    map: &mut HashMap<String, ExecTicket>,
-    ticket: &str,
-    session_id: &str,
-    container_id: &str,
-    now: Instant,
-) -> Result<(), &'static str> {
-    let key = skiff_identity::sha256_hex(ticket);
-    let Some(t) = map.get(&key).cloned() else {
-        return Err("票据无效或已使用");
-    };
-    map.remove(&key);
-    if !ticket_live(&t, now) {
-        return Err("票据已过期");
-    }
-    if t.session_id != session_id {
-        return Err("票据与当前会话不匹配");
-    }
-    if t.container_id != container_id {
-        return Err("票据与容器不匹配");
-    }
-    Ok(())
-}
 
 impl AppState {
     pub fn new(
@@ -810,10 +668,6 @@ impl Default for ClientInfo {
 mod tests {
     use super::*;
 
-    fn map() -> HashMap<String, LoginAttempt> {
-        HashMap::new()
-    }
-
     /// 鉴权快照以 `plugin_rev` 为键：授权变化后重建必须拿到新集合。
     #[test]
     fn auth_snapshot_rebuilds_after_grant_change() {
@@ -843,162 +697,5 @@ mod tests {
         assert_ne!(db.plugin_rev(), rev, "授权写入必须推进版本号");
         let snap = PluginAuthSnapshot::build(&db, db.plugin_rev()).unwrap();
         assert!(snap.by_id[&p.id].is_empty(), "撤销后的快照不得残留旧授权");
-    }
-
-    #[test]
-    fn blocks_after_max_failures_and_reports_wait() {
-        let mut m = map();
-        let ip = "203.0.113.7";
-        let t0 = Instant::now();
-        for _ in 0..LOGIN_MAX_FAILURES {
-            note_failure(&mut m, ip, t0);
-        }
-        let wait = login_gate(&mut m, ip, t0).unwrap_err();
-        assert!(wait > 0, "封禁后应返回剩余秒数");
-
-        // 封禁结束后放行，并清零计数
-        let t1 = t0 + LOGIN_BLOCK + Duration::from_secs(1);
-        assert!(login_gate(&mut m, ip, t1).is_ok());
-        assert_eq!(m[ip].failures, 0);
-    }
-
-    #[test]
-    fn failure_counter_resets_after_window() {
-        let mut m = map();
-        let ip = "203.0.113.8";
-        let t0 = Instant::now();
-        note_failure(&mut m, ip, t0);
-        let later = t0 + LOGIN_WINDOW + Duration::from_secs(1);
-        assert!(login_gate(&mut m, ip, later).is_ok());
-        assert_eq!(m[ip].failures, 0);
-    }
-
-    /// 表必须有界：此前每个新 IP 都留一条永不回收的记录。
-    #[test]
-    fn tracking_table_stays_bounded() {
-        let mut m = map();
-        let t0 = Instant::now();
-        for i in 0..(LOGIN_TRACK_MAX * 2) {
-            note_failure(&mut m, &format!("198.51.100.{i}"), t0);
-        }
-        assert!(
-            m.len() <= LOGIN_TRACK_MAX,
-            "限流表越界: {} > {}",
-            m.len(),
-            LOGIN_TRACK_MAX
-        );
-    }
-
-    /// 过期条目应被回收，而不是把仍在封禁期的 IP 挤掉。
-    #[test]
-    fn expired_entries_are_reclaimed_before_eviction() {
-        let mut m = map();
-        let t0 = Instant::now();
-        for i in 0..LOGIN_TRACK_MAX {
-            note_failure(&mut m, &format!("10.0.0.{i}"), t0);
-        }
-        // 让 10.0.0.0 在「窗口已过」之后再次失败，进入封禁状态
-        let blocked = "10.0.0.0";
-        let t_blocked = t0 + LOGIN_WINDOW + Duration::from_secs(1);
-        for _ in 0..LOGIN_MAX_FAILURES {
-            note_failure(&mut m, blocked, t_blocked);
-        }
-        assert!(m[blocked].blocked_until.is_some());
-
-        // 封禁期内来一个新 IP：其余条目早已过期，应被回收，封禁中的必须留下
-        let t_late = t_blocked + Duration::from_secs(1);
-        note_failure(&mut m, "192.0.2.99", t_late);
-        assert!(m.contains_key(blocked), "封禁中的条目不应被淘汰");
-        assert!(m.contains_key("192.0.2.99"));
-        assert!(m.len() <= 2, "过期条目未被回收，仍有 {} 条", m.len());
-    }
-
-    fn ticket_map() -> HashMap<String, ExecTicket> {
-        HashMap::new()
-    }
-
-    fn put(map: &mut HashMap<String, ExecTicket>, ticket: &str, exp: Instant) {
-        map.insert(
-            skiff_identity::sha256_hex(ticket),
-            ExecTicket {
-                session_id: "sess-1".into(),
-                container_id: "cid-1".into(),
-                expires_at: exp,
-            },
-        );
-    }
-
-    #[test]
-    fn ticket_is_single_use() {
-        let t0 = Instant::now();
-        let mut m = ticket_map();
-        put(&mut m, "tkt", t0 + EXEC_TICKET_TTL);
-        assert!(consume_ticket(&mut m, "tkt", "sess-1", "cid-1", t0).is_ok());
-        assert_eq!(
-            consume_ticket(&mut m, "tkt", "sess-1", "cid-1", t0),
-            Err("票据无效或已使用"),
-            "同一张票据第二次必须失败"
-        );
-        assert!(m.is_empty(), "核销后不应留下条目");
-    }
-
-    #[test]
-    fn expired_ticket_is_rejected() {
-        let t0 = Instant::now();
-        let mut m = ticket_map();
-        put(&mut m, "tkt", t0 + EXEC_TICKET_TTL);
-        let late = t0 + EXEC_TICKET_TTL + Duration::from_secs(1);
-        assert_eq!(
-            consume_ticket(&mut m, "tkt", "sess-1", "cid-1", late),
-            Err("票据已过期")
-        );
-    }
-
-    /// 票据绑定会话与容器：换一个会话或换一个容器都必须拒绝。
-    #[test]
-    fn ticket_is_bound_to_session_and_container() {
-        let t0 = Instant::now();
-        let mut m = ticket_map();
-        put(&mut m, "tkt-a", t0 + EXEC_TICKET_TTL);
-        assert_eq!(
-            consume_ticket(&mut m, "tkt-a", "sess-2", "cid-1", t0),
-            Err("票据与当前会话不匹配")
-        );
-        // 出示失败后票据作废，合法会话也不能再用
-        assert!(consume_ticket(&mut m, "tkt-a", "sess-1", "cid-1", t0).is_err());
-
-        put(&mut m, "tkt-b", t0 + EXEC_TICKET_TTL);
-        assert_eq!(
-            consume_ticket(&mut m, "tkt-b", "sess-1", "cid-2", t0),
-            Err("票据与容器不匹配")
-        );
-    }
-
-    #[test]
-    fn unknown_ticket_is_rejected() {
-        let mut m = ticket_map();
-        assert_eq!(
-            consume_ticket(&mut m, "nope", "sess-1", "cid-1", Instant::now()),
-            Err("票据无效或已使用")
-        );
-    }
-
-    /// 票据表必须有界（与登录限流表同样的理由）。
-    #[test]
-    fn ticket_table_stays_bounded() {
-        let t0 = Instant::now();
-        let mut m = ticket_map();
-        for i in 0..(EXEC_TICKET_MAX * 2) {
-            if m.len() >= EXEC_TICKET_MAX {
-                prune_tickets(&mut m, t0);
-            }
-            put(&mut m, &format!("tkt-{i}"), t0 + EXEC_TICKET_TTL);
-        }
-        assert!(
-            m.len() <= EXEC_TICKET_MAX,
-            "票据表越界: {} > {}",
-            m.len(),
-            EXEC_TICKET_MAX
-        );
     }
 }

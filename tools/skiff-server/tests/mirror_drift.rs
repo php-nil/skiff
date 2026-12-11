@@ -55,3 +55,123 @@ fn deploy_mirror_matches_regenerated_artifact() {
         assert_eq!(got, &want, "{path} 与源数据不一致");
     }
 }
+
+/// 镜像产物的每个对象键都必须登记在 `skiff-catalog-fmt::mirror` 的契约里。
+///
+/// `deploy_mirror_matches_regenerated_artifact` 只保证「产物 = 源数据重新生成」；
+/// 源与产物一起改名时它是绿的。字段契约这条闸补上另一半：新增/改名一个键而
+/// 契约没同步，客户端解析会静默落回默认值——这里直接红。
+#[test]
+fn mirrored_documents_match_field_contract() {
+    use skiff_catalog_fmt::{index as ci, mirror as c};
+
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .join("deploy/mirror");
+    let load = |name: &str| -> serde_json::Value {
+        let bytes = fs::read(dir.join(name)).unwrap_or_else(|e| panic!("读取 {name} 失败: {e}"));
+        serde_json::from_slice(&bytes).unwrap_or_else(|e| panic!("解析 {name} 失败: {e}"))
+    };
+    fn assert_keys(v: &serde_json::Value, allow: &[&str], what: &str) {
+        let obj = v.as_object().unwrap_or_else(|| panic!("{what} 不是对象"));
+        for key in obj.keys() {
+            assert!(
+                allow.contains(&key.as_str()),
+                "{what} 出现未登记字段 `{key}`：先改 crates/catalog-fmt 的字段清单"
+            );
+        }
+    }
+    fn each<'a>(v: &'a serde_json::Value, key: &str) -> &'a Vec<serde_json::Value> {
+        v[key]
+            .as_array()
+            .unwrap_or_else(|| panic!("`{key}` 不是数组"))
+    }
+
+    let root = load("skiff.json");
+    assert_keys(&root, c::MIRROR_ROOT_FIELDS, "skiff.json");
+    let components = root["components"].as_object().expect("components 不是对象");
+    assert_eq!(components.len(), c::COMPONENTS.len(), "组件数与契约不符");
+    for (key, value) in components {
+        assert!(
+            c::COMPONENTS.contains(&key.as_str()),
+            "skiff.json 出现未登记组件 `{key}`"
+        );
+        assert_keys(value, c::COMPONENT_REF_FIELDS, "skiff.json components.*");
+    }
+
+    let plugins = load("plugins.json");
+    assert_keys(&plugins, c::PLUGINS_DOC_FIELDS, "plugins.json");
+    for cat in each(&plugins, "categories") {
+        assert_keys(cat, c::CATEGORY_FIELDS, "plugins.json categories[]");
+    }
+    for item in each(&plugins, "items") {
+        assert_keys(item, c::PLUGIN_ITEM_FIELDS, "plugins.json items[]");
+        for ver in each(item, "versions") {
+            assert_keys(
+                ver,
+                c::PLUGIN_VERSION_FIELDS,
+                "plugins.json items[].versions[]",
+            );
+        }
+    }
+    for rev in each(&plugins, "revoked") {
+        assert_keys(rev, ci::REVOKED_ENTRY_FIELDS, "plugins.json revoked[]");
+    }
+
+    let apps = load("docker-apps.json");
+    assert_keys(&apps, c::DOCKER_APPS_DOC_FIELDS, "docker-apps.json");
+    for cat in each(&apps, "categories") {
+        assert_keys(cat, c::CATEGORY_FIELDS, "docker-apps.json categories[]");
+    }
+    for item in each(&apps, "items") {
+        assert_keys(item, c::DOCKER_APP_ITEM_FIELDS, "docker-apps.json items[]");
+        for ver in each(item, "versions") {
+            assert_keys(
+                ver,
+                c::DOCKER_APP_VERSION_FIELDS,
+                "docker-apps.json items[].versions[]",
+            );
+        }
+    }
+    for rev in each(&apps, "revoked") {
+        assert_keys(rev, ci::REVOKED_ENTRY_FIELDS, "docker-apps.json revoked[]");
+    }
+
+    let runtimes = load("runtime-images.json");
+    assert_keys(
+        &runtimes,
+        c::RUNTIME_IMAGES_DOC_FIELDS,
+        "runtime-images.json",
+    );
+    for (kind, doc) in runtimes["kinds"].as_object().expect("kinds 不是对象") {
+        assert_keys(
+            doc,
+            c::RUNTIME_KIND_FIELDS,
+            &format!("runtime-images.json kinds.{kind}"),
+        );
+        for ver in each(doc, "versions") {
+            assert_keys(
+                ver,
+                c::RUNTIME_VERSION_FIELDS,
+                "runtime-images.json kinds.*.versions[]",
+            );
+        }
+    }
+    for rev in each(&runtimes, "revoked") {
+        assert_keys(
+            rev,
+            ci::REVOKED_ENTRY_FIELDS,
+            "runtime-images.json revoked[]",
+        );
+    }
+
+    let upgrades = load("kernel-upgrades.json");
+    assert_keys(
+        &upgrades,
+        c::KERNEL_UPGRADES_DOC_FIELDS,
+        "kernel-upgrades.json",
+    );
+    for item in each(&upgrades, "items") {
+        assert_keys(item, c::UPGRADE_ITEM_FIELDS, "kernel-upgrades.json items[]");
+    }
+}

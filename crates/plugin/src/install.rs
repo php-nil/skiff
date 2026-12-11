@@ -183,6 +183,16 @@ pub fn install_package(
     let unpacked = verify_and_stage(package, &staging_root, &verify_opts)?;
     let meta = unpacked.meta.clone();
 
+    // 内核 API 兼容：与 requires / 沙箱同址的第三道装前闸（§4.1）。
+    // 放在这里而不是各调用方，是因为 CLI 直装、商店安装、官方同步都走这一个入口；
+    // 谁绕开它，谁就能把「能装不能用」的包装进系统。
+    if !skiff_pkgfmt::manifest::api_compatible(&meta.manifest.api, skiff_wire::KERNEL_API) {
+        return Err(PluginError::Rejected(format!(
+            "插件要求内核 API {}，当前内核为 {}；请升级 Skiff 或改用兼容版本",
+            meta.manifest.api,
+            skiff_wire::KERNEL_API
+        )));
+    }
     // 能力校验：装前拦，而不是装上再坏（§4.1）
     for cap in &meta.manifest.requires {
         if !opts.available_capabilities.contains(cap) {
@@ -886,6 +896,52 @@ requires = {requires}
             installed_versions(&root),
             vec!["0.2.0", "0.3.0"],
             "只保留 N-1 窗口：最早的 0.1.0 应被清理"
+        );
+    }
+
+    /// 装前第三道闸：内核 API 不兼容的包在**所有入口**都装不进去。
+    ///
+    /// 此前这道判定只在商店安装、插件任务门禁与 Web 确认页，CLI 直装可绕过。
+    #[test]
+    fn incompatible_kernel_api_is_rejected_before_install() {
+        use skiff_pkgfmt::SigningKey;
+        let tmp = tempfile::tempdir().unwrap();
+        let data_dir = tmp.path();
+        let db = Db::open_in_memory().unwrap();
+        let key = SigningKey::generate();
+        let src = data_dir.join("src-api");
+        let arch = skiff_pkgfmt::host_arch();
+        std::fs::create_dir_all(src.join("bin").join(&arch)).unwrap();
+        std::fs::write(src.join("bin").join(&arch).join("plugin"), b"test-binary").unwrap();
+        std::fs::write(
+            src.join("manifest.toml"),
+            format!(
+                r#"id = "com.example.future"
+name = "Future"
+version = "1.0.0"
+key_id = "{}"
+api = "9.0"
+requires_full_sandbox = false
+requires = ["docker"]
+[[permissions]]
+capability = "docker"
+verbs = ["list"]
+"#,
+                key.key_id()
+            ),
+        )
+        .unwrap();
+        let out = data_dir.join("future.wbpkg");
+        skiff_pkgfmt::package::pack_dir(&src, &out, &key.seed_hex()).unwrap();
+
+        let err = install_package(&db, data_dir, &out, &opts()).unwrap_err();
+        assert!(
+            matches!(err, PluginError::Rejected(ref m) if m.contains("内核 API")),
+            "内核 API 不兼容应被装前闸门拒绝，实际: {err:?}"
+        );
+        assert!(
+            db.plugin("com.example.future").unwrap().is_none(),
+            "拒绝后不得落库"
         );
     }
 

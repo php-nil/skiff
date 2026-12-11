@@ -373,7 +373,7 @@ mod tests {
     #[tokio::test]
     async fn repeated_failures_rate_limit_the_caller() {
         let (state, _) = state_with_user("admin", "s3cret-pass");
-        for _ in 0..crate::LOGIN_MAX_FAILURES {
+        for _ in 0..crate::login_gate::LOGIN_MAX_FAILURES {
             let err = state
                 .login(&req("admin", "wrong", ""), "203.0.113.3", "api", "api")
                 .await

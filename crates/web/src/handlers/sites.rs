@@ -1,17 +1,13 @@
-//! 内核「网站」的跨模块共享辅助：状态文案与 view model 组装。
+//! 内核「网站」的跨模块共享辅助：状态文案与行装配。
 //!
 //! 站点页面与服务端表单已全部迁到 budding 壳（`/ui/v1/sites/*`、`/ui/v1/runtimes/*`），
 //! 这里只留 JSON 通道仍在复用的纯函数：
 //!
-//! - `runtime`：运行环境扩展清单；
-//! - `tls`：站点备份视图。
+//! - `runtime`：运行环境扩展清单（直接产出 `ExtensionItem`）；
+//! - `tls`：站点备份区块（直接产出 `SiteBackupInfo`）。
 
 use skiff_app::sites::{site_runtime_status, SiteRuntimeStatus};
 use skiff_store::{TYPE_PROXY, TYPE_RUNTIME, TYPE_STATIC};
-
-use crate::templates::RuntimeRow;
-use crate::util::encode_uri_component;
-use skiff_app::AppState;
 
 mod runtime;
 mod tls;
@@ -86,7 +82,7 @@ fn runtime_site_status(
 
 /// 站点状态列：运行环境站点看有效运行态，静态/反代站点看自身启停状态。
 pub(crate) fn site_status(
-    summary: &skiff_app::views::sites::SiteSummary,
+    summary: &crate::views::sites::SiteSummary,
 ) -> (&'static str, &'static str) {
     // 已启用且巡检已把 vhost 切到维护页：状态优先于容器运行态，避免「运行中」与实际 503 矛盾。
     if summary.status == "running" && !summary.maintenance_reason.is_empty() {
@@ -142,53 +138,6 @@ pub(crate) fn runtime_state_class(v: &skiff_app::sites::RuntimeView) -> String {
     }
 }
 
-/// 列表行：从 app 读模型映射到 SSR 模板（文案色彩与 URL 只在这一侧补齐）。
-pub(crate) fn runtime_row(state: &AppState, v: &skiff_app::sites::RuntimeView) -> RuntimeRow {
-    let prefix = &state.cfg.entry_prefix;
-    let r = skiff_app::views::runtimes::row(v);
-    let job_active = r.job_active();
-    RuntimeRow {
-        id: r.id.clone(),
-        kind_key: r.kind,
-        kind_label: r.kind_label,
-        name: r.name,
-        container_name: r.container_name,
-        version: r.version,
-        version_display: r.version_display,
-        version_note: r.version_note,
-        actual_version: r.actual_version,
-        container_exists: r.container_exists,
-        image: r.image,
-        image_id: r.image_id,
-        image_id_full: v.image_id.clone(),
-        image_digest: r.image_digest,
-        image_digest_full: v.image_digest.clone(),
-        image_mismatch: r.image_mismatch,
-        state_label: runtime_state_text(v),
-        state_class: runtime_state_class(v),
-        drift: r.drift,
-        site_count: r.site_count,
-        container_state: r.container_state,
-        endpoint_short: r.endpoint_short,
-        endpoint_full: r.endpoint_full,
-        container_address: r.container_address,
-        publish_port: r.publish_port.map(|p| p.to_string()).unwrap_or_default(),
-        port: r.port.map(|p| p.to_string()).unwrap_or_default(),
-        implemented: r.implemented,
-        is_default: r.is_default,
-        detail_href: format!(
-            "/{prefix}/sites/runtimes/{}",
-            encode_uri_component(&v.runtime.id)
-        ),
-        docker_href: format!(
-            "/{prefix}/docker/containers/{}",
-            encode_uri_component(&v.container_name)
-        ),
-        job_progress: r.job.as_ref().map(|j| j.progress).unwrap_or(0),
-        job_error: r.job.as_ref().map(|j| j.error.clone()).unwrap_or_default(),
-        job_active,
-    }
-}
 /// 命令调用主体：用户名 + 客户端 IP，只用于审计，不参与权限判定。
 /// 审计主体：唯一实现在 [`crate::handlers::audit_actor`]。此处再导出，
 /// 保住 `sites::runtime` 经 `use super::*` 得到的 `actor(...)`。

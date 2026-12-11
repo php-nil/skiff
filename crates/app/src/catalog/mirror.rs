@@ -15,24 +15,11 @@ use super::model::{
 };
 use crate::sites::runtime_catalog;
 
-pub const ROOT_SCHEMA: &str = "skiff.mirror/v1";
-pub const PLUGINS_SCHEMA: &str = "skiff.mirror.plugins/v1";
-pub const DOCKER_APPS_SCHEMA: &str = "skiff.mirror.docker-apps/v1";
-pub const RUNTIME_IMAGES_SCHEMA: &str = "skiff.mirror.runtime-images/v1";
-pub const KERNEL_UPGRADES_SCHEMA: &str = "skiff.mirror.kernel-upgrades/v1";
-
-pub const COMP_PLUGINS: &str = "plugins";
-pub const COMP_DOCKER_APPS: &str = "docker_apps";
-pub const COMP_RUNTIME_IMAGES: &str = "runtime_images";
-pub const COMP_KERNEL_UPGRADES: &str = "kernel_upgrades";
-
-/// 固定组件顺序：拉取与缓存都不依赖 `BTreeMap` 的字典序。
-pub const COMPONENTS: &[&str] = &[
-    COMP_PLUGINS,
-    COMP_DOCKER_APPS,
-    COMP_RUNTIME_IMAGES,
-    COMP_KERNEL_UPGRADES,
-];
+// 镜像协议的 schema 标识与组件键：与服务端生成侧共用同一份契约常量。
+pub use skiff_catalog_fmt::mirror::{
+    COMPONENTS, COMP_DOCKER_APPS, COMP_KERNEL_UPGRADES, COMP_PLUGINS, COMP_RUNTIME_IMAGES,
+    DOCKER_APPS_SCHEMA, KERNEL_UPGRADES_SCHEMA, PLUGINS_SCHEMA, ROOT_SCHEMA, RUNTIME_IMAGES_SCHEMA,
+};
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct MirrorRoot {

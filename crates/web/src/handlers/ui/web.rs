@@ -23,31 +23,20 @@ fn install_json(install: &skiff_app::sites::InstallProgress) -> Value {
         "created_by": install.created_by,
         "created_by_role": install.created_by_role,
         "requester_ip": install.requester_ip,
-        "created_at": install.created_at.map(rfc3339),
-        "started_at": install.started_at.map(rfc3339),
-        "finished_at": install.finished_at.map(rfc3339),
+        "created_at": install.created_at.map(crate::util::fmt_rfc3339),
+        "started_at": install.started_at.map(crate::util::fmt_rfc3339),
+        "finished_at": install.finished_at.map(crate::util::fmt_rfc3339),
         "duration_ms": install.duration_ms,
-        "duration": fmt_duration(install.duration_ms),
+        "duration": crate::util::fmt_duration_ms(install.duration_ms),
         "steps": install.steps.iter().map(|s| json!({
             "key": s.key,
             "name": s.name,
             "state": s.state.as_str(),
             "detail": s.detail,
-            "started_at": s.started_at.map(rfc3339),
-            "finished_at": s.finished_at.map(rfc3339),
+            "started_at": s.started_at.map(crate::util::fmt_rfc3339),
+            "finished_at": s.finished_at.map(crate::util::fmt_rfc3339),
         })).collect::<Vec<_>>(),
     })
-}
-
-fn fmt_duration(ms: i64) -> String {
-    let secs = (ms / 1000).max(0);
-    if secs < 60 {
-        format!("{secs} 秒")
-    } else if secs < 3600 {
-        format!("{} 分 {} 秒", secs / 60, secs % 60)
-    } else {
-        format!("{} 时 {} 分", secs / 3600, (secs % 3600) / 60)
-    }
 }
 
 /// `GET /ui/v1/web`：Web 服务（OpenResty）状态、安装进度、配置与模块快照。

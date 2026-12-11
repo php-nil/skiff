@@ -5,7 +5,8 @@
 //! 失败载荷沿用 `AppError` 的同一套信封（`code/status/message/field/retryable`），
 //! 不另造错误形状（URL 契约 §6、SDUI 集成 §3.2/§5.2）。
 //!
-//! 本批只落地会话引导与登出：壳页启动时据此判定登录态、取 CSRF、入口前缀与能力开关。
+//! 本模块按域拆子文件：`*_page` 出页面布局 JSON，同名无后缀文件出该域的取数
+//! JSON，`dto/` 是冻结的字段形状，`shell/` 是壳页引导（routes / page / session）。
 
 #![allow(unused_imports)]
 
@@ -116,11 +117,7 @@ fn paginate<T>(
     (page, next_cursor, total)
 }
 
-fn rfc3339(epoch: i64) -> String {
-    skiff_app::time_fmt::epoch_to_rfc3339_utc(epoch).unwrap_or_default()
-}
-
-fn site_item(s: &skiff_app::views::sites::SiteSummary) -> SiteItem {
+fn site_item(s: &crate::views::sites::SiteSummary) -> SiteItem {
     let (status_label, _status_class) = super::sites::site_status(s);
     let (https_label, https_class) = super::sites::https_status(s.https, s.cert_ready);
     SiteItem {
@@ -152,7 +149,7 @@ fn site_item(s: &skiff_app::views::sites::SiteSummary) -> SiteItem {
         aliases: s.aliases.clone(),
         rewrite: s.rewrite.clone(),
         limit_rate_kbps: s.limit_rate_kbps,
-        created_at: rfc3339(s.created_at_epoch),
+        created_at: crate::util::fmt_rfc3339(s.created_at_epoch),
     }
 }
 
@@ -162,7 +159,7 @@ fn parse_site_cursor(cursor: &str) -> Option<(i64, i64)> {
 }
 
 /// 容器状态中文文案；与旧页面 CSS 的 `.state.<code>` 语义一致。
-fn container_state_label(state: &str) -> &'static str {
+pub(crate) fn container_state_label(state: &str) -> &'static str {
     match state {
         "running" => "运行中",
         "created" => "已创建",
@@ -176,24 +173,23 @@ fn container_state_label(state: &str) -> &'static str {
 }
 
 fn container_item(c: &skiff_docker::client::ContainerRow) -> ContainerItem {
-    let v = handlers::container_view(c);
     ContainerItem {
-        id: v.id,
-        short_id: v.short_id,
-        name: v.name,
-        image: v.image,
+        id: c.id.clone(),
+        short_id: c.short_id(),
+        name: c.name.clone(),
+        image: crate::util::truncate(&c.image, 60),
         state: StatusDto {
-            code: v.state.clone(),
-            label: container_state_label(&v.state).to_string(),
+            code: c.state.clone(),
+            label: container_state_label(&c.state).to_string(),
         },
-        status: v.status,
-        project: v.project,
-        protected: v.protected,
-        unprotected_kernel: v.unprotected_kernel,
+        status: crate::util::truncate(&c.status, 60),
+        project: c.project.clone().unwrap_or_default(),
+        protected: c.protected,
+        unprotected_kernel: c.unprotected_kernel,
     }
 }
 
-fn network_item(v: skiff_app::views::resources::NetworkRow) -> NetworkItem {
+fn network_item(v: crate::views::resources::NetworkRow) -> NetworkItem {
     NetworkItem {
         id: v.id,
         name: v.name,
@@ -245,22 +241,7 @@ fn planned_compose(
 }
 
 fn task_item(v: &serde_json::Value) -> TaskItem {
-    let r = handlers::tasks::row_of(v);
-    TaskItem {
-        id: r.id,
-        name: r.name,
-        expr: r.expr,
-        next_text: r.next_text,
-        source: r.source,
-        target: r.target,
-        method: r.method,
-        enabled: r.enabled,
-        state_label: r.state_label,
-        state_class: r.state_class,
-        last_text: r.last_text,
-        last_class: r.last_class,
-        builtin: r.builtin,
-    }
+    handlers::tasks::row_of(v)
 }
 
 fn task_write_err(e: skiff_app::commands::task::TaskCommandError) -> AppError {
@@ -272,22 +253,7 @@ fn task_write_err(e: skiff_app::commands::task::TaskCommandError) -> AppError {
 }
 
 fn job_item(job: &skiff_app::jobs::Job) -> JobItem {
-    let r = handlers::jobs::row_of(job);
-    JobItem {
-        id: r.id,
-        title: r.title,
-        kind_label: r.kind_label,
-        target_label: r.target_label,
-        status_label: r.status_label,
-        status_class: r.status_class,
-        phase_label: r.phase_label,
-        progress: r.progress,
-        indeterminate: r.indeterminate,
-        duration: r.duration,
-        created_by: r.created_by,
-        created_at: rfc3339(job.created_at),
-        active: r.active,
-    }
+    handlers::jobs::row_of(job)
 }
 
 /// 解码审计游标：排序键固定为 `(ts, id)`，结构不符按格式非法处理。
@@ -325,7 +291,7 @@ fn plugin_status_label(status: &str, enabled: bool, running: bool) -> &'static s
     }
 }
 
-fn plugin_item(view: skiff_app::views::plugins::PluginRow) -> PluginItem {
+fn plugin_item(view: crate::views::plugins::PluginRow) -> PluginItem {
     PluginItem {
         status: StatusDto {
             code: view.status.clone(),

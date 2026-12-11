@@ -16,31 +16,6 @@ pub async fn compose(
 ) -> Result<Response, ApiError> {
     let selected = q.project.unwrap_or_default();
     let (projects, services, docker_error) = handlers::compose::status_of(&state, &selected).await;
-    let projects: Vec<ComposeProjectItem> = projects
-        .into_iter()
-        .map(|p| ComposeProjectItem {
-            name: p.name,
-            managed: p.managed,
-            services: p.services,
-            running: p.running,
-        })
-        .collect();
-    let services: Vec<ComposeServiceItem> = services
-        .into_iter()
-        .map(|s| ComposeServiceItem {
-            service: s.service,
-            container: s.container,
-            id: s.id,
-            state: StatusDto {
-                code: s.state.clone(),
-                label: container_state_label(&s.state).to_string(),
-            },
-            status: s.status,
-            image: s.image,
-            managed: s.managed,
-            logs: s.logs,
-        })
-        .collect();
     let docker_available = state.docker().available();
     let can_admin = user.can(skiff_model::Permission::DockerLifecycle);
     let schema = q.with_schema.then(|| {

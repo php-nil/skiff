@@ -21,7 +21,7 @@ pub async fn sites(
         cursor: q.cursor.clone(),
         q: q.q.clone(),
     };
-    let read = skiff_app::views::sites::list(&state, list.q.as_deref().unwrap_or(""))
+    let read = crate::views::sites::list(&state, list.q.as_deref().unwrap_or(""))
         .await
         .map_err(|e| ApiError(AppError::from(e)))?;
     let mut rows: Vec<(i64, i64, SiteItem)> = read
@@ -58,7 +58,7 @@ pub async fn sites(
     });
     if q.with_schema {
         let runtimes = if can_admin {
-            skiff_app::views::runtimes::list(&state).await
+            crate::views::runtimes::list(&state).await
         } else {
             Vec::new()
         };
@@ -215,7 +215,7 @@ pub async fn site_detail(
             .site_settings()
             .cert_ready(FsPath::new(&site.root_dir))
     };
-    let summary = skiff_app::views::sites::summary(
+    let summary = crate::views::sites::summary(
         &state,
         &site,
         cert_ready,
@@ -257,17 +257,8 @@ pub async fn site_detail(
             ..Default::default()
         },
     };
-    let backup_view = handlers::sites::backup_view(&state, &domain).await;
-    let backup = SiteBackupInfo {
-        available: state.tasks().is_some(),
-        enabled: backup_view.enabled,
-        task_id: backup_view.task_id,
-        interval: backup_view.interval,
-        time: backup_view.time,
-        last_text: backup_view.last_text,
-        next_text: backup_view.next_text,
-        archives: site_archives(&state, &domain),
-    };
+    let backup =
+        handlers::sites::backup_view(&state, &domain, site_archives(&state, &domain)).await;
     let data = SiteDetailData {
         site: item,
         ssl,
@@ -732,12 +723,12 @@ pub async fn site_new_page(
     Query(q): Query<SiteNewQuery>,
 ) -> Result<Response, ApiError> {
     let runtimes: Vec<serde_json::Value> = if user.can(skiff_model::Permission::Admin) {
-        let views = skiff_app::views::runtimes::list(&state).await;
+        let views = crate::views::runtimes::list(&state).await;
         views
             .iter()
             .filter(|v| v.is_listed())
             .map(|v| {
-                let row = skiff_app::views::runtimes::row(v);
+                let row = crate::views::runtimes::row(v);
                 json!({
                     "id": row.id,
                     "name": row.name,

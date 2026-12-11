@@ -1,14 +1,14 @@
 //! 运行环境扩展清单：`/ui/v1/runtimes/{id}` 抽屉里的可勾选项。
 
-use crate::templates::ExtensionOptionView;
+use crate::handlers::ui::ExtensionItem;
 
 pub(crate) fn extension_options(
     enabled: &[String],
     version: &str,
     image: &str,
-) -> Vec<ExtensionOptionView> {
+) -> Vec<ExtensionItem> {
     let base = skiff_app::sites::runtime_catalog::base_image_of(image);
-    let mut out: Vec<ExtensionOptionView> =
+    let mut out: Vec<ExtensionItem> =
         skiff_app::sites::runtime_catalog::extensions_for(version, base)
             .into_iter()
             .map(|entry| {
@@ -21,7 +21,7 @@ pub(crate) fn extension_options(
                     }
                     _ => String::new(),
                 };
-                ExtensionOptionView {
+                ExtensionItem {
                     key: e.key.to_string(),
                     label: e.label.to_string(),
                     description: e.description.to_string(),
@@ -46,7 +46,7 @@ pub(crate) fn extension_options(
         if skiff_app::sites::runtime_catalog::php_extension(token).is_none()
             && skiff_app::sites::runtime_catalog::parse_pecl_token(token).is_some()
         {
-            out.push(ExtensionOptionView {
+            out.push(ExtensionItem {
                 key: token.clone(),
                 label: skiff_app::sites::runtime_catalog::extension_label(token),
                 description: "通过 PECL 按名字安装".to_string(),
