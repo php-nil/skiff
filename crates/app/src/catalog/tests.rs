@@ -39,6 +39,17 @@ fn index_url() -> String {
     format!("{MIRROR}/channels/stable/index.json")
 }
 
+/// 让插件条目声明的摘要/大小对得上真实载荷：正文多源回退用例必须走到「校验通过」，
+/// 否则 `BLOB_SHA`（全 `a`）的占位摘要会让每个源都判成 `digest`。
+fn index_json_with_pkg(seq: u64, plugin: &str, pkg: &[u8]) -> Vec<u8> {
+    let mut v: serde_json::Value = serde_json::from_slice(&index_json(seq, plugin)).unwrap();
+    let sha = hex::encode(Sha256::digest(pkg));
+    v["plugins"][0]["pkg_sha256"] = serde_json::Value::String(sha.clone());
+    v["plugins"][0]["pkg_url"] = serde_json::Value::String(format!("blobs/sha256/{sha}"));
+    v["plugins"][0]["size"] = serde_json::json!(pkg.len());
+    serde_json::to_vec(&v).unwrap()
+}
+
 fn index_json(seq: u64, plugin: &str) -> Vec<u8> {
     serde_json::to_vec(&serde_json::json!({
         "schema": INDEX_SCHEMA,
@@ -1394,11 +1405,17 @@ fn blob_download_falls_back_to_secondary_mirror() {
     const SECOND: &str = "https://mirror2.example/skiff";
     let fx = Fixture::new();
     let pkg = b"hello".to_vec();
+    let sha = hex::encode(Sha256::digest(&pkg));
     // 目录（含签名）由主源提供；插件条目用相对 pkg_url，正文基址才可换源。
-    fx.serve_signed(1, "com.example.demo", "e-m", "e-i");
+    fx.serve_index(
+        1,
+        index_json_with_pkg(1, "com.example.demo", &pkg),
+        "e-m",
+        "e-i",
+    );
     // 主源没有该 blob（假传输层对未入队地址直接报错），备用源有。
     fx.fake.push(
-        &format!("{SECOND}/blobs/sha256/{BLOB_SHA}"),
+        &format!("{SECOND}/blobs/sha256/{sha}"),
         reply(200, pkg.clone(), None),
     );
     let mut settings = fx.settings();
@@ -1415,11 +1432,11 @@ fn blob_download_falls_back_to_secondary_mirror() {
     assert_eq!(std::fs::read(&dest).unwrap(), pkg);
     let calls: Vec<String> = fx.fake.calls().into_iter().map(|(u, _)| u).collect();
     assert!(
-        calls.contains(&format!("{MIRROR}/blobs/sha256/{BLOB_SHA}")),
+        calls.contains(&format!("{MIRROR}/blobs/sha256/{sha}")),
         "主源必须先被尝试过: {calls:?}"
     );
     assert!(
-        calls.contains(&format!("{SECOND}/blobs/sha256/{BLOB_SHA}")),
+        calls.contains(&format!("{SECOND}/blobs/sha256/{sha}")),
         "备用源必须被尝试过: {calls:?}"
     );
 }
@@ -1442,6 +1459,43 @@ fn blob_download_reports_each_mirror_failure() {
     assert!(err.contains("所有镜像均未取到可用包"), "{err}");
     assert!(err.contains(MIRROR), "必须列出主源原因: {err}");
     assert!(err.contains(SECOND), "必须列出备用源原因: {err}");
+    assert!(!dest.exists(), "失败不留半包: {}", dest.display());
+}
+
+/// 每个源都给错字节时，最终分类仍是 `digest`，不能被压成 `download`：
+/// 前者是「内容不可信」，后者是「网络不通」，运维动作完全不同。
+#[test]
+fn blob_download_keeps_digest_reason_when_all_mirrors_serve_wrong_bytes() {
+    const SECOND: &str = "https://mirror2.example/skiff";
+    let fx = Fixture::new();
+    let pkg = b"hello".to_vec();
+    let sha = hex::encode(Sha256::digest(&pkg));
+    fx.serve_index(
+        1,
+        index_json_with_pkg(1, "com.example.demo", &pkg),
+        "e-m",
+        "e-i",
+    );
+    // 同长度、不同内容：大小校验过，摘要必失败。
+    for base in [MIRROR, SECOND] {
+        fx.fake.push(
+            &format!("{base}/blobs/sha256/{sha}"),
+            reply(200, b"HELLO".to_vec(), None),
+        );
+    }
+    let mut settings = fx.settings();
+    settings.mirrors = vec![MIRROR.into(), SECOND.into()];
+    let svc = fx.service_with(fx.fake.clone(), settings);
+    let package = svc.installable_package("com.example.demo").expect("可安装");
+    let dest = fx.dir.path().join("catalog/demo.wbpkg");
+
+    let err = svc.download_blob(&package, &dest).unwrap_err();
+    assert!(
+        matches!(err, DownloadError::Digest(_)),
+        "两个源都给错字节时必须报 digest（不能退化成 download）: {err:?}"
+    );
+    let text = err.to_string();
+    assert!(text.contains(MIRROR) && text.contains(SECOND), "{text}");
     assert!(!dest.exists(), "失败不留半包: {}", dest.display());
 }
 

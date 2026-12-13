@@ -182,6 +182,10 @@ impl CatalogService {
         let deadline = Instant::now() + fetch::BLOB_TIMEOUT;
         let total = bases.len();
         let mut errors: Vec<String> = Vec::new();
+        // 摘要/大小不符是「这个源给错了内容」，与网络失败同样换下一个源；但**最终分类必须
+        // 保住 `digest`**：它表示「拿到的字节不可信」，退化成 `download` 会让运维去查网络，
+        // 而真正的问题是镜像内容坏/被替换（2026-12-14 用例抓到过这个退化）。
+        let mut digest_hit: Option<String> = None;
         for (idx, base) in bases.iter().enumerate() {
             let left = deadline.saturating_duration_since(Instant::now());
             if left.is_zero() {
@@ -192,14 +196,26 @@ impl CatalogService {
             let url = format!("{base}/{url_path}");
             match self.store_blob(&url, sha, size, dest, budget) {
                 Ok(()) => return Ok(()),
-                // 摘要/大小不符是「这个源给错了内容」，与网络失败同样换下一个源；
-                // 全部失败后原因会原样带出，不会把 ID 校验失败掩盖成网络问题。
-                Err(e) => errors.push(format!("{base}: {e}")),
+                // 本地写盘失败换源也没用：直接透出，别把 io 说成「所有镜像都不行」。
+                Err(e @ DownloadError::Io(_)) => return Err(e),
+                Err(e) => {
+                    if let DownloadError::Digest(m) = &e {
+                        if digest_hit.is_none() {
+                            digest_hit = Some(m.clone());
+                        }
+                    }
+                    errors.push(format!("{base}: {e}"));
+                }
             }
         }
+        let detail = errors.join("；");
+        if let Some(first) = digest_hit {
+            return Err(DownloadError::Digest(format!(
+                "所有镜像的正文都不符合目录声明：{first}（逐源：{detail}）"
+            )));
+        }
         Err(DownloadError::Download(format!(
-            "所有镜像均未取到可用包：{}",
-            errors.join("；")
+            "所有镜像均未取到可用包：{detail}"
         )))
     }
 

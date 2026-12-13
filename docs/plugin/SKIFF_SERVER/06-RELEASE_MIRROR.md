@@ -40,7 +40,8 @@ P3 只做「提示 + 下载 + 摘要校验」，**不执行升级**：不停服�
   `https://host/skiff`（基址形态，原样保留）与 `https://host/skiff.json`（根文档形态，去掉文件名）
   两种写法。`fetch::BLOB_TIMEOUT`（180 s）是**所有候选共享的总预算**，按剩余源数均分
   （`catalog::mirror_budget`）；全部失败时报「所有镜像均未取到可用包：<逐源原因>」。
-  此前只认清单来源的单一基址，备用镜像形同虚设，主源慢就等于下载失败。
+  换源不改变失败分类：全部源都给错字节时仍是 `digest`（本地写盘失败直接透出 `io`，
+  不再挨个源重试）。此前只认清单来源的单一基址，备用镜像形同虚设，主源慢就等于下载失败。
 - 版本与摘要只取自已验证索引：条目必须同时具备 `pkg_sha256` / `pkg_url` / `size`，且
   `pkg_url == blobs/sha256/<sha>`；缺任一或 URL 与摘要不一致按 `digest` 拒绝。
 - 落盘 `<data_dir>/upgrade/incoming/skiff-<version>-<arch>.tar.gz`：先写 `.part`，
