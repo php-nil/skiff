@@ -76,7 +76,7 @@ skiff/
 | `host` | tokio（+ tracing） | `store`、`docker`、`web`、`app`、`plugin` |
 | `fs` | `model`（+ serde / sha2 / 系统调用封装） | `store`、`docker`、`web`、`app` |
 | `sign` | ed25519-dalek、sha2、hex（零 I/O） | `store`、`docker`、`web`、`app` |
-| `app` | `model`、`store`、`identity`、`docker`、`plugin`、`pkgfmt`、`catalog-fmt`、`wire`、`sched`、`fs`、`host`、`sign`（+ `ureq`/`webpki-roots`/`rustls-pemfile`/`ed25519-dalek`：商店目录客户端，本仓唯一出网组件） | `web`、`core` |
+| `app` | `model`、`store`、`identity`、`docker`、`plugin`、`pkgfmt`、`catalog-fmt`、`wire`、`sched`、`fs`、`host`、`sign`（+ `ureq`/`webpki-roots`/`rustls-pemfile`：商店目录客户端，本仓唯一出网组件；`ed25519-dalek` 只在 dev-dependencies 里给验签用例生成临时密钥对，生产验签走 `sign`） | `web`、`core` |
 | `web` | `app`、`model`、`store`、`identity`、`docker`、`plugin`、`pkgfmt` | `core` |
 | `core`(bin) | 以上全部 | — |
 

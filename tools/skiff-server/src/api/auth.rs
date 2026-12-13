@@ -282,9 +282,9 @@ fn verify_signature(
         .map_err(|_| ApiError::unauthorized())
 }
 
-pub fn sha256_hex(bytes: &[u8]) -> String {
-    hex::encode(Sha256::digest(bytes))
-}
+/// 摘要的唯一实现是 `crate::build::sha256_hex`；这里只做路径再导出，
+/// 让 `api::store` 的 `use super::auth::sha256_hex` 保持不变。
+pub use crate::build::sha256_hex;
 
 /// 该 key_id 是否在白名单里登记过（作者或审核者，含 disabled 作者）。
 pub fn key_registered(server: &ApiServer, key_id: &str) -> Result<bool, ApiError> {
