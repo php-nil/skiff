@@ -1383,6 +1383,68 @@ fn v2_root_and_components_build_snapshot_and_download() {
     assert_eq!(std::fs::read(&dest).unwrap(), pkg);
 }
 
+/// 正文下载的多源回退：目录来自源 A，但 A 上没有这个 blob（或传输失败），
+/// 必须自动换成配置里的源 B 取同一份 `blobs/sha256/<hex>`。
+///
+/// 上机依据（2026-12-14）：raw.githubusercontent 对小 JSON 秒回、对 400 KB 插件包
+/// 卡满 180 s。正文若只认「清单来源」那一个基址，备用源再好也用不上——商店安装
+/// 实测耗 3 分 6 秒，且失败时用户只看到一条笼统超时。
+#[test]
+fn blob_download_falls_back_to_secondary_mirror() {
+    const SECOND: &str = "https://mirror2.example/skiff";
+    let fx = Fixture::new();
+    let pkg = b"hello".to_vec();
+    // 目录（含签名）由主源提供；插件条目用相对 pkg_url，正文基址才可换源。
+    fx.serve_signed(1, "com.example.demo", "e-m", "e-i");
+    // 主源没有该 blob（假传输层对未入队地址直接报错），备用源有。
+    fx.fake.push(
+        &format!("{SECOND}/blobs/sha256/{BLOB_SHA}"),
+        reply(200, pkg.clone(), None),
+    );
+    let mut settings = fx.settings();
+    settings.mirrors = vec![MIRROR.into(), SECOND.into()];
+    let svc = fx.service_with(fx.fake.clone(), settings);
+
+    let snap = svc.snapshot(true);
+    assert_eq!(snap.state, CatalogState::Fresh, "{}", snap.message);
+    let package = svc.installable_package("com.example.demo").expect("可安装");
+    let dest = fx.dir.path().join("catalog/demo.wbpkg");
+    svc.download_blob(&package, &dest)
+        .expect("备用源必须能接手");
+
+    assert_eq!(std::fs::read(&dest).unwrap(), pkg);
+    let calls: Vec<String> = fx.fake.calls().into_iter().map(|(u, _)| u).collect();
+    assert!(
+        calls.contains(&format!("{MIRROR}/blobs/sha256/{BLOB_SHA}")),
+        "主源必须先被尝试过: {calls:?}"
+    );
+    assert!(
+        calls.contains(&format!("{SECOND}/blobs/sha256/{BLOB_SHA}")),
+        "备用源必须被尝试过: {calls:?}"
+    );
+}
+
+/// 两个源都没有该正文时：错误里要带上每个源各自的原因，便于定位是「网不通」还是「包被撤」。
+#[test]
+fn blob_download_reports_each_mirror_failure() {
+    const SECOND: &str = "https://mirror2.example/skiff";
+    let fx = Fixture::new();
+    fx.serve_signed(1, "com.example.demo", "e-m", "e-i");
+    let mut settings = fx.settings();
+    settings.mirrors = vec![MIRROR.into(), SECOND.into()];
+    let svc = fx.service_with(fx.fake.clone(), settings);
+
+    let snap = svc.snapshot(true);
+    assert_eq!(snap.state, CatalogState::Fresh, "{}", snap.message);
+    let package = svc.installable_package("com.example.demo").expect("可安装");
+    let dest = fx.dir.path().join("catalog/demo.wbpkg");
+    let err = svc.download_blob(&package, &dest).unwrap_err().to_string();
+    assert!(err.contains("所有镜像均未取到可用包"), "{err}");
+    assert!(err.contains(MIRROR), "必须列出主源原因: {err}");
+    assert!(err.contains(SECOND), "必须列出备用源原因: {err}");
+    assert!(!dest.exists(), "失败不留半包: {}", dest.display());
+}
+
 /// 刷新一个 scope 换根后，其它 scope 的记忆快照必须失效并回读新组件；
 /// 否则先开插件页再刷新 Docker 页，插件页会一直停在旧 seq。
 #[test]

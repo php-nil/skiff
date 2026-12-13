@@ -54,6 +54,17 @@ pub const KIND_PLUGIN_INSTALL: &str = "plugin.install";
 /// 差别只在「一次安装 = 多步骤快照」而「一次命令 = 一条流」。
 pub const KIND_HOST_EXEC: &str = "host.exec";
 
+/// 内核升级包下载作业：下载 → 摘要/大小校验 → 落 `<data_dir>/upgrade/incoming`。
+///
+/// **为什么是作业而不是同步请求**：升级包是 MB~数十 MB 级，而 `/ui/v1` 的非流式
+/// 请求有 30 s 上限（`web::middleware::REQUEST_TIMEOUT`）。同步下载时只要源稍慢，
+/// 用户拿到的是笼统 504，且请求 future 被丢弃后 `spawn_blocking` 仍在跑——审计
+/// 也永远写不出来（2026-12-14 上机实测）。放进作业后：进度可见、审计必落、
+/// 超时语义由下载预算自己给。
+pub const KIND_UPGRADE_DOWNLOAD: &str = "upgrade.download";
+/// 升级包下载作业的目标类型；`target_id` 为目标版本，同版本天然串行。
+pub const TARGET_UPGRADE: &str = "upgrade";
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum JobError {
     /// 同目标已有活跃作业；消息里带 job id 与当前阶段，便于直接提示用户。
@@ -173,10 +184,11 @@ impl Job {
     ///
     /// 插件安装两段都是一次提交即消费（准备段依赖当前目录与网络，安装段依赖
     /// 已暂存的一次性令牌），没有可安全重放的执行器，因此任务中心不提供重试。
+    /// 升级包下载同理：重发一次 = 重新下一遍，交给用户再点一次更清楚。
     pub fn retry_supported(&self) -> bool {
         !matches!(
             self.kind.as_str(),
-            KIND_PLUGIN_PREPARE | KIND_PLUGIN_INSTALL
+            KIND_PLUGIN_PREPARE | KIND_PLUGIN_INSTALL | KIND_UPGRADE_DOWNLOAD
         )
     }
 

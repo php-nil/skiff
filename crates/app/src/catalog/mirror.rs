@@ -716,6 +716,41 @@ fn is_http_url(url: &str) -> bool {
     url.starts_with("http://") || url.starts_with("https://")
 }
 
+/// 镜像配置项 → 包正文（blob）的基址。
+///
+/// 两种镜像形态都要能拼 `blobs/sha256/<hex>`：
+/// - **基址**形态（出厂默认，`…/deploy/mirror`）：原样返回；
+/// - **v2 根文档**形态（`…/deploy/mirror/skiff.json`）：去掉最后一段文件名，
+///   正文与根文档同目录。根文档挂在站点根（`https://host/skiff.json`）时
+///   退化为 `https://host`。
+///
+/// 返回 `None` 表示该项不能当正文源（空串、非 http(s)、去掉目录后无主机）。
+pub fn blob_base(mirror: &str) -> Option<String> {
+    let url = mirror.trim().trim_end_matches('/');
+    if url.is_empty() || !is_http_url(url) {
+        return None;
+    }
+    let path_only = url.split(['?', '#']).next().unwrap_or(url);
+    let is_root_doc = path_only.ends_with(".json");
+    if !is_root_doc {
+        return Some(url.to_string());
+    }
+    // 根文档：去掉 `?query`/`#fragment` 后再截最后一段文件名。
+    let (scheme, rest) = url.split_once("://")?;
+    match rest.rfind('/') {
+        Some(idx) if idx > 0 => {
+            let dir = rest[..idx].trim_end_matches('/');
+            if dir.is_empty() {
+                Some(format!("{scheme}://{rest}"))
+            } else {
+                Some(format!("{scheme}://{dir}"))
+            }
+        }
+        // `https://host/skiff.json`：正文基址就是站点根。
+        _ => Some(format!("{scheme}://{rest}")),
+    }
+}
+
 fn host_of(url: &str) -> Option<String> {
     let rest = url
         .strip_prefix("http://")
@@ -769,6 +804,33 @@ fn is_private_ip(ip: std::net::IpAddr) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn blob_base_covers_base_and_root_doc_forms() {
+        // 基址形态：原样（去尾斜杠）。
+        assert_eq!(
+            blob_base("https://cdn.jsdelivr.net/gh/x/y@main/deploy/mirror/").as_deref(),
+            Some("https://cdn.jsdelivr.net/gh/x/y@main/deploy/mirror")
+        );
+        // v2 根文档形态：正文与根文档同目录。
+        assert_eq!(
+            blob_base("https://host/mirror/skiff.json").as_deref(),
+            Some("https://host/mirror")
+        );
+        // 根文档挂在站点根：正文基址就是站点根。
+        assert_eq!(
+            blob_base("https://host/skiff.json").as_deref(),
+            Some("https://host")
+        );
+        // query / fragment 不影响目录推导。
+        assert_eq!(
+            blob_base("https://host/a/skiff.json?token=1").as_deref(),
+            Some("https://host/a")
+        );
+        // 非 http(s) 与空串不能当正文源。
+        assert_eq!(blob_base(""), None);
+        assert_eq!(blob_base("file:///srv/mirror"), None);
+    }
 
     fn root(seq: u64) -> MirrorRoot {
         MirrorRoot {

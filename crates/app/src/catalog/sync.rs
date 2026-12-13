@@ -11,7 +11,7 @@ use sha2::{Digest, Sha256};
 use tracing::{info, warn};
 
 use super::cache;
-use super::fetch::Conditional;
+use super::fetch::{self, Conditional};
 use super::mirror::{self, Bodies, MirrorRoot};
 use super::model::{Index, Manifest, SignatureFile};
 use super::view::{CatalogScope, CatalogSnapshot, CatalogState};
@@ -102,9 +102,18 @@ fn now_rfc3339() -> String {
 }
 
 impl CatalogService {
-    /// 按条目摘要下载包正文到 `dest`：先写 `<dest>.part`，大小与 sha256 都通过才 rename。
+    /// 按条目摘要下载包正文到 `dest`：大小与 sha256 都通过才原子替换到 `dest`。
     ///
-    /// 任何失败都不留文件（`dest` 与 `.part` 都清掉）——安装链路不允许半装状态。
+    /// 任何失败都不留文件（`dest` 清掉）——安装链路不允许半装状态。
+    ///
+    /// **多源回退**：`base` 是「目录快照的来源镜像」，只代表清单从哪来，不代表正文
+    /// 一定通。相对地址（`blobs/sha256/<hex>`）会把 `base` 排在第一，再按配置顺序
+    /// 补齐其它镜像的正文基址，逐源尝试且**共享** `BLOB_TIMEOUT` 总预算（每源只拿
+    /// `mirror_budget(剩余, 剩余源数)`）——与目录抓取同一口径。
+    /// 2026-12-14 上机实测：raw 对小 JSON 秒回、对 400 KB 包卡满 180 s，单源策略下
+    /// 商店安装要 3 分 6 秒；多源回退让备用源立刻接手。
+    ///
+    /// 绝对包地址不参与回退：它指向哪台主机由条目决定，换镜像等于换文件。
     pub(super) fn download_entry(
         &self,
         base: &str,
@@ -118,16 +127,15 @@ impl CatalogService {
             url_path.ok_or_else(|| DownloadError::Digest("目录条目缺少内容地址".into()))?;
         let size = size.ok_or_else(|| DownloadError::Digest("目录条目缺少字节数".into()))?;
 
-        // v2 条目可以是绝对地址；旧条目的 `blobs/sha256/<sha>` 仍按镜像基址拼接。
-        let url = if url_path.starts_with("http://") || url_path.starts_with("https://") {
+        let result = if url_path.starts_with("http://") || url_path.starts_with("https://") {
             // 绝对包地址与组件地址同一套主机策略：公网镜像不得把正文指到内网。
             mirror::validate_component_url(base, url_path)
                 .map_err(|e| DownloadError::Digest(format!("包地址被拒绝: {e}")))?;
-            url_path.to_string()
+            self.store_blob(url_path, sha, size, dest, fetch::BLOB_TIMEOUT)
         } else {
-            format!("{}/{url_path}", base.trim_end_matches('/'))
+            let bases = self.blob_sources(base);
+            self.store_blob_from_mirrors(&bases, url_path, sha, size, dest)
         };
-        let result = self.store_blob(&url, sha, size, dest);
         if result.is_err() {
             // 失败包必须清掉：暂存目录里的残留会被下次「复用」当已下载。
             if dest.exists() {
@@ -137,16 +145,75 @@ impl CatalogService {
         result
     }
 
+    /// 正文下载的候选基址：目录来源镜像优先，其后是配置里的其它镜像。
+    ///
+    /// 去重按字符串精确比较（同源不同写法只会在极端配置下出现，多试一次无害）。
+    fn blob_sources(&self, base: &str) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        let primary = base.trim_end_matches('/');
+        if !primary.is_empty() {
+            out.push(primary.to_string());
+        }
+        for mirror in &self.settings.mirrors {
+            let Some(candidate) = mirror::blob_base(mirror) else {
+                continue;
+            };
+            if !out.iter().any(|u| u == &candidate) {
+                out.push(candidate);
+            }
+        }
+        out
+    }
+
+    /// 按候选基址顺序下载，共享 `BLOB_TIMEOUT` 总预算；全部失败时把每源原因拼进错误。
+    fn store_blob_from_mirrors(
+        &self,
+        bases: &[String],
+        url_path: &str,
+        sha: &str,
+        size: u64,
+        dest: &std::path::Path,
+    ) -> Result<(), DownloadError> {
+        if bases.is_empty() {
+            return Err(DownloadError::Download(
+                "没有可用的镜像基址（配置里既无基址也无根文档地址）".into(),
+            ));
+        }
+        let deadline = Instant::now() + fetch::BLOB_TIMEOUT;
+        let total = bases.len();
+        let mut errors: Vec<String> = Vec::new();
+        for (idx, base) in bases.iter().enumerate() {
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                errors.push(format!("{base}: 包下载总预算已耗尽"));
+                break;
+            }
+            let budget = super::mirror_budget(left, total - idx);
+            let url = format!("{base}/{url_path}");
+            match self.store_blob(&url, sha, size, dest, budget) {
+                Ok(()) => return Ok(()),
+                // 摘要/大小不符是「这个源给错了内容」，与网络失败同样换下一个源；
+                // 全部失败后原因会原样带出，不会把 ID 校验失败掩盖成网络问题。
+                Err(e) => errors.push(format!("{base}: {e}")),
+            }
+        }
+        Err(DownloadError::Download(format!(
+            "所有镜像均未取到可用包：{}",
+            errors.join("；")
+        )))
+    }
+
     fn store_blob(
         &self,
         url: &str,
         sha: &str,
         size: u64,
         dest: &std::path::Path,
+        budget: std::time::Duration,
     ) -> Result<(), DownloadError> {
         let reply = self
             .transport
-            .get_blob(url)
+            .get_blob_within(url, budget)
             .map_err(|e| DownloadError::Download(format!("下载失败: {e}")))?;
         if reply.status != 200 {
             return Err(DownloadError::Download(format!(

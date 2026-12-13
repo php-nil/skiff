@@ -26,11 +26,21 @@ P3 只做「提示 + 下载 + 摘要校验」，**不执行升级**：不停服�
 
 ### 13.2 手动下载与校验
 
-- 入口：旧表单 `GET /{prefix}/store/upgrades/{version}/download` 继续保留（无 JS 兜底）；
-  `POST /ui/v1/store/upgrades/{version}/download`（仅 `Admin`，写路径先过
-  `x-csrf-token`）保留给内部调用与用例。2026-12-09 起插件市场页面不再渲染内核升级面板，
-  两条入口共用 `store::apply_upgrade_download` 的目录启用/公钥判定、
-  暂存、sha256 校验与 `upgrade.download` 审计，不另起一套业务。
+- 入口：只有 `POST /ui/v1/store/upgrades/{version}/download`（仅 `Admin`，写路径先过
+  `x-csrf-token`）；2026-12-09 起插件市场页面不再渲染内核升级面板，端点保留给内部调用与用例
+  （旧的手写表单 `GET /{prefix}/store/upgrades/{version}/download` 已随面板一并下线）。
+- **下载走作业，不走同步请求**（2026-12-14 上机后改）：入口只做权限/CSRF/开关/公钥四项同步
+  判定，然后提交 `upgrade.download` 作业并立即返回 `{job_id, version, status}`。下载、摘要校验、
+  暂存与 `upgrade.download` 审计都在作业体内完成，进度与终态按 `/ui/v1/jobs/{job_id}` 读。
+  同步下载在实测里站不住：包是 MB~数十 MB 级，而 `/ui/v1` 非流式请求上限 30 s
+  （`web::middleware::REQUEST_TIMEOUT`）——`raw.githubusercontent` 对 404 KB 的插件包要 186 s，
+  升级包只会更慢，用户拿到的是笼统 504，且请求 future 被丢弃后写进 handler 的审计根本走不到。
+- **正文多源回退**（2026-12-14 加）：`pkg_url` 是相对路径（`blobs/sha256/<sha>`）时，基址取自
+  「命中目录的镜像优先，其后按配置补齐」，由 `catalog::mirror::blob_base` 推导——兼容
+  `https://host/skiff`（基址形态，原样保留）与 `https://host/skiff.json`（根文档形态，去掉文件名）
+  两种写法。`fetch::BLOB_TIMEOUT`（180 s）是**所有候选共享的总预算**，按剩余源数均分
+  （`catalog::mirror_budget`）；全部失败时报「所有镜像均未取到可用包：<逐源原因>」。
+  此前只认清单来源的单一基址，备用镜像形同虚设，主源慢就等于下载失败。
 - 版本与摘要只取自已验证索引：条目必须同时具备 `pkg_sha256` / `pkg_url` / `size`，且
   `pkg_url == blobs/sha256/<sha>`；缺任一或 URL 与摘要不一致按 `digest` 拒绝。
 - 落盘 `<data_dir>/upgrade/incoming/skiff-<version>-<arch>.tar.gz`：先写 `.part`，
@@ -61,28 +71,39 @@ P3 只做「提示 + 下载 + 摘要校验」，**不执行升级**：不停服�
 `reason=staged channel=... source=... sha256=... size=... path=... reused=...`。
 失败回商店页提示，页面文案带 `[<reason>]` 前缀，便于与审计对照。
 
+**审计由谁写**：`permission` 与 `no_key` 在 handler 里同步判定并当场落审计（不产生作业）；
+其余原因码都发生在作业体内，由作业结算前落 `fail` 审计，同时把原因码写进作业的
+`error_class`（页面轮询作业即可拿到同一份结论）。HTTP 层因此**只有** 401/403/404/400
+四种同步拒绝，业务失败一律是「200 + 作业终态 failed」——这是作业化的代价，也是它唯一可观测的形态。
+
 ### 13.4 代码落点
 
 - `crates/app/src/catalog/mod.rs`：`UpgradePackage`（门面再导出）；
   `crates/app/src/catalog/service.rs`：`latest_upgrade` / `upgrade_package`
   （只从 `Fresh` 或可用缓存快照取条目）、`download_upgrade`（与插件包共用 `download_entry`，执行体在 `catalog/sync.rs`）。
 - `crates/app/src/commands/upgrade.rs`：`KERNEL_VERSION`、`host_arch`、拒绝分类、
-  暂存路径、已有文件复核、失败清理与 `INCOMING_TTL` 过期清扫。
+  暂存路径、已有文件复核、失败清理与 `INCOMING_TTL` 过期清扫；`start_download_job`
+  提交 `upgrade.download` 作业（审计、`finish_ok` / `finish_err` 都在执行体内）。
+- `crates/app/src/jobs.rs`：`KIND_UPGRADE_DOWNLOAD` / `TARGET_UPGRADE`（同版本天然串行，
+  且不进「可重试」集合——重试等于重下，交给用户重新触发）。
 - `crates/core/src/bootstrap.rs`：启动时清理 `<data_dir>/upgrade/incoming`。
-- `crates/web/src/handlers/store.rs`：商店页「内核升级」面板、下载处理器与
-  `upgrade.download` 审计。
-- `crates/web/src/handlers/ui/store.rs`：升级提示与下载入口（壳页渲染）；无数据时只给空态文案。
+- `crates/web/src/handlers/store.rs`：商店页视图装配与商店安装拒绝审计（内核升级面板与
+  下载处理器已于 2026-12-09 迁出/删除）。
+- `crates/web/src/handlers/ui/store.rs`：`store_upgrade_download` 只做四项同步判定并提交作业，
+  返回 `{job_id, version, status}`；`crates/web/src/handlers/jobs.rs` 提供作业类型与目标的中文标题。
 
 ### 13.5 已覆盖测试
 
 - `crates/app/src/catalog/tests.rs`：无升级数据返回 `None`（安静空态）、按渠道/架构/当前版本
-  选最高条目、当前版本不旧于候选时返回 `None`。
+  选最高条目、当前版本不旧于候选时返回 `None`；正文下载在主源缺 blob 时回退到备用镜像
+  （两个 URL 都被调用）、两源都失败时报「所有镜像均未取到可用包」并列出每个源、不留半包。
+- `crates/app/src/catalog/mirror.rs`：`blob_base` 同时覆盖基址与 `…/skiff.json` 根文档两种写法。
 - `crates/app/src/commands/upgrade.rs`：缺公钥不触网、降级/同版本拒绝、成功暂存并校验、
   二次下载复用不再请求 blob、远端摘要不符不留半包、本地暂存被篡改后丢弃重下、24h TTL
   只清过期暂存且不误删新包。
-- `crates/web/src/handlers/store.rs`：升级面板空态与有可用版本时的下载入口渲染。
 - `crates/web/tests/main_flow/plugins.rs`：viewer 403 并落 `upgrade.download` deny 审计、缺公钥 400
-  并落 `no_key` 审计、无升级数据回商店页并落 `not_found` 审计且无暂存文件。
+  并落 `no_key` 审计；无升级数据时入口返回 200 + `job_id`，作业终态 `failed` 且
+  `error_class=not_found`、审计落 `reason=not_found`、无暂存文件。
 
 ### 13.6 未完成
 

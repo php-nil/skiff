@@ -5,8 +5,13 @@
 //! 渠道 manifest（索引摘要由固定公钥验签），升级包本身不再单独签名
 //! （`docs/plugin/SKIFF_SERVER.md` §9 决策 4）。
 //!
-//! 拒绝原因与商店安装共用一套 `reason=<code>` 口径，由 Web 层落 `upgrade.download`
-//! 审计。任何失败都清理 `.part` 与目标文件，不留下半包。
+//! 拒绝原因与商店安装共用一套 `reason=<code>` 口径，由本模块随作业落
+//! `upgrade.download` 审计。任何失败都清理 `.part` 与目标文件，不留下半包。
+//!
+//! **下载走作业，不走同步请求**：包是 MB~数十 MB 级，`/ui/v1` 非流式请求上限
+//! 30 s（`web::middleware::REQUEST_TIMEOUT`）。同步下载会把「源慢」变成笼统 504，
+//! 且请求 future 丢弃后阻塞任务仍在跑、审计写不出来。作业形态见
+//! [`start_download_job`]。
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -19,7 +24,9 @@ use tracing::info;
 
 use crate::admin_fs::AdminFs;
 use crate::catalog::{CatalogService, DownloadError};
-use crate::commands::incoming;
+use crate::commands::{incoming, Actor};
+use crate::jobs::{self as app_jobs, Job, JobError, JobSubmit};
+use crate::AppState;
 
 /// 当前内核版本：与 `skiff-core` 落 `AppState.version` 的来源一致（workspace 统一版本）。
 pub const KERNEL_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -240,6 +247,105 @@ pub fn download(
         source: package.base,
         reused,
     })
+}
+
+/// 升级包下载的审计动作：成功暂存与各类拒绝都落这一条。
+pub const AUDIT_ACTION: &str = "upgrade.download";
+
+/// 提交一次「下载升级包」作业，返回作业句柄（提交即返回，进度与结果看作业）。
+///
+/// 审计与失败原因都在执行体内落（与 `store::start_prepare_job` 同构）：
+/// 同步请求在 30 s 超时后 future 会被丢弃，写在 handler 里的审计根本走不到。
+pub fn start_download_job(
+    state: &Arc<AppState>,
+    req: UpgradeDownloadRequest,
+    actor: Actor,
+    role: &str,
+) -> Result<Job, JobError> {
+    let version = req
+        .version
+        .clone()
+        .filter(|v| !v.trim().is_empty())
+        .unwrap_or_else(|| "latest".to_string());
+    let job = state.jobs().submit(JobSubmit {
+        kind: app_jobs::KIND_UPGRADE_DOWNLOAD.into(),
+        target_type: app_jobs::TARGET_UPGRADE.into(),
+        target_id: version.clone(),
+        title: format!("下载内核升级包 {version}"),
+        params: serde_json::json!({ "version": version, "arch": req.arch }),
+        created_by: actor.username.clone(),
+        created_by_role: role.to_string(),
+        requester_ip: actor.ip.clone(),
+        // 单次阻塞下载，没有可插入的取消边界；如实标记为不可中断。
+        cancellable: false,
+    })?;
+    let state = Arc::clone(state);
+    let job_id = job.id.clone();
+    tokio::spawn(async move {
+        state
+            .jobs()
+            .set_phase(&job_id, "download", "下载并校验升级包", 40, false);
+        let worker = Arc::clone(&state);
+        let staged = tokio::task::spawn_blocking(move || download(worker.catalog(), &req)).await;
+        match staged {
+            Ok(Ok(staged)) => {
+                state.audit_or_log(
+                    &actor.username,
+                    &actor.ip,
+                    AUDIT_ACTION,
+                    &staged.version,
+                    "ok",
+                    &format!(
+                        "reason=staged channel={} source={} sha256={} size={} path={} reused={}",
+                        staged.channel,
+                        staged.source,
+                        staged.sha256,
+                        staged.size,
+                        staged.path.display(),
+                        staged.reused
+                    ),
+                );
+                state.jobs().finish_ok(
+                    &job_id,
+                    "升级包已暂存并通过摘要校验",
+                    serde_json::json!({
+                        "version": staged.version,
+                        "arch": staged.arch,
+                        "channel": staged.channel,
+                        "source": staged.source,
+                        "sha256": staged.sha256,
+                        "size": staged.size,
+                        "path": staged.path.display().to_string(),
+                        "reused": staged.reused,
+                    }),
+                );
+            }
+            Ok(Err(e)) => {
+                state.audit_or_log(
+                    &actor.username,
+                    &actor.ip,
+                    AUDIT_ACTION,
+                    &version,
+                    "fail",
+                    &format!("reason={} {e}", e.reason()),
+                );
+                state.jobs().finish_err(&job_id, e.reason(), &e.message());
+            }
+            Err(join) => {
+                let detail = format!("下载任务异常终止：{join}");
+                state.audit_or_log(
+                    &actor.username,
+                    &actor.ip,
+                    AUDIT_ACTION,
+                    &version,
+                    "fail",
+                    &format!("reason=internal {detail}"),
+                );
+                state.jobs().finish_err(&job_id, "internal", &detail);
+            }
+        }
+    });
+    Ok(job)
 }
 
 /// 复核磁盘上已有暂存包的大小与 sha256；任一不符都视为不可用。

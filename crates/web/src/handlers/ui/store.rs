@@ -181,46 +181,63 @@ pub async fn store_install(
     Ok(resp)
 }
 
-/// `POST /ui/v1/store/upgrades/{version}/download`：下载升级包到本地暂存并校验。
+/// `POST /ui/v1/store/upgrades/{version}/download`：提交「下载升级包」作业，返回 `job_id`。
 ///
-/// 仅管理员，写路径先过 `x-csrf-token`；业务与旧表单入口共用
-/// `store::apply_upgrade_download`（同一公钥校验、暂存、sha256 与 `upgrade.download` 审计）。
+/// 仅管理员，写路径先过 `x-csrf-token`。**提交即返回**：下载、摘要校验与
+/// `upgrade.download` 审计都在 `upgrade.download` 作业里完成，页面按
+/// `/ui/v1/jobs/{id}` 轮询进度与结果（2026-12-14 起；此前是同步下载，
+/// 包稍大就撞 30 s 请求超时变成笼统 504，审计也写不出来）。
 pub async fn store_upgrade_download(
     State(state): State<Arc<AppState>>,
     UiAuthUser(user): UiAuthUser,
     Path(version): Path<String>,
     parts: Parts,
 ) -> Result<Response, ApiError> {
+    // 权限与 CSRF 分开判：拒绝原因要落对应的 deny 审计（升级包下载是敏感动作）。
+    if let Err(e) = guard::action(&user, act::SETTINGS_UPGRADE_DOWNLOAD) {
+        let ip = handlers::client_ip(&state, &parts);
+        handlers::store::audit(&state, &user, &ip, &version, "deny", "reason=permission");
+        return Err(e);
+    }
     guard::csrf(&state, &user, &parts)?;
     let ip = handlers::client_ip(&state, &parts);
-    // 权限检查 + 审计落在 apply_upgrade_download 内，handler 不做重复拦截
-    // （否则 deny 审计永远走不到）。
-    let outcome = handlers::store::apply_upgrade_download(&state, &user, &ip, &version)
-        .await
-        .map_err(ApiError)?;
-    match outcome {
-        handlers::store::UpgradeDownloadOutcome::Staged(staged) => {
-            let mut resp = Json(json!({
-                "data": {
-                    "version": staged.version,
-                    "arch": staged.arch,
-                    "channel": staged.channel,
-                    "source": staged.source,
-                    "sha256": staged.sha256,
-                    "size": staged.size,
-                    "path": staged.path.display().to_string(),
-                    "reused": staged.reused,
-                }
-            }))
-            .into_response();
-            resp.headers_mut()
-                .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
-            Ok(resp)
-        }
-        handlers::store::UpgradeDownloadOutcome::Failed(message) => {
-            Err(ApiError(AppError::BadRequest(message)))
-        }
+    // 目录关闭 / 未配公钥属配置错误：同步拒绝比「提交一个必失败的作业」更好读。
+    if !state.cfg.catalog.enabled {
+        return Err(ApiError(AppError::NotFound("商店目录未启用".into())));
     }
+    if state.cfg.catalog.public_key_hex().is_none() {
+        handlers::store::audit(&state, &user, &ip, &version, "deny", "reason=no_key");
+        return Err(ApiError(AppError::BadRequest(
+            "未配置固定 Ed25519 公钥，不提供升级下载".into(),
+        )));
+    }
+
+    let req = skiff_app::commands::upgrade::UpgradeDownloadRequest {
+        version: Some(version.clone()),
+        arch: skiff_app::commands::upgrade::host_arch().to_string(),
+        current: skiff_app::commands::upgrade::KERNEL_VERSION.to_string(),
+        data_dir: state.cfg.data_dir.clone(),
+        admin_fs: state.admin_fs_arc(),
+    };
+    let actor = handlers::audit_actor(&state, &user, &parts);
+    let job = skiff_app::commands::upgrade::start_download_job(
+        &state,
+        req,
+        actor,
+        user.user.role.as_str(),
+    )
+    .map_err(|e| ApiError(e.into()))?;
+    let mut resp = Json(json!({
+        "data": {
+            "job_id": job.id,
+            "version": version,
+            "status": job.status.as_str(),
+        }
+    }))
+    .into_response();
+    resp.headers_mut()
+        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    Ok(resp)
 }
 
 pub(super) fn router() -> Router<Arc<AppState>> {

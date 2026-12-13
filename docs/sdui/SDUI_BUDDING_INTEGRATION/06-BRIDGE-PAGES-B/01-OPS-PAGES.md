@@ -151,18 +151,18 @@
 
 ### 5.15 商店（第八批）
 
-- `GET /{p}/plugins/store` 与 `GET /{p}/docker/store` 交付 budding 壳页；旧 SSR 商店页已删除（2026-11-18）。插件页只展示插件 + 内核升级通道，Docker 页只展示应用模板；两端各自读 `/ui/v1/store` 渲染。
-- `GET /ui/v1/store?scope=plugins|docker_apps&q=&category=&page=&refresh=1` 与旧页面共用 `store::load_view`：同一目录快照、同一可安装版本判定与升级提示；插件页按 `plugins`（+`kernel_upgrades`）取数，Docker 页只取 `docker_apps`。
+- `GET /{p}/plugins/store` 与 `GET /{p}/docker/store` 交付 budding 壳页；旧 SSR 商店页已删除（2026-11-18）。两端各自读 `/ui/v1/store` 渲染：插件页取 `plugins`、Docker 页取 `docker_apps`；内核升级面板已于 2026-12-09 从插件页撤下（点击率低，与「只做插件/应用模板」的分区口径不符）。
+- `GET /ui/v1/store?scope=plugins|docker_apps&q=&category=&page=&refresh=1` 与旧页面共用 `store::load_view`：同一目录快照、同一可安装版本判定。
 - 安装分两段任务（任务中心作业，`target_type=plugin`）：
   1. `POST /ui/v1/store/plugins/{id}/install` → 提交 `plugin.prepare` 作业并立即返回 `{job_id}`；作业内调用 `store::prepare`（下载、摘要/大小、验签、版本与降级校验），成功结果带权限确认数据；审计动作与旧链路一致（`store.install`）。
   2. `POST /ui/v1/plugins/confirm` → 同步校验令牌/信任/兼容性后提交 `plugin.install` 作业并返回 `{job_id}`；作业内执行安装、授权落库与暂存包清理（`plugin.install` 审计）。
 - 进度：页面提交后轮询 `GET /ui/v1/plugins/install/{job_id}`（准备/安装两段共用），按 `status` 展示进行中/失败原因；成功时准备段读 `result.confirmation` 渲染确认页，安装段读 `result.id` 并跳转 `redirect_to`。
 - 骨架：`GET /ui/v1/store?schema=true` 由 `handlers/ui/store_page.rs` 产出（单分区表格 + 搜索/分类/分页 + 插件页升级通道），壳脚本只 fetch；`storeSchema` / `storeItemTable` 已删。安装动作留在脚本（`skiffStoreInstall` → `skiffStoreConfirm` 两步串行，第二步依赖第一步回传的一次性 token）。
-- 升级包下载（第二十五批）：`POST /ui/v1/store/upgrades/{version}/download`（Admin + `x-csrf-token`）走 `store::apply_upgrade_download`——同一目录启用/公钥判定、同一暂存与 sha256 校验、同一 `upgrade.download` 审计；成功返回 `{version,arch,channel,source,sha256,size,path,reused}`。商店页在 `upgrade.can_download` 时给出原生下载按钮，不再跳旧页。
+- 升级包下载：`POST /ui/v1/store/upgrades/{version}/download`（Admin + `x-csrf-token`）只做目录启用/公钥判定后提交 `upgrade.download` 作业，返回 `{job_id, version, status}`；下载、摘要校验、暂存与 `upgrade.download` 审计都在作业内完成，页面按 `/ui/v1/jobs/{job_id}` 轮询。2026-12-09 起商店页已不渲染内核升级面板（`data.upgrade` 不再下发），端点保留给内部调用与用例。
 
 **字段表（冻结，只增不改）**
 
-`GET /ui/v1/store` → `{ "data": { state, message, channel, seq, fetched_at, source, allow_unsigned, key_configured, can_install, scope, q, cat, categories[], page, pages, total, sections[], upgrade } }`
+`GET /ui/v1/store` → `{ "data": { state, message, channel, seq, fetched_at, source, allow_unsigned, key_configured, can_install, scope, q, cat, categories[], page, pages, total, sections[] } }`
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
@@ -178,7 +178,8 @@
 | `total` | number | 当前过滤条件下的条目数 |
 | `sections[]` | array | `{title, hint, installable, items[]}`；插件页为「插件」，Docker 页为「应用模板」 |
 | `sections[].items[]` | array | `{name, display_name, version, version_count, versions, categories, source, updated_at, compatibility, note, warn, installable, action, install_note}` |
-| `upgrade` | object | `{current, arch, available, channel, min_from, changelog_url, note, can_download}` |
+
+`POST /ui/v1/store/upgrades/{version}/download` → `{ "data": { job_id, version, status } }`（作业类型 `upgrade.download`，见 [SKIFF_SERVER §13](../../plugin/SKIFF_SERVER/06-RELEASE_MIRROR.md)；`data.upgrade` 已于 2026-12-09 从商店页撤下，本端点暂无页面入口）
 
 `POST /ui/v1/store/plugins/{id}/install` body `{version?}` → `{ "data": { job_id, id, status } }`
 

@@ -44,6 +44,7 @@ fn kind_label(kind: &str) -> &'static str {
         "web.install" => "Web 服务安装",
         skiff_app::jobs::KIND_PLUGIN_PREPARE => "插件安装准备",
         skiff_app::jobs::KIND_PLUGIN_INSTALL => "插件安装",
+        skiff_app::jobs::KIND_UPGRADE_DOWNLOAD => "内核升级包下载",
         skiff_app::jobs::KIND_HOST_EXEC => "宿主命令执行",
         _ => "异步任务",
     }
@@ -71,6 +72,7 @@ fn target_label(job: &Job) -> String {
         ("site", _) => format!("站点 · {name}"),
         ("web_env", _) => "Web 服务".to_string(),
         ("plugin", _) => format!("插件 · {name}"),
+        ("upgrade", _) => format!("内核升级包 · {name}"),
         // 命令执行的 target_id 由发起方决定：插件提交时是插件 id，内核计划任务是
         // 任务 id（`params.origin=sched`）。两者必须分开显示——否则一次「站点备份」
         // 会被念成「插件 · builtin:site-backup:example.com」，排障时先认错对象。

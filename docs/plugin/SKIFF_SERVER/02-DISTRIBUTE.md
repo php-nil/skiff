@@ -9,7 +9,7 @@
 ### 4.1 静态目录与 URL
 
 - 一份产物 = `channels/` + `blobs/` + `schema/` 的纯目录；静态服务器、CDN、对象存储均可直接托管。
-- 客户端只依赖一种拼接：`base_url + "/channels/" + channel + "/manifest.json"`；`pkg_url` 一律相对路径，由客户端基于同一 `base_url` 解析（防镜像拼接错误）。`skiff-server serve` 另提供 `base_url + "/" + channel + "/manifest.json"` 短别名，两者等价（§16.2）。
+- 客户端只依赖一种拼接：`base_url + "/channels/" + channel + "/manifest.json"`；`pkg_url` 一律相对路径，由客户端基于镜像基址解析（防镜像拼接错误）——基址取「命中这份清单的镜像」优先，其后按配置补齐（`catalog::mirror::blob_base` 兼容 `https://host/skiff` 与 `https://host/skiff.json` 两种写法）。`skiff-server serve` 另提供 `base_url + "/" + channel + "/manifest.json"` 短别名，两者等价（§16.2）。
 - 产物不带入口页与目录索引；`blobs/` 不开启目录列表（不列即不可枚举）。
 
 ### 4.2 HTTP 语义
@@ -45,6 +45,10 @@
   立即重试，成功一次即清零该镜像的失败计数。退避状态在进程内，重启清零。
 - 各镜像 `seq` 允许不同步：客户端取**验签通过**的清单，不要求镜像之间一致；`seq` 仍只与本地
   已见最大值比较（防回滚），不跨镜像比较。
+- **正文（blob）与清单共用同一套回落**（2026-12-14 补）：相对 `pkg_url` 先按命中清单的镜像
+  取，失败再按配置顺序换源；`fetch::BLOB_TIMEOUT`（180 s）是所有候选**共享的总预算**，同样按
+  剩余源数均分（`catalog::mirror_budget`）。此前正文只认清单来源一个基址，备用镜像对包下载
+  形同虚设——清单验签能回落、包拿不到就整单失败。
 - 镜像健康只决定「本次是否可用」，不改变信任：任何镜像返回的数据都必须通过签名与摘要校验。
 
 ### 4.5 离线与内网

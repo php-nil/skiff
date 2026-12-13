@@ -15,7 +15,12 @@ pub const MAX_BODY_BYTES: u64 = 8 * 1024 * 1024;
 pub const MAX_BLOB_BYTES: u64 = 128 * 1024 * 1024;
 /// 单次建连超时。ureq 默认 30 秒，镜像被静默丢包时会拖满整个页面预算，必须单独收紧。
 pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
-/// 包正文下载的单次超时：MB 级文件在慢链路上需要比 JSON 更宽的预算。
+/// 包正文下载的**总**预算：MB 级文件在慢链路上需要比 JSON 更宽的预算。
+///
+/// 这是「全部候选镜像共享」的上限，不是单源上限——单源只拿
+/// `mirror_budget(剩余, 剩余源数)` 那一份，首源静默丢包时备用源仍有一次机会
+/// （与目录抓取同一口径，2026-12-14 上机实测：raw 对小 JSON 秒回、对 400 KB 包
+/// 卡满 180 s，单源策略下商店安装要 3 分 6 秒且无回退）。
 pub const BLOB_TIMEOUT: Duration = Duration::from_secs(180);
 
 #[derive(Debug, Clone, Default)]
@@ -48,9 +53,12 @@ pub trait Transport: Send + Sync {
         self.get(url, cond)
     }
 
-    /// 二进制 blob 下载（安装链路用）。目录 JSON 的 8MiB 上限装不下插件包，
+    /// 二进制 blob 下载（安装与升级链路用）。目录 JSON 的 8MiB 上限装不下插件包，
     /// 因此单独放宽；假传输层无需覆写，默认复用 `get`。
-    fn get_blob(&self, url: &str) -> Result<HttpReply, String> {
+    ///
+    /// `budget` 是**本次尝试**的预算（调用方按剩余源数均分后传入）。真实实现把它
+    /// 再夹到 `BLOB_TIMEOUT` 之内，保证多源回退的总时长可控。
+    fn get_blob_within(&self, url: &str, _budget: Duration) -> Result<HttpReply, String> {
         self.get(url, &Conditional::default())
     }
 }
@@ -158,17 +166,27 @@ impl Transport for UreqTransport {
         self.call(req, MAX_BODY_BYTES)
     }
 
-    fn get_blob(&self, url: &str) -> Result<HttpReply, String> {
+    fn get_blob_within(&self, url: &str, budget: Duration) -> Result<HttpReply, String> {
         // 包正文是 MB 级：沿用 JSON 的 10s 总超时会在慢链路（或 raw.githubusercontent
-        // 限速）上稳定失败。给 blob 单独放宽超时，并对传输层错误重试一次。
+        // 限速）上稳定失败，所以这里**不**受 `self.total` 约束，只受 `BLOB_TIMEOUT`
+        // 与调用方给的本次预算约束。
+        let mut left = budget.min(BLOB_TIMEOUT);
+        if left.is_zero() {
+            return Err("包下载预算已耗尽".into());
+        }
         let mut last = String::new();
         for attempt in 0..2 {
-            match self.call(self.agent.get(url).timeout(BLOB_TIMEOUT), MAX_BLOB_BYTES) {
+            match self.call(self.agent.get(url).timeout(left), MAX_BLOB_BYTES) {
                 Ok(reply) => return Ok(reply),
                 Err(e) => {
                     last = e;
                     if attempt == 0 {
                         std::thread::sleep(Duration::from_millis(500));
+                        // 重试只花剩下的预算：首源静默丢包时不能把备用源的时间也吞掉。
+                        left = left.saturating_sub(Duration::from_millis(500));
+                        if left < Duration::from_secs(1) {
+                            break;
+                        }
                     }
                 }
             }

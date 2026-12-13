@@ -295,7 +295,8 @@ async fn upgrade_download_requires_configured_key() {
     );
 }
 
-/// 渠道没有升级数据时安静拒绝：落 `not_found` 审计、按输入错误拒绝、不留暂存目录文件。
+/// 渠道没有升级数据时安静拒绝：提交即返回 `job_id`，失败在作业里落 `not_found`
+/// 审计并给出可读原因，且不留暂存目录文件。
 #[tokio::test]
 async fn upgrade_download_without_catalog_data_is_not_found() {
     let key = skiff_pkgfmt::SigningKey::generate();
@@ -331,14 +332,32 @@ async fn upgrade_download_without_catalog_data_is_not_found() {
         .unwrap();
     assert_eq!(
         resp.status(),
-        StatusCode::BAD_REQUEST,
-        "无升级数据必须按输入错误拒绝"
+        StatusCode::OK,
+        "下载入口提交作业即返回，不再同步等下载"
     );
     let text = body_text(resp).await;
-    assert!(!text.is_empty(), "失败必须给出可读原因");
+    let v: serde_json::Value = serde_json::from_str(&text).unwrap();
+    let job_id = v["data"]["job_id"]
+        .as_str()
+        .expect("下载入口必须返回 job_id")
+        .to_string();
+
+    let job = wait_job(&h.state, &job_id).await;
+    assert_eq!(
+        job.status,
+        skiff_app::jobs::JobStatus::Failed,
+        "无升级数据必须让作业失败: {job:?}"
+    );
+    assert_eq!(job.kind, "upgrade.download");
+    assert_eq!(job.error_class.as_deref(), Some("not_found"), "{job:?}");
+    assert!(
+        job.error_detail.as_deref().unwrap_or("").contains("0.2.0"),
+        "失败必须给出可读原因: {job:?}"
+    );
     let audit = h.state.db().recent_audit(10).unwrap();
     assert!(
         audit.iter().any(|e| e.action == "upgrade.download"
+            && e.target == "0.2.0"
             && e.result == "fail"
             && e.detail.contains("reason=not_found")),
         "无升级数据必须落 not_found 审计: {audit:?}"
@@ -952,7 +971,8 @@ async fn ui_store_keeps_auth_and_frozen_fields() {
     assert!(data.get("upgrade").is_none());
 }
 
-/// 升级包下载：未认证 401、缺 CSRF 403、viewer 403；管理员在目录无数据时不假成功。
+/// 升级包下载：未认证 401、缺 CSRF 403、viewer 403；管理员提交后作业终态为
+/// `not_found`（目录无数据不假成功）。
 #[tokio::test]
 async fn ui_store_upgrade_download_requires_csrf_and_admin() {
     // 目录未启用时也先按未认证处理，不泄露目录状态。
@@ -999,7 +1019,8 @@ async fn ui_store_upgrade_download_requires_csrf_and_admin() {
     let v: serde_json::Value = serde_json::from_str(&text).unwrap();
     assert_eq!(v["error"]["code"], "auth.forbidden");
 
-    // 管理员但目录没有任何条目：400 明确拒绝，不假成功。
+    // 管理员但目录没有任何条目：入口接受提交（200 + job_id），失败落在作业里，
+    // 不假成功——终态必须是 `not_found`，而不是静默的「已下载」。
     // （「无可信公钥」拒绝由 `upgrade_download_requires_configured_key` 覆盖，
     //   出厂已内置官方公钥，那条路径只能靠显式构造空公钥的配置触发。）
     let (status, text) = post_ui_json(
@@ -1010,8 +1031,16 @@ async fn ui_store_upgrade_download_requires_csrf_and_admin() {
         &serde_json::json!({}),
     )
     .await;
-    assert_eq!(status, StatusCode::BAD_REQUEST, "{text}");
-    assert!(text.contains("升级条目"), "{text}");
+    assert_eq!(status, StatusCode::OK, "{text}");
+    let v: serde_json::Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(v["data"]["version"], "0.2.0", "{text}");
+    let job_id = v["data"]["job_id"]
+        .as_str()
+        .expect("下载入口必须返回 job_id")
+        .to_string();
+    let job = wait_job(&h.state, &job_id).await;
+    assert_eq!(job.status, skiff_app::jobs::JobStatus::Failed, "{job:?}");
+    assert_eq!(job.error_class.as_deref(), Some("not_found"), "{job:?}");
 }
 
 /// 商店安装与确认：CSRF、PluginManage 权限和确认令牌校验都复用旧链路。

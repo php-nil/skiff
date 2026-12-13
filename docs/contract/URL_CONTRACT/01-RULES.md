@@ -118,7 +118,7 @@
 | `probe` / `clone` / `publish` / `unbind` | 探测/克隆/发布端口/解绑站点 | `POST /ui/v1/runtimes/{id}/probe\|clone\|publish`、`/ui/v1/runtimes/{id}/sites/{domain}/unbind` |
 | `batch` | 批量操作（参数在 body） | `POST /ui/v1/sites/batch` |
 | `scan` / `set` | 用量扫描/设置上限（fs 配额专用） | `POST /ui/v1/files/quotas/scan\|set` |
-| `download` | 下载产物到暂存 | 只读下载走 GET：`GET /ui/v1/files/download?path=`；升级包落暂存并记审计，故为 `POST /ui/v1/store/upgrades/{version}/download` |
+| `download` | 下载产物到暂存 | 只读下载走 GET：`GET /ui/v1/files/download?path=`；升级包落暂存并记审计，故为 `POST /ui/v1/store/upgrades/{version}/download`（提交 `upgrade.download` 作业后返回 `job_id`） |
 
 ### 5.3 通配动作（仅允许已有白名单）
 
