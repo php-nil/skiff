@@ -15,7 +15,9 @@ use crate::views::store::StoreRow;
 use skiff_app::{AppState, CurrentUser};
 
 /// 商店安装的审计动作：权限拒绝落这一条（成功/失败由 `plugin.prepare` 作业落）。
-const AUDIT_ACTION: &str = "store.install";
+pub(crate) const AUDIT_ACTION: &str = "store.install";
+/// 内核升级包下载的审计动作：入口侧的权限/公钥拒绝落这一条（其余原因由作业落）。
+pub(crate) const AUDIT_UPGRADE: &str = "upgrade.download";
 
 /// 商店只读视图：`/ui/v1/store` 的数据装配。
 pub(crate) struct StoreView {
@@ -54,16 +56,10 @@ pub(crate) fn audit(
     state: &AppState,
     user: &CurrentUser,
     ip: &str,
+    action: &str,
     target: &str,
     result: &str,
     detail: &str,
 ) {
-    state.audit_or_log(
-        &user.user.username,
-        ip,
-        AUDIT_ACTION,
-        target,
-        result,
-        detail,
-    );
+    state.audit_or_log(&user.user.username, ip, action, target, result, detail);
 }

@@ -142,7 +142,15 @@ pub async fn store_install(
 ) -> Result<Response, ApiError> {
     let ip = handlers::client_ip(&state, &parts);
     if let Err(e) = guard::action(&user, act::PLUGIN_INSTALL) {
-        handlers::store::audit(&state, &user, &ip, &id, "deny", "reason=permission");
+        handlers::store::audit(
+            &state,
+            &user,
+            &ip,
+            handlers::store::AUDIT_ACTION,
+            &id,
+            "deny",
+            "reason=permission",
+        );
         return Err(e);
     }
     guard::csrf(&state, &user, &parts)?;
@@ -150,7 +158,15 @@ pub async fn store_install(
         return Err(ApiError(AppError::NotFound("商店目录未启用".into())));
     }
     if state.cfg.catalog.public_key_hex().is_none() {
-        handlers::store::audit(&state, &user, &ip, &id, "deny", "reason=no_key");
+        handlers::store::audit(
+            &state,
+            &user,
+            &ip,
+            handlers::store::AUDIT_ACTION,
+            &id,
+            "deny",
+            "reason=no_key",
+        );
         return Err(ApiError(AppError::BadRequest(
             "未配置固定 Ed25519 公钥，不提供商店安装".into(),
         )));
@@ -196,7 +212,15 @@ pub async fn store_upgrade_download(
     // 权限与 CSRF 分开判：拒绝原因要落对应的 deny 审计（升级包下载是敏感动作）。
     if let Err(e) = guard::action(&user, act::SETTINGS_UPGRADE_DOWNLOAD) {
         let ip = handlers::client_ip(&state, &parts);
-        handlers::store::audit(&state, &user, &ip, &version, "deny", "reason=permission");
+        handlers::store::audit(
+            &state,
+            &user,
+            &ip,
+            handlers::store::AUDIT_UPGRADE,
+            &version,
+            "deny",
+            "reason=permission",
+        );
         return Err(e);
     }
     guard::csrf(&state, &user, &parts)?;
@@ -206,7 +230,15 @@ pub async fn store_upgrade_download(
         return Err(ApiError(AppError::NotFound("商店目录未启用".into())));
     }
     if state.cfg.catalog.public_key_hex().is_none() {
-        handlers::store::audit(&state, &user, &ip, &version, "deny", "reason=no_key");
+        handlers::store::audit(
+            &state,
+            &user,
+            &ip,
+            handlers::store::AUDIT_UPGRADE,
+            &version,
+            "deny",
+            "reason=no_key",
+        );
         return Err(ApiError(AppError::BadRequest(
             "未配置固定 Ed25519 公钥，不提供升级下载".into(),
         )));
