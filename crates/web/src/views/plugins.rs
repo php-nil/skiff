@@ -70,6 +70,7 @@ pub fn plugin_row(
             let mut note = state
                 .catalog()
                 .cached_takedown(&p.id, &p.version)
+                .map(|t| crate::labels::takedown_notice(&t))
                 .unwrap_or_default();
             if !note.is_empty() {
                 match state.catalog().cached_installable_version(&p.id) {

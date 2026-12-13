@@ -23,15 +23,11 @@ pub(super) fn action(user: &CurrentUser, action: Action) -> Result<(), ApiError>
         .map_err(ApiError)
 }
 
-/// 直接按权限矩阵判定（插件管理、管理员等无独立动作的入口）。
-pub(super) fn permission(
-    user: &CurrentUser,
-    permission: skiff_model::Permission,
-) -> Result<(), ApiError> {
-    crate::handlers::require_permission(user, permission).map_err(ApiError)
-}
-
 /// 常见写入口：动作权限 → CSRF。
+///
+/// 写路径的默认选择；读端点用 [`action`]。两者都查动作注册表，`/ui/v1` 因而没有
+/// 任何按权限直判的旁路——读端点缺动作就补一条读动作（`RUNTIME_READ` / `WEB_READ`），
+/// 不要重新引入 `authorize_for` 这类封装。
 pub(super) fn write(
     state: &AppState,
     user: &CurrentUser,

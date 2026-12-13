@@ -16,7 +16,7 @@ pub async fn audit(
     UiAuthUser(user): UiAuthUser,
     Query(q): Query<AuditQuery>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    guard::permission(&user, skiff_model::Permission::AuditRead)?;
+    guard::action(&user, act::AUDIT_READ)?;
     let keyword = q.q.as_deref().unwrap_or("").trim().to_string();
     let category = q.cat.as_deref().and_then(skiff_model::AuditCategory::parse);
     let category_key = category.map(|c| c.key()).unwrap_or("");

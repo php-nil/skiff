@@ -21,8 +21,8 @@ use super::mirror::{self, Bodies};
 use super::model::{Index, SignatureFile};
 use super::sync::Failure;
 use super::view::{
-    entries_of, installable_version_in, installable_versions, takedown_note, version_cmp,
-    CatalogScope, CatalogSnapshot, CatalogState,
+    entries_of, installable_version_in, installable_versions, takedown_of, version_cmp,
+    CatalogScope, CatalogSnapshot, CatalogState, Takedown,
 };
 use super::{
     CatalogSettings, DownloadError, PluginPackage, UpgradePackage, DEFAULT_TTL, FAILURE_TTL,
@@ -299,11 +299,12 @@ impl CatalogService {
         installable_version_in(&self.cached_index()?, id)
     }
 
-    /// 已安装插件在**不联网**前提下的撤包提示：只读内存快照或本地缓存。
+    /// 已装版本的撤包事实：只读内存快照或本地缓存，不联网。
     ///
     /// 页面用它给「已安装但已被撤包/吊销」的插件加一条提示；离线、无镜像、
     /// 目录未刷新时同样可用，因为信息来自上次验签通过的签名索引。
-    pub fn cached_takedown(&self, id: &str, version: &str) -> Option<String> {
+    /// 返回事实本身（[`Takedown`]），措辞由 `web` 决定。
+    pub fn cached_takedown(&self, id: &str, version: &str) -> Option<Takedown> {
         if !self.settings.enabled {
             return None;
         }
@@ -312,10 +313,10 @@ impl CatalogService {
                 .get(&CatalogScope::Plugins)
                 .and_then(|m| m.index.as_ref())
             {
-                return takedown_note(index, id, version);
+                return takedown_of(index, id, version);
             }
         }
-        takedown_note(&self.cached_index()?, id, version)
+        takedown_of(&self.cached_index()?, id, version)
     }
 
     /// 在已验证快照里找指定版本、当前架构的内核升级条目。

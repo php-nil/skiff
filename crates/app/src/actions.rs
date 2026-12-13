@@ -10,14 +10,23 @@
 //!   动作 × 角色矩阵与 `RoleExt::can` 一致。
 //!
 //! 这里**只有声明**：不做 I/O、不调用命令、不渲染。**不登记「哪条命令服务这个动作」**：
-//! 设置 / Web / 作业三组的实现在 handler 里、没有命令层，硬填一列字符串只会变成假声明
-//! 与两张自说自话的清单；真要做按名字分发时，按资源组做「类型 → 函数」的编译期绑定。
+//! 设置 / Web（nginx）/ 文件三组的实现在 handler 里、没有命令层（作业组**有**
+//! `commands::job`，2026-12-12 核实并更正了本注释原先把它算进「无命令层」的错误），
+//! 硬填一列字符串只会变成假声明与两张自说自话的清单；真要做按名字分发时，
+//! 按资源组做「类型 → 函数」的编译期绑定。
 //!
-//! **勿按「死代码」处理**：容器/镜像/网络/卷/Compose（16 条）与插件（5 条）
-//! 目前**运行期没有调用方**——容器动作走 `policy.check` + `Verb`，插件写路径走
-//! `PluginManagerUser` 提取器。它们留在表里是为了让「动作 × 权限」与
-//! `Verb::permission` 的交叉校验继续成立；新增 Docker/插件动作仍应先在此登记，
-//! 再补对应的 `Verb`/提取器映射与单测。
+//! **鉴权入口唯一，例外只有两类**：`/ui/v1` 的写入口全部走
+//! `guard::write(.., act::X)`、读端点全部走 `guard::action(.., act::X)`，两者都经
+//! `authz::authorize` 查表（2026-12-13 收口：13 处写入口 + 9 处读端点；读端点同样
+//! 登记动作——`RUNTIME_READ` / `WEB_READ` 就是为此新增的，别再退回按权限直判）。
+//! 例外一：容器/镜像/网络/卷/Compose 的端点改走 `policy.check` + `Verb`，不查本表——
+//! 它们留在表里是为了让「动作 × 权限」与 `Verb::permission` 的交叉校验
+//! （`docker_actions_match_verb_permission`）继续成立，删掉就失去这层校验。
+//! 例外二：`PLUGIN_RPC` 由 `PluginManagerUser` 提取器守门（含 loopback CLI 旁路），
+//! 不经过 `guard`；注册表这一档必须与提取器同口径，由 `authz` 用例锁定。
+//!
+//! 新增动作一律先在此登记，再补对应的 `Verb`/提取器映射与单测；登记后没有生产调用方
+//! 才算可疑，而不是反过来「先写端点再补表」。
 
 use std::fmt;
 
@@ -39,6 +48,7 @@ pub enum Resource {
     Settings,
     Web,
     Job,
+    Audit,
 }
 
 impl Resource {
@@ -57,6 +67,7 @@ impl Resource {
             Resource::Settings => "settings",
             Resource::Web => "web",
             Resource::Job => "job",
+            Resource::Audit => "audit",
         }
     }
 }
@@ -142,6 +153,9 @@ action_table! {
     SITE_SET_POLICY = "site.set_policy": Site, Some(Permission::Admin), false;
 
     // ---- 运行环境（Admin：安装、克隆、扩缩、配置、扩展、探测）----
+    // 列表、详情、目录、版本清单、镜像标签同属一个读动作：都是「看运行环境」，
+    // 各自登记一条只会让表变长而不增加信息。
+    RUNTIME_READ = "runtime.read": Runtime, Some(Permission::Admin), false;
     RUNTIME_CREATE = "runtime.create": Runtime, Some(Permission::Admin), false;
     RUNTIME_SAVE_IMAGES = "runtime.save_images": Runtime, Some(Permission::Admin), false;
     RUNTIME_SAVE_CONFIG = "runtime.save_config": Runtime, Some(Permission::Admin), false;
@@ -157,6 +171,7 @@ action_table! {
     RUNTIME_BATCH_EXTENSIONS = "runtime.batch_extensions": Runtime, Some(Permission::Admin), false;
     RUNTIME_INSTALL_PECL = "runtime.install_pecl": Runtime, Some(Permission::Admin), false;
     RUNTIME_PROBE = "runtime.probe": Runtime, Some(Permission::Admin), false;
+    RUNTIME_LOGS = "runtime.logs": Runtime, Some(Permission::Admin), false;
     RUNTIME_UNBIND_SITE = "runtime.unbind_site": Runtime, Some(Permission::Admin), false;
 
     // ---- 容器与 Docker 资源（权限来自 `Verb::permission`，由单测对齐）----
@@ -214,11 +229,18 @@ action_table! {
 
     // ---- 设置（Admin；菜单偏好属用户级，不登记为特权动作）----
     SETTINGS_PANEL_UPDATE = "settings.panel_update": Settings, Some(Permission::Admin), false;
+    SETTINGS_CATALOG_SAVE = "settings.catalog_save": Settings, Some(Permission::Admin), false;
+    // 主题按全站生效，属配置写；入口在设置页「界面」。
+    SETTINGS_THEME_SAVE = "settings.theme_save": Settings, Some(Permission::Admin), false;
     SETTINGS_KEY_IMPORT = "settings.key_import": Settings, Some(Permission::Admin), false;
     SETTINGS_KEY_REMOVE = "settings.key_remove": Settings, Some(Permission::Admin), true;
     SETTINGS_DOCKER_DAEMON_SAVE = "settings.docker_daemon_save": Settings, Some(Permission::Admin), true;
+    // 升级包下载会落暂存文件，属写路径；仍登记在「设置」资源下（入口在设置页）。
+    SETTINGS_UPGRADE_DOWNLOAD = "settings.upgrade_download": Settings, Some(Permission::Admin), false;
 
     // ---- 网站运行环境（nginx 主配置/参数）----
+    // 状态页、安装进度、日志、模块构建进度同属一个读动作（都是「看 nginx」）。
+    WEB_READ = "web.read": Web, Some(Permission::Admin), false;
     WEB_CONFIG_MAIN_SAVE = "web.config_main_save": Web, Some(Permission::Admin), false;
     WEB_MODULE_TOGGLE = "web.module_toggle": Web, Some(Permission::Admin), false;
     WEB_MODULE_BUILD = "web.module_build": Web, Some(Permission::Admin), false;
@@ -229,6 +251,9 @@ action_table! {
     JOB_CANCEL = "job.cancel": Job, Some(Permission::Admin), false;
     JOB_RETRY = "job.retry": Job, Some(Permission::Admin), false;
     JOB_LOGS = "job.logs": Job, Some(Permission::Admin), false;
+
+    // ---- 审计（只读；Operator 亦可读，口径来自 `Permission::AuditRead`）----
+    AUDIT_READ = "audit.read": Audit, Some(Permission::AuditRead), false;
 }
 
 /// 查表。`Action` 只能由本模块常量构造，未登记属于编码错误。
@@ -326,6 +351,7 @@ mod tests {
                 }
                 Resource::Settings | Resource::Web | Resource::Job => Some(Permission::Admin),
                 Resource::Plugin => Some(Permission::PluginManage),
+                Resource::Audit => Some(Permission::AuditRead),
                 Resource::Container
                 | Resource::Image
                 | Resource::Network
@@ -402,6 +428,7 @@ mod tests {
             Resource::Settings,
             Resource::Web,
             Resource::Job,
+            Resource::Audit,
         ] {
             assert!(!resource.as_str().is_empty());
             assert_eq!(resource.as_str(), resource.as_str().to_ascii_lowercase());

@@ -23,8 +23,8 @@ mod view;
 
 pub use service::CatalogService;
 pub use view::{
-    installable_versions, newest_versions, CatalogEntries, CatalogItem, CatalogScope,
-    CatalogSnapshot, CatalogState,
+    installable_versions, CatalogEntries, CatalogRow, CatalogScope, CatalogSnapshot, CatalogState,
+    Compat, Takedown,
 };
 
 use std::time::Duration;

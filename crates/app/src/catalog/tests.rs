@@ -10,7 +10,7 @@ use super::fetch::testing::FakeTransport;
 use super::fetch::{Conditional, HttpReply, Transport};
 use super::model::{Index, INDEX_SCHEMA, MANIFEST_SCHEMA};
 use super::verify::testing::{sign_hello, test_key, TestKey};
-use super::view::{entries_of, takedown_note};
+use super::view::{entries_of, takedown_of, Takedown};
 use super::*;
 
 const MIRROR: &str = "https://mirror.example/skiff";
@@ -972,10 +972,10 @@ fn legacy_index_without_takedown_marks_parses_unchanged() {
     assert!(index.revoked.is_empty());
     assert!(index.revoked("com.example.demo", "1.0.0").is_none());
     assert!(index.plugins[0].yank_reason.is_none());
-    assert!(takedown_note(&index, "com.example.demo", "1.0.0").is_none());
+    assert!(takedown_of(&index, "com.example.demo", "1.0.0").is_none());
     assert!(entries_of(&index, CatalogScope::All).plugins[0]
-        .warn
-        .is_empty());
+        .takedown
+        .is_none());
 }
 
 #[test]
@@ -995,12 +995,15 @@ fn new_index_with_takedown_fields_parses_and_reports_reason() {
         index.revoked("com.example.demo", "1.0.0").unwrap().reason,
         "private key leaked"
     );
-    assert!(takedown_note(&index, "com.example.demo", "1.0.0")
-        .unwrap()
-        .contains("private key leaked"));
-    assert!(entries_of(&index, CatalogScope::All).plugins[0]
-        .warn
-        .contains("已撤回"));
+    let fact = takedown_of(&index, "com.example.demo", "1.0.0").expect("必须命中吊销");
+    assert!(matches!(fact, Takedown::Revoked { .. }), "{fact:?}");
+    assert!(fact.reason().contains("private key leaked"));
+    let row = &entries_of(&index, CatalogScope::All).plugins[0];
+    assert!(!row.installable);
+    assert!(
+        matches!(row.takedown, Some(Takedown::Revoked { .. })),
+        "{row:?}"
+    );
 }
 
 #[test]
@@ -1049,12 +1052,18 @@ fn app_and_runtime_takedown_use_their_own_namespaces() {
 
     let entries = entries_of(&index, CatalogScope::All);
     assert!(
-        entries.apps[0].warn.contains("compose 篡改"),
+        entries.apps[0]
+            .takedown
+            .as_ref()
+            .is_some_and(|t| t.reason().contains("compose 篡改")),
         "{:?}",
         entries.apps[0]
     );
     assert!(
-        entries.runtimes[0].warn.contains("CVE-2026-0001"),
+        entries.runtimes[0]
+            .takedown
+            .as_ref()
+            .is_some_and(|t| t.reason().contains("CVE-2026-0001")),
         "{:?}",
         entries.runtimes[0]
     );
@@ -1074,8 +1083,9 @@ fn app_and_runtime_takedown_use_their_own_namespaces() {
     }]);
     let index: Index = serde_json::from_value(only_yanked).unwrap();
     assert!(entries_of(&index, CatalogScope::All).apps[0]
-        .warn
-        .contains("模板损坏"));
+        .takedown
+        .as_ref()
+        .is_some_and(|t| t.reason().contains("模板损坏")));
 }
 
 #[test]
@@ -1089,11 +1099,12 @@ fn yanked_reason_is_reported_by_the_client_view() {
         index.plugins[0].yank_reason.as_deref(),
         Some("policy violation")
     );
-    let note = takedown_note(&index, "com.example.demo", "1.0.0").unwrap();
-    assert!(note.contains("policy violation"), "{note}");
+    let fact = takedown_of(&index, "com.example.demo", "1.0.0").unwrap();
+    assert!(fact.reason().contains("policy violation"), "{fact:?}");
     assert!(entries_of(&index, CatalogScope::All).plugins[0]
-        .warn
-        .contains("policy violation"));
+        .takedown
+        .as_ref()
+        .is_some_and(|t| t.reason().contains("policy violation")));
 }
 
 /// 选择器口径：未 yank、未命中 `revoked[]` 的最大版本；全部不可装时为空。
@@ -1158,13 +1169,12 @@ fn selector_skips_yanked_and_revoked_versions() {
     let index: Index = serde_json::from_value(value).unwrap();
     let items = entries_of(&index, CatalogScope::All).plugins;
     assert!(!installable_versions(&items).contains_key("com.example.demo"));
-    let newest = newest_versions(&items)["com.example.demo"].clone();
-    let row = items
-        .iter()
-        .find(|r| r.version == newest)
-        .expect("最高版本行必须存在");
+    let row = items.first().expect("聚合后同一插件只有一行");
+    assert_eq!(row.version, "1.1.0", "全部不可安装时行上是最高版本");
     assert!(
-        row.warn.contains("policy violation"),
+        row.takedown
+            .as_ref()
+            .is_some_and(|t| t.reason().contains("policy violation")),
         "禁用按钮所在行必须带 yank 原因: {row:?}"
     );
 

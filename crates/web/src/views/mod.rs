@@ -9,3 +9,4 @@ pub mod resources;
 pub mod runtimes;
 pub mod settings;
 pub mod sites;
+pub mod store;

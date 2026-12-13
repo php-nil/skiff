@@ -1,18 +1,17 @@
 //! 授权唯一入口：**动作注册表 → 权限 → 判定**。
 //!
-//! 写路径只调用 [`authorize`]，读页门禁调用 [`authorize_for`]；全仓库已无
-//! `require_admin` 这类本地角色封装（2026-11-16 收口，含 `sites::runtime`、
-//! `ui::runtimes`、`ui::web`、`sites::crud`、`nginx` 的 13 处调用）。
-//! `user.can` 仅保留给模板做按钮显隐（展示），不承担拦截。
+//! 全仓库只有 [`authorize`] 一个判定入口：`web` 的写路径经 `guard::write`、读端点经
+//! `guard::action`，两处都落到这里查表。`/ui/v1` 已零权限直判（2026-12-13 收口：
+//! 13 处写入口 + 9 处读端点全部迁入注册表）；`user.can` 只用于模板与菜单的按钮显隐
+//! （展示），不承担拦截。
 //!
-//! 判定本体仍是 [`handlers::require_permission`]，它读 `skiff_model::Permission`
-//! 这张唯一矩阵；这里只是把「哪个动作需要什么权限」交给注册表。
+//! 判定本体是 [`handlers::require_permission`]，它读 `skiff_model::Permission` 这张
+//! 唯一矩阵；这里只把「哪个动作需要什么权限」交给注册表。
 //!
-//! 参数独立成 [`authorize_for`] 供菜单等只有 `Permission` 的场景复用，但动作
-//! 型写路径应优先用它，保证注册表与判定同源。
+//! 新增端点先登记动作（读端点同样要登记，见 `RUNTIME_READ` / `WEB_READ`），再接 `guard`。
+//! 不要再加「按权限直判」的本地封装：`require_admin` 一类已在 2026-11-16 收口时清零。
 
 use skiff_app::actions::{self, Action, ActionSpec};
-use skiff_model::Permission;
 
 use crate::error::AppError;
 use crate::handlers;
@@ -22,21 +21,15 @@ use skiff_app::CurrentUser;
 pub fn authorize(user: &CurrentUser, action: Action) -> Result<&'static ActionSpec, AppError> {
     let spec = actions::spec(action);
     if let Some(permission) = spec.permission {
-        authorize_for(user, permission)?;
+        handlers::require_permission(user, permission)?;
     }
     Ok(spec)
 }
-
-/// 按权限直接判定（无对应动作的读取页/菜单过滤使用）。
-pub fn authorize_for(user: &CurrentUser, permission: Permission) -> Result<(), AppError> {
-    handlers::require_permission(user, permission)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use skiff_app::actions::*;
-    use skiff_model::Role;
+    use skiff_model::{Permission, Role};
     use skiff_store::User;
 
     fn user(role: Role) -> CurrentUser {
@@ -95,27 +88,59 @@ mod tests {
 
     #[test]
     fn extractor_protected_actions_match_extractors() {
-        // 这些动作的 handler 用 `AdminUser` 提取器守门：注册表必须是 Admin，
-        // 否则提取器与动作端点会给出两种结论。
+        // 插件页/RPC 用 `PluginManagerUser` 提取器守门（不走 `guard`）：
+        // 注册表必须是 PluginManage，否则提取器与动作端点会给出两种结论。
         for action in [
-            SETTINGS_PANEL_UPDATE,
-            SETTINGS_KEY_IMPORT,
-            SETTINGS_KEY_REMOVE,
-            SETTINGS_DOCKER_DAEMON_SAVE,
+            PLUGIN_INSTALL,
+            PLUGIN_CONFIRM,
+            PLUGIN_TOGGLE,
+            PLUGIN_REMOVE,
+            PLUGIN_RPC,
         ] {
-            assert_eq!(
-                actions::spec(action).permission,
-                Some(Permission::Admin),
-                "{} 与 AdminUser 提取器口径不一致",
-                action
-            );
-        }
-        // 插件写路径用 `PluginManagerUser` 提取器守门。
-        for action in [PLUGIN_INSTALL, PLUGIN_CONFIRM, PLUGIN_TOGGLE, PLUGIN_REMOVE] {
             assert_eq!(
                 actions::spec(action).permission,
                 Some(Permission::PluginManage),
                 "{} 与 PluginManagerUser 提取器口径不一致",
+                action
+            );
+        }
+        // 容器 exec 票据由 `AdminUser` 提取器 + `Verb::Exec` 双重守门，
+        // 注册表这一档只能是 `DockerExec`（Admin 也满足它）。
+        assert_eq!(
+            actions::spec(CONTAINER_EXEC).permission,
+            Some(Permission::DockerExec)
+        );
+    }
+
+    /// 2026-12-13 从 `guard::permission` / `require_permission` / `authorize_for` 迁到
+    /// 注册表的入口：权限结论必须与迁移前完全一致（本项只搬判定入口，不改可达性）。
+    ///
+    /// `RUNTIME_READ` / `WEB_READ` 是读端点那一批：列表、详情、目录、版本清单、镜像标签、
+    /// nginx 状态/日志/安装进度/模块构建进度，迁移前都是 `authorize_for(Admin)`。
+    #[test]
+    fn migrated_guards_keep_previous_permissions() {
+        let cases = [
+            (AUDIT_READ, Permission::AuditRead),
+            (RUNTIME_LOGS, Permission::Admin),
+            (RUNTIME_READ, Permission::Admin),
+            (WEB_READ, Permission::Admin),
+            (SETTINGS_PANEL_UPDATE, Permission::Admin),
+            (SETTINGS_CATALOG_SAVE, Permission::Admin),
+            (SETTINGS_THEME_SAVE, Permission::Admin),
+            (SETTINGS_DOCKER_DAEMON_SAVE, Permission::Admin),
+            (SETTINGS_UPGRADE_DOWNLOAD, Permission::Admin),
+            (PLUGIN_INSTALL, Permission::PluginManage),
+            (PLUGIN_CONFIRM, Permission::PluginManage),
+            (PLUGIN_TOGGLE, Permission::PluginManage),
+            (PLUGIN_REMOVE, Permission::PluginManage),
+            (FILE_MKDIR, Permission::Admin),
+            (FILE_RENAME, Permission::Admin),
+        ];
+        for (action, permission) in cases {
+            assert_eq!(
+                actions::spec(action).permission,
+                Some(permission),
+                "{} 的注册表权限与迁移前的直判口径不一致",
                 action
             );
         }

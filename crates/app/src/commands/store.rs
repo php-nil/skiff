@@ -976,6 +976,7 @@ verbs = ["list"]
         assert!(svc
             .cached_takedown(PLUGIN_ID, "0.1.0")
             .unwrap()
+            .reason()
             .contains("policy violation"));
         assert!(fx.incoming_files().is_empty(), "撤包拒绝不得留下暂存文件");
     }
@@ -1000,6 +1001,7 @@ verbs = ["list"]
         assert!(svc
             .cached_takedown(PLUGIN_ID, "0.1.0")
             .unwrap()
+            .reason()
             .contains("private key leaked"));
         assert!(fx.incoming_files().is_empty());
     }

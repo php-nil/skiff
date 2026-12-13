@@ -1,7 +1,13 @@
-//! 目录的展示词汇：状态、页面行与「索引 → 页面行」的映射。
+//! 目录的领域词汇：状态、目录行与「索引 → 目录行」的映射。
 //!
-//! 索引到行的映射只在 [`entries_of`] 一处完成；`installable_versions` 与
-//! `newest_versions` 共用 [`version_cmp`] 的比较语义，不存在第二套「最大版本」算法。
+//! **这里只产出领域事实，不产展示文案**（2026-12-13 D10 收口）：撤包是
+//! [`Takedown`]（撤回 / 下架 / EOL 三类事实），兼容性是 [`Compat`]（API 等级、
+//! 能力依赖、内核下限），按钮文案与中文说明一律在 `web` 的
+//! `views::store` 拼——`app` 不再持任何只有页面会读的视图形状。
+//!
+//! 索引到行的映射只在 [`entries_of`] 一处完成；「当前可安装版本」由
+//! [`installable_versions`] 基于行上的 `installable` 选出，比较语义只有
+//! [`version_cmp`] 一份，不存在第二套「最大版本」算法。
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -35,28 +41,64 @@ impl CatalogState {
     }
 }
 
-/// 页面展示的一行（四类条目共用一套列）。
-#[derive(Debug, Clone, Default)]
-pub struct CatalogItem {
+/// 撤包事实。三种来源互斥，按「吊销 > 下架 > EOL」取第一条命中的。
+///
+/// 只记事实与原始原因，具体措辞（「该版本已被服务端撤回：…」）由 `web` 决定。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Takedown {
+    /// 服务端 `revoked[]` 命中：整份清单里该 `(id, version)` 被吊销。
+    Revoked { reason: String },
+    /// 条目自身 `yanked`：已下架，可能带原因。
+    Yanked { reason: Option<String> },
+    /// 运行环境到 EOL 日期（不是「已过期」，只是终点日）。
+    Eol { date: String },
+}
+
+impl Takedown {
+    /// 原始原因（EOL 返回日期）。空串表示「下架但没写原因」。
+    pub fn reason(&self) -> &str {
+        match self {
+            Self::Revoked { reason } => reason,
+            Self::Yanked { reason } => reason.as_deref().unwrap_or(""),
+            Self::Eol { date } => date,
+        }
+    }
+}
+
+/// 兼容性声明：服务这个条目要求的 API 等级 / 能力 / 内核下限。
+///
+/// 展示文案（`API 1.3 · docker, fs` / `内核 ≥ 1.2.0 · 默认`）在 `web` 拼；
+/// 这里保留结构化字段，避免把「· 默认」这类排版写进内核。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Compat {
+    /// 插件：API 等级与所需宿主能力面。
+    Plugin { api: String, requires: Vec<String> },
+    /// Docker 应用模板：内核下限。
+    App { min_kernel: String },
+    /// 运行环境：API 下限与是否为该类型默认版本。
+    Runtime { api_min: String, default: bool },
+    /// 内核升级包：可升级来源下限与架构。
+    Upgrade { min_from: String, arch: String },
+}
+
+/// 页面的一行（四类条目共用一套列）。**只含领域数据**。
+#[derive(Debug, Clone)]
+pub struct CatalogRow {
     /// 稳定标识（安装 POST 用它）。
     pub name: String,
-    /// 展示名；空则用 `name`。
+    /// 条目自称的展示名；空则用 `name`。
     pub display_name: String,
     pub categories: Vec<String>,
     pub version: String,
-    /// 来源：渠道名、镜像引用或镜像地址。
+    /// 来源：渠道名或镜像引用。
     pub source: String,
     pub updated_at: String,
-    pub compatibility: String,
+    pub compat: Compat,
     pub note: String,
-    /// 非空时按警示展示（已撤回 / 已 EOL 等）。
-    pub warn: String,
+    /// 非空表示该行是「全部不可安装」时的最高版本，且带撤包/下架/EOL 事实。
+    pub takedown: Option<Takedown>,
     /// 该行是否为当前可安装版本（商店页选择器与安装 POST 同源）。
     pub installable: bool,
-    /// 按钮文案：安装 / 升级。
-    pub action: String,
-    /// 不可安装或推荐版本说明（按钮旁展示）。
-    pub install_note: String,
     /// 同一 `name` 在目录里的版本数（行已按 id 聚合，不再一版一行）。
     pub version_count: usize,
     /// 同一 `name` 的全部版本（降序），供页面展开查看。
@@ -110,10 +152,10 @@ impl CatalogScope {
 
 #[derive(Debug, Clone, Default)]
 pub struct CatalogEntries {
-    pub plugins: Vec<CatalogItem>,
-    pub apps: Vec<CatalogItem>,
-    pub runtimes: Vec<CatalogItem>,
-    pub upgrades: Vec<CatalogItem>,
+    pub plugins: Vec<CatalogRow>,
+    pub apps: Vec<CatalogRow>,
+    pub runtimes: Vec<CatalogRow>,
+    pub upgrades: Vec<CatalogRow>,
 }
 
 impl CatalogEntries {
@@ -156,53 +198,57 @@ impl CatalogSnapshot {
     }
 }
 
-/// 撤包提示的唯一口径：`revoked[]` 优先于 `yanked`，两者都不命中则返回 `None`。
-pub(super) fn takedown_note(index: &Index, id: &str, version: &str) -> Option<String> {
+/// 指定 `(id, version)` 的撤包事实：`revoked[]` 优先于 `yanked`。
+pub(super) fn takedown_of(index: &Index, id: &str, version: &str) -> Option<Takedown> {
     if let Some(entry) = index.revoked(id, version) {
-        return Some(format!("该版本已被服务端撤回：{}", entry.reason));
+        return Some(Takedown::Revoked {
+            reason: entry.reason.clone(),
+        });
     }
     let entry = index
         .plugins
         .iter()
         .find(|p| p.id == id && p.version == version && p.yanked)?;
-    Some(match entry.yank_reason.as_deref() {
-        Some(reason) if !reason.trim().is_empty() => {
-            format!("该版本已被服务端下架：{reason}")
-        }
-        _ => "该版本已被服务端下架（yanked），请升级到新版本".to_string(),
+    Some(Takedown::Yanked {
+        reason: non_empty(entry.yank_reason.as_deref()),
     })
 }
 
+fn non_empty(reason: Option<&str>) -> Option<String> {
+    reason
+        .map(str::trim)
+        .filter(|r| !r.is_empty())
+        .map(str::to_string)
+}
+
 /// 应用模板提示（R2e）：独立吊销命名空间优先于 `yanked`。
-fn app_note(index: &Index, entry: &AppEntry) -> String {
+fn app_takedown(index: &Index, entry: &AppEntry) -> Option<Takedown> {
     if let Some(revoked) = index.revoked_app(&entry.id, &entry.version) {
-        return format!("已撤回：{}", revoked.reason);
+        return Some(Takedown::Revoked {
+            reason: revoked.reason.clone(),
+        });
     }
-    if entry.yanked {
-        return match entry.yank_reason.as_deref() {
-            Some(reason) if !reason.trim().is_empty() => format!("已下架：{reason}"),
-            _ => "已下架".into(),
-        };
-    }
-    String::new()
+    entry.yanked.then(|| Takedown::Yanked {
+        reason: non_empty(entry.yank_reason.as_deref()),
+    })
 }
 
 /// 运行环境提示（R2e）：吊销 > 下架 > EOL。
-fn runtime_note(index: &Index, entry: &RuntimeEntry) -> String {
+fn runtime_takedown(index: &Index, entry: &RuntimeEntry) -> Option<Takedown> {
     if let Some(revoked) = index.revoked_runtime(&entry.kind, &entry.version) {
-        return format!("已撤回：{}", revoked.reason);
+        return Some(Takedown::Revoked {
+            reason: revoked.reason.clone(),
+        });
     }
     if entry.yanked {
-        return match entry.yank_reason.as_deref() {
-            Some(reason) if !reason.trim().is_empty() => format!("已下架：{reason}"),
-            _ => "已下架".into(),
-        };
+        return Some(Takedown::Yanked {
+            reason: non_empty(entry.yank_reason.as_deref()),
+        });
     }
     entry
         .eol
         .as_ref()
-        .map(|eol| format!("已 EOL（{eol}）"))
-        .unwrap_or_default()
+        .map(|date| Takedown::Eol { date: date.clone() })
 }
 
 /// 版本比较的唯一入口：与插件安装共用 `skiff_plugin::install::version_gt` 的语义。
@@ -216,7 +262,7 @@ pub(super) fn version_cmp(a: &str, b: &str) -> std::cmp::Ordering {
     }
 }
 
-/// 四类条目 → 页面行。只做展示映射，不再引入新的语义。
+/// 四类条目 → 目录行。只做领域映射，不拼文案。
 ///
 /// **按 id 聚合**：目录里一个插件/应用/运行环境可以有多个版本，页面只出一行，
 /// 行上带 `version_count` 与全部 `versions`；`version` 是「当前可安装/推荐」的版本。
@@ -246,18 +292,7 @@ pub(super) fn entries_of(index: &Index, scope: CatalogScope) -> CatalogEntries {
     }
 }
 
-fn plugin_warn(index: &Index, p: &PluginEntry) -> String {
-    match (index.revoked(&p.id, &p.version), p.yanked) {
-        (Some(r), _) => format!("已撤回：{}", r.reason),
-        (None, true) => match p.yank_reason.as_deref() {
-            Some(reason) if !reason.trim().is_empty() => format!("已撤回：{reason}"),
-            _ => "已撤回".into(),
-        },
-        (None, false) => String::new(),
-    }
-}
-
-fn grouped_plugins(index: &Index) -> Vec<CatalogItem> {
+fn grouped_plugins(index: &Index) -> Vec<CatalogRow> {
     let mut groups: BTreeMap<&str, Vec<&PluginEntry>> = BTreeMap::new();
     for p in &index.plugins {
         groups.entry(p.id.as_str()).or_default().push(p);
@@ -266,35 +301,28 @@ fn grouped_plugins(index: &Index) -> Vec<CatalogItem> {
         .into_iter()
         .map(|(id, mut rows)| {
             rows.sort_by(|a, b| version_cmp(&b.version, &a.version));
-            let chosen = rows.iter().find(|p| plugin_warn(index, p).is_empty());
+            let chosen = rows
+                .iter()
+                .find(|p| takedown_of(index, &p.id, &p.version).is_none());
             let top = chosen.copied().unwrap_or(rows[0]);
-            let compatibility = if top.requires.is_empty() {
-                format!("API {}", top.api)
-            } else {
-                format!("API {} · {}", top.api, top.requires.join(", "))
-            };
-            let warn = if chosen.is_some() {
-                String::new()
-            } else {
-                plugin_warn(index, top)
-            };
-            CatalogItem {
+            CatalogRow {
                 name: id.to_string(),
                 display_name: top.name.clone().unwrap_or_else(|| id.to_string()),
                 categories: top.categories.clone(),
                 version: top.version.clone(),
                 source: index.channel.clone(),
                 updated_at: top.published_at.clone(),
-                compatibility,
-                note: top.summary.clone(),
-                install_note: if warn.is_empty() {
-                    String::new()
-                } else {
-                    "目录中没有可安装的版本".into()
+                compat: Compat::Plugin {
+                    api: top.api.clone(),
+                    requires: top.requires.clone(),
                 },
-                warn,
+                note: top.summary.clone(),
+                takedown: if chosen.is_some() {
+                    None
+                } else {
+                    takedown_of(index, &top.id, &top.version)
+                },
                 installable: chosen.is_some(),
-                action: "安装".into(),
                 version_count: rows.len(),
                 versions: rows.iter().map(|p| p.version.clone()).collect(),
             }
@@ -302,7 +330,7 @@ fn grouped_plugins(index: &Index) -> Vec<CatalogItem> {
         .collect()
 }
 
-fn grouped_apps(index: &Index) -> Vec<CatalogItem> {
+fn grouped_apps(index: &Index) -> Vec<CatalogRow> {
     let mut groups: BTreeMap<&str, Vec<&AppEntry>> = BTreeMap::new();
     for a in &index.apps {
         groups.entry(a.id.as_str()).or_default().push(a);
@@ -311,29 +339,25 @@ fn grouped_apps(index: &Index) -> Vec<CatalogItem> {
         .into_iter()
         .map(|(id, mut rows)| {
             rows.sort_by(|a, b| version_cmp(&b.version, &a.version));
-            let chosen = rows.iter().find(|a| app_note(index, a).is_empty());
+            let chosen = rows.iter().find(|a| app_takedown(index, a).is_none());
             let top = chosen.copied().unwrap_or(rows[0]);
-            CatalogItem {
+            CatalogRow {
                 name: id.to_string(),
                 display_name: top.name.clone().unwrap_or_else(|| id.to_string()),
                 categories: top.categories.clone(),
                 version: top.version.clone(),
                 source: index.channel.clone(),
                 updated_at: index.generated_at.clone(),
-                compatibility: format!("内核 ≥ {}", top.min_kernel),
+                compat: Compat::App {
+                    min_kernel: top.min_kernel.clone(),
+                },
                 note: top.summary.clone(),
-                warn: if chosen.is_some() {
-                    String::new()
+                takedown: if chosen.is_some() {
+                    None
                 } else {
-                    app_note(index, top)
+                    app_takedown(index, top)
                 },
                 installable: chosen.is_some(),
-                action: "安装".into(),
-                install_note: if chosen.is_some() {
-                    String::new()
-                } else {
-                    "目录中没有可安装的版本".into()
-                },
                 version_count: rows.len(),
                 versions: rows.iter().map(|a| a.version.clone()).collect(),
             }
@@ -341,7 +365,7 @@ fn grouped_apps(index: &Index) -> Vec<CatalogItem> {
         .collect()
 }
 
-fn grouped_runtimes(index: &Index) -> Vec<CatalogItem> {
+fn grouped_runtimes(index: &Index) -> Vec<CatalogRow> {
     let mut groups: BTreeMap<&str, Vec<&RuntimeEntry>> = BTreeMap::new();
     for r in &index.runtimes {
         groups.entry(r.kind.as_str()).or_default().push(r);
@@ -352,30 +376,27 @@ fn grouped_runtimes(index: &Index) -> Vec<CatalogItem> {
             rows.sort_by(|a, b| version_cmp(&b.version, &a.version));
             let chosen = rows
                 .iter()
-                .find(|r| r.default && runtime_note(index, r).is_empty())
-                .or_else(|| rows.iter().find(|r| runtime_note(index, r).is_empty()));
+                .find(|r| r.default && runtime_takedown(index, r).is_none())
+                .or_else(|| rows.iter().find(|r| runtime_takedown(index, r).is_none()));
             let top = chosen.copied().unwrap_or(rows[0]);
-            CatalogItem {
+            CatalogRow {
                 name: kind.to_string(),
                 display_name: kind.to_string(),
                 categories: Vec::new(),
                 version: top.version.clone(),
                 source: top.image.clone(),
                 updated_at: index.generated_at.clone(),
-                compatibility: format!(
-                    "内核 ≥ {}{}",
-                    top.api_min,
-                    if top.default { " · 默认" } else { "" }
-                ),
+                compat: Compat::Runtime {
+                    api_min: top.api_min.clone(),
+                    default: top.default,
+                },
                 note: top.image_digest.clone(),
-                warn: if chosen.is_some() {
-                    String::new()
+                takedown: if chosen.is_some() {
+                    None
                 } else {
-                    runtime_note(index, top)
+                    runtime_takedown(index, top)
                 },
                 installable: chosen.is_some(),
-                action: "安装".into(),
-                install_note: String::new(),
                 version_count: rows.len(),
                 versions: rows.iter().map(|r| r.version.clone()).collect(),
             }
@@ -383,39 +404,41 @@ fn grouped_runtimes(index: &Index) -> Vec<CatalogItem> {
         .collect()
 }
 
-fn grouped_upgrades(index: &Index) -> Vec<CatalogItem> {
+fn grouped_upgrades(index: &Index) -> Vec<CatalogRow> {
     if index.upgrades.is_empty() {
         return Vec::new();
     }
     let mut rows: Vec<&UpgradeEntry> = index.upgrades.iter().collect();
     rows.sort_by(|a, b| version_cmp(&b.version, &a.version));
     let top = rows[0];
-    vec![CatalogItem {
-        name: "内核升级".into(),
-        display_name: "内核升级".into(),
+    vec![CatalogRow {
+        // 升级通道是全局单行，不属于某个插件；`name` 用稳定 id，展示名由 `web` 定。
+        name: "kernel".into(),
+        display_name: String::new(),
         categories: Vec::new(),
         version: top.version.clone(),
-        source: format!("{} · {}", top.channel, top.arch),
+        source: top.channel.clone(),
         updated_at: index.generated_at.clone(),
-        compatibility: format!("≥ {} · {}", top.min_from, top.arch),
+        compat: Compat::Upgrade {
+            min_from: top.min_from.clone(),
+            arch: top.arch.clone(),
+        },
         note: top.changelog_url.clone(),
-        warn: String::new(),
+        takedown: None,
         installable: true,
-        action: "安装".into(),
-        install_note: String::new(),
         version_count: rows.len(),
         versions: rows.iter().map(|u| u.version.clone()).collect(),
     }]
 }
 
-/// 同一 id 的可安装版本：`warn` 为空（未 yank、未命中 `revoked[]`）的最大版本。
+/// 同一 id 的可安装版本：`installable` 为真（未 yank、未命中 `revoked[]`）的最大版本。
 ///
 /// **商店页选择器与安装 POST 共用这一处判定**：页面显示哪个版本，`prepare`
-/// 就装哪个版本。`warn` 本身由 [`entries_of`] 从 `revoked[]` / `yanked` 推导，
+/// 就装哪个版本。`installable` 本身由 [`entries_of`] 从 `revoked[]` / `yanked` 推导，
 /// 因此不存在第二套「最大版本」算法。
-pub fn installable_versions(items: &[CatalogItem]) -> HashMap<String, String> {
+pub fn installable_versions(items: &[CatalogRow]) -> HashMap<String, String> {
     let mut out: HashMap<String, String> = HashMap::new();
-    for it in items.iter().filter(|i| i.warn.is_empty()) {
+    for it in items.iter().filter(|i| i.installable) {
         match out.get(&it.name) {
             Some(cur) if version_cmp(&it.version, cur) != std::cmp::Ordering::Greater => {}
             _ => {
@@ -426,21 +449,7 @@ pub fn installable_versions(items: &[CatalogItem]) -> HashMap<String, String> {
     out
 }
 
-/// 同一 id 的最高版本（不看 yank/吊销）：用于「全部不可安装」时在原行展示原因。
-pub fn newest_versions(items: &[CatalogItem]) -> HashMap<String, String> {
-    let mut out: HashMap<String, String> = HashMap::new();
-    for it in items {
-        match out.get(&it.name) {
-            Some(cur) if version_cmp(&it.version, cur) != std::cmp::Ordering::Greater => {}
-            _ => {
-                out.insert(it.name.clone(), it.version.clone());
-            }
-        }
-    }
-    out
-}
-
-/// 索引级入口：与 [`installable_versions`] 同一口径（先映射成页面行再选最大）。
+/// 索引级入口：与 [`installable_versions`] 同一口径（先映射成目录行再选最大）。
 pub(super) fn installable_version_in(index: &Index, id: &str) -> Option<String> {
     installable_versions(&entries_of(index, CatalogScope::Plugins).plugins).remove(id)
 }

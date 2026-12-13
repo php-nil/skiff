@@ -55,7 +55,7 @@
 
 - `GET /{p}/sites/list`、`/{p}/sites/{domain}`、`/{p}/sites/new`、`/{p}/sites/runtimes`、`/{p}/sites/runtimes/{id}` 交付 budding 壳页；旧 SSR 已随 `/{p}/m/core/*` 深链删除（2026-11-18，直达 404）。站点写操作已原生化，运行环境的安装/配置/扩展仍待后续批次。
 - 列表复用 `list_sites` / `list_runtimes` / `runtime_views` 与页面 `site_view` / `runtime_row` 展示模型，**没有新增 SQL**；`q` 关键字过滤与旧列表页同源（域名 / 目录 / 接入方式 / 别名）。
-- `GET /ui/v1/runtimes` 与旧运行环境页同权限：Admin（`authz::authorize_for`），viewer 返回 403（`auth.forbidden`）。
+- `GET /ui/v1/runtimes` 与旧运行环境页同权限：Admin（`guard::action(RUNTIME_READ)`），viewer 返回 403（`auth.forbidden`）。
 - 站点写操作（路径参数是站点**主键** `{id}`，不是域名）：`POST /ui/v1/sites`、`/{id}/{action}`（start/stop/restart/reload）、`/{id}/default`、`/{id}/domains`、`/{id}/config`、`/{id}/ssl`、`/{id}/policy`、`/{id}/backup`、`/{id}/backups/restore`、`/{id}/delete`、`/sites/batch`；全部复用 `SITE_*` 动作与 `skiff_app::commands::site`，CSRF 走 `x-csrf-token`，不新增权限来源。
 
 **字段表（冻结，只增不改）**

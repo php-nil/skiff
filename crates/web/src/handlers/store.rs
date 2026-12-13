@@ -4,14 +4,14 @@
 //! 内完成。安装与升级包的「下载 → 摘要/大小 → 验签 → 暂存」由
 //! `skiff_app::commands::store` 负责，本模块只做权限判定与审计。
 
-use std::collections::HashMap;
 use std::sync::Arc;
 
+use skiff_app::actions as act;
 use skiff_app::catalog::{CatalogScope, CatalogState};
-use skiff_model::Permission;
 
 use crate::error::AppError;
 use crate::handlers;
+use crate::views::store::StoreRow;
 use skiff_app::{AppState, CurrentUser};
 
 /// 商店安装的统一审计动作：成功暂存、各类拒绝都落这一条。
@@ -23,7 +23,8 @@ const AUDIT_UPGRADE: &str = "upgrade.download";
 /// 商店只读视图：`/ui/v1/store` 的数据装配。
 pub(crate) struct StoreView {
     pub snapshot: skiff_app::catalog::CatalogSnapshot,
-    pub plugins: Vec<skiff_app::catalog::CatalogItem>,
+    /// 插件页的行（已叠加本地已装状态与按钮文案）。
+    pub plugins: Vec<StoreRow>,
     pub can_install: bool,
 }
 
@@ -44,52 +45,8 @@ pub(crate) async fn load_view(
     let can_install = snap.key_configured
         && !matches!(snap.state, CatalogState::Rejected | CatalogState::Disabled);
     // 版本选择器：一个 id 只有一个可安装版本（未 yank、未吊销的最大版本）；
-    // 与安装 POST 共用 `installable_versions`，页面显示哪个就装哪个。
-    let mut plugins = snap.entries.plugins.clone();
-    let installable = skiff_app::catalog::installable_versions(&plugins);
-    let newest = skiff_app::catalog::newest_versions(&plugins);
-    // 最高版本行的撤回/下架原因：同 id 其它版本没有自带原因时复用它。
-    let newest_warn: HashMap<String, String> = plugins
-        .iter()
-        .filter(|r| !r.warn.is_empty())
-        .filter(|r| newest.get(&r.name).is_some_and(|v| v == &r.version))
-        .map(|r| (r.name.clone(), r.warn.clone()))
-        .collect();
-    for r in plugins.iter_mut() {
-        r.installable = installable.get(&r.name).is_some_and(|v| v == &r.version);
-        if r.installable {
-            // 已装旧版本时按钮改「升级」；同版本重装显示「重装」。
-            // 已装版本高于可安装版本时不提供降级入口（后端同样拒绝）。
-            if let Ok(Some(installed)) = state.db().plugin(&r.name) {
-                if installed.version != r.version {
-                    if skiff_plugin::install::version_gt(&r.version, &installed.version) {
-                        r.action = "升级".into();
-                    } else {
-                        r.installable = false;
-                        r.install_note = format!(
-                            "已安装 {} 高于目录可安装版本 {}，不接受降级",
-                            installed.version, r.version
-                        );
-                    }
-                } else {
-                    // 同版本重装：按钮文案不能还是「安装」，否则已装行看起来像没装。
-                    r.action = "重装".into();
-                }
-            }
-        } else if !r.warn.is_empty() {
-            // 本行自带撤回/下架原因：按钮旁直接说明。
-            r.install_note = r.warn.clone();
-        } else if let Some(chosen) = installable.get(&r.name) {
-            r.install_note = format!("请安装 {chosen}");
-        } else {
-            // 全部不可安装：最高版本行没有自身原因时回落到该 id 的最高版本原因，
-            // 再没有就保持通用文案，按钮始终禁用。
-            r.install_note = newest_warn
-                .get(&r.name)
-                .cloned()
-                .unwrap_or_else(|| "目录中没有可安装的版本".into());
-        }
-    }
+    // 与安装 POST 共用 `installable`，页面显示哪个就装哪个。
+    let plugins = crate::views::store::plugin_rows(state, &snap.entries.plugins);
     Ok(StoreView {
         snapshot: snap,
         plugins,
@@ -115,7 +72,7 @@ pub(crate) async fn apply_upgrade_download(
     if !state.cfg.catalog.enabled {
         return Err(AppError::NotFound("商店目录未启用".into()));
     }
-    if let Err(e) = handlers::require_permission(user, Permission::Admin) {
+    if let Err(e) = crate::authz::authorize(user, act::SETTINGS_UPGRADE_DOWNLOAD) {
         audit_upgrade(state, user, ip, version, "deny", "reason=permission");
         return Err(e);
     }

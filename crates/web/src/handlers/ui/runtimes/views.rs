@@ -5,7 +5,7 @@ pub async fn runtimes(
     UiAuthUser(user): UiAuthUser,
     Query(q): Query<PageListQuery>,
 ) -> Result<Response, ApiError> {
-    crate::authz::authorize_for(&user, skiff_model::Permission::Admin).map_err(ApiError)?;
+    guard::action(&user, act::RUNTIME_READ)?;
     let views = crate::views::runtimes::list(&state).await;
     let needle = q.q.as_deref().unwrap_or("").trim().to_lowercase();
     let rows: Vec<(String, RuntimeItem)> = views
@@ -94,7 +94,7 @@ pub async fn runtime_logs(
     Path(id): Path<String>,
     Query(q): Query<std::collections::HashMap<String, String>>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    guard::permission(&user, skiff_model::Permission::Admin)?;
+    guard::action(&user, act::RUNTIME_LOGS)?;
     let tail = q
         .get("tail")
         .and_then(|v| v.parse::<usize>().ok())
@@ -128,7 +128,7 @@ pub async fn runtime_detail(
     Path(id): Path<String>,
     Query(q): Query<RuntimeFileQuery>,
 ) -> Result<Response, ApiError> {
-    crate::authz::authorize_for(&user, skiff_model::Permission::Admin).map_err(ApiError)?;
+    guard::action(&user, act::RUNTIME_READ)?;
     let read = crate::views::runtimes::detail(&state, &id)
         .await
         .map_err(AppError::from)

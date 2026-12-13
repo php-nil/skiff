@@ -8,7 +8,7 @@ pub async fn runtime_catalog(
     State(state): State<Arc<AppState>>,
     UiAuthUser(user): UiAuthUser,
 ) -> Result<Response, ApiError> {
-    crate::authz::authorize_for(&user, skiff_model::Permission::Admin).map_err(ApiError)?;
+    guard::action(&user, act::RUNTIME_READ)?;
     write_done(catalog_json(&state))
 }
 
@@ -88,7 +88,7 @@ pub async fn runtime_versions(
     UiAuthUser(user): UiAuthUser,
     Query(q): Query<VersionIndexQuery>,
 ) -> Result<Response, ApiError> {
-    crate::authz::authorize_for(&user, skiff_model::Permission::Admin).map_err(ApiError)?;
+    guard::action(&user, act::RUNTIME_READ)?;
     let kind = q
         .kind
         .as_deref()

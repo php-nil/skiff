@@ -166,8 +166,7 @@ pub async fn settings_panel_update(
     parts: Parts,
     Json(body): Json<SettingsPanelBody>,
 ) -> Result<Response, ApiError> {
-    guard::permission(&user, skiff_model::Permission::Admin)?;
-    guard::csrf(&state, &user, &parts)?;
+    guard::write(&state, &user, &parts, act::SETTINGS_PANEL_UPDATE)?;
     let ip = handlers::client_ip(&state, &parts);
     let mut form: std::collections::HashMap<String, Vec<String>> = std::collections::HashMap::new();
     for (key, value) in [
@@ -200,8 +199,7 @@ pub async fn settings_catalog_update(
     parts: Parts,
     Json(body): Json<SettingsCatalogBody>,
 ) -> Result<Response, ApiError> {
-    guard::permission(&user, skiff_model::Permission::Admin)?;
-    guard::csrf(&state, &user, &parts)?;
+    guard::write(&state, &user, &parts, act::SETTINGS_CATALOG_SAVE)?;
     let bad = |m: String| ApiError(AppError::BadRequest(m));
 
     let channel = body.channel.trim().to_string();
@@ -378,9 +376,7 @@ pub async fn settings_ui_update(
     parts: Parts,
     Json(body): Json<UiThemeUpdateBody>,
 ) -> Result<Response, ApiError> {
-    // 主题保存没有独立动作 id，走按权限判定的入口（不绕过 `authz`）。
-    crate::authz::authorize_for(&user, skiff_model::Permission::Admin).map_err(ApiError)?;
-    guard::csrf(&state, &user, &parts)?;
+    guard::write(&state, &user, &parts, act::SETTINGS_THEME_SAVE)?;
     let saved = crate::theme::save(
         &state,
         &crate::theme::ThemeInput {
@@ -479,8 +475,7 @@ pub async fn settings_docker_update(
     parts: Parts,
     Json(body): Json<DockerSettingsBody>,
 ) -> Result<Response, ApiError> {
-    guard::permission(&user, skiff_model::Permission::Admin)?;
-    guard::csrf(&state, &user, &parts)?;
+    guard::write(&state, &user, &parts, act::SETTINGS_DOCKER_DAEMON_SAVE)?;
     let mut form: HashMap<String, Vec<String>> = HashMap::new();
     form.insert("registry_mirror".into(), vec![body.registry_mirror]);
     form.insert("image_prefix".into(), vec![body.image_prefix]);

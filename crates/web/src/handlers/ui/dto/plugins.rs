@@ -72,7 +72,7 @@ pub struct PluginDeleteBody {
     pub delete_data: bool,
 }
 
-/// 商店目录的一行（四类条目共用；字段与 `CatalogItem` 同源）。
+/// 商店目录的一行（四类条目共用；由 `views::store::StoreRow` 摊开，文案已在上游定）。
 #[derive(Debug, Serialize)]
 pub struct StoreItem {
     pub name: String,

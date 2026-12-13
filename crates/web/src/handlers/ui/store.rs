@@ -30,11 +30,11 @@ pub async fn store(
         .map(|v| v.trim().to_string())
         .unwrap_or_default();
     let is_docker = matches!(scope, skiff_app::catalog::CatalogScope::DockerApps);
-    let (title, hint, all_items) = if is_docker {
+    let (title, hint, all_items): (&str, &str, Vec<crate::views::store::StoreRow>) = if is_docker {
         (
             "应用模板",
             "Docker 应用模板（Compose）；部署入口在 Docker → 编排的新建项目页。",
-            snap.entries.apps.clone(),
+            crate::views::store::plain_rows(&snap.entries.apps),
         )
     } else {
         (
@@ -52,7 +52,7 @@ pub async fn store(
             }
         }
     }
-    let filtered: Vec<skiff_app::catalog::CatalogItem> = all_items
+    let filtered: Vec<crate::views::store::StoreRow> = all_items
         .into_iter()
         .filter(|item| active_cat.is_empty() || item.categories.iter().any(|c| c == &active_cat))
         .filter(|item| {
@@ -82,14 +82,7 @@ pub async fn store(
         .into_iter()
         .skip(start)
         .take(PER_PAGE)
-        .map(|item| {
-            let installed = if is_docker {
-                None
-            } else {
-                state.db().plugin(&item.name).ok().flatten()
-            };
-            catalog_item(item, installed.as_ref(), view.can_install, can_manage)
-        })
+        .map(|item| catalog_item(item, view.can_install, can_manage))
         .collect();
     let sections = vec![StoreSectionItem {
         title: title.into(),
@@ -148,9 +141,9 @@ pub async fn store_install(
     Json(body): Json<StoreInstallBody>,
 ) -> Result<Response, ApiError> {
     let ip = handlers::client_ip(&state, &parts);
-    if let Err(e) = handlers::require_permission(&user, skiff_model::Permission::PluginManage) {
+    if let Err(e) = guard::action(&user, act::PLUGIN_INSTALL) {
         handlers::store::audit(&state, &user, &ip, &id, "deny", "reason=permission");
-        return Err(ApiError(e));
+        return Err(e);
     }
     guard::csrf(&state, &user, &parts)?;
     if !state.cfg.catalog.enabled {

@@ -122,8 +122,7 @@ pub async fn plugin_toggle(
     Path(id): Path<String>,
     parts: Parts,
 ) -> Result<Response, ApiError> {
-    guard::permission(&user, skiff_model::Permission::PluginManage)?;
-    guard::csrf(&state, &user, &parts)?;
+    guard::write(&state, &user, &parts, act::PLUGIN_TOGGLE)?;
     let ip = handlers::client_ip(&state, &parts);
     let enabled = handlers::plugins::apply_toggle(&state, &user, &id, &ip)
         .await
@@ -142,8 +141,7 @@ pub async fn plugin_delete(
     parts: Parts,
     Json(body): Json<PluginDeleteBody>,
 ) -> Result<Response, ApiError> {
-    guard::permission(&user, skiff_model::Permission::PluginManage)?;
-    guard::csrf(&state, &user, &parts)?;
+    guard::write(&state, &user, &parts, act::PLUGIN_REMOVE)?;
     let ip = handlers::client_ip(&state, &parts);
     handlers::plugins::apply_remove(&state, &user, &id, body.delete_data, &ip)
         .await
@@ -170,8 +168,7 @@ pub async fn plugin_confirm(
     parts: Parts,
     Json(body): Json<PluginConfirmBody>,
 ) -> Result<Response, ApiError> {
-    guard::permission(&user, skiff_model::Permission::PluginManage)?;
-    guard::csrf(&state, &user, &parts)?;
+    guard::write(&state, &user, &parts, act::PLUGIN_CONFIRM)?;
     let token = body.token.trim();
     if token.len() != 24 || !token.chars().all(|c| c.is_ascii_alphanumeric()) {
         return Err(ApiError(AppError::BadRequest("确认令牌非法".into())));
@@ -236,7 +233,7 @@ pub async fn plugin_install_status(
     UiAuthUser(user): UiAuthUser,
     Path(job_id): Path<String>,
 ) -> Result<Response, ApiError> {
-    guard::permission(&user, skiff_model::Permission::PluginManage)?;
+    guard::action(&user, act::PLUGIN_INSTALL)?;
     let job = state
         .jobs()
         .get(&job_id)
@@ -296,8 +293,7 @@ pub async fn plugin_upload(
     parts: Parts,
     body: Bytes,
 ) -> Result<Response, ApiError> {
-    guard::permission(&user, skiff_model::Permission::PluginManage)?;
-    guard::csrf(&state, &user, &parts)?;
+    guard::write(&state, &user, &parts, act::PLUGIN_INSTALL)?;
     if body.is_empty() {
         return Err(ApiError(AppError::BadRequest(
             "上传内容为空（请选择 .wbpkg 插件包）".into(),

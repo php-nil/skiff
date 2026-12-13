@@ -486,7 +486,7 @@ pub async fn runtime_images(
     State(state): State<Arc<AppState>>,
     UiAuthUser(user): UiAuthUser,
 ) -> Result<Response, ApiError> {
-    crate::authz::authorize_for(&user, skiff_model::Permission::Admin).map_err(ApiError)?;
+    guard::action(&user, act::RUNTIME_READ)?;
     // 读取与旧页面同源：`site_env_status` 已包含落库后的镜像标签。
     let env = state.site_env_status().await;
     write_done(json!({

@@ -146,8 +146,11 @@ fn takedown_reason_is_visible_from_source_to_client_view() {
     assert!(package.entry.yanked);
     assert_eq!(package.entry.yank_reason.as_deref(), Some(REASON));
 
-    let note = service
+    let fact = service
         .cached_takedown(PLUGIN_ID, VERSION)
         .expect("已安装视图必须给出撤包提示");
-    assert!(note.contains(REASON), "客户端视图必须显示撤包原因: {note}");
+    assert!(
+        fact.reason().contains(REASON),
+        "客户端视图必须拿到撤包原因: {fact:?}"
+    );
 }

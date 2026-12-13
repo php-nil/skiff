@@ -45,7 +45,7 @@ pub async fn web(
     UiAuthUser(user): UiAuthUser,
     Query(q): Query<WebPageQuery>,
 ) -> Result<Response, ApiError> {
-    crate::authz::authorize_for(&user, skiff_model::Permission::Admin).map_err(ApiError)?;
+    guard::action(&user, act::WEB_READ)?;
     let status = state.nginx_status().await;
     let install = state.web_install_progress();
     let config = state
@@ -141,7 +141,7 @@ pub async fn web_install(
     State(state): State<Arc<AppState>>,
     UiAuthUser(user): UiAuthUser,
 ) -> Result<Response, ApiError> {
-    crate::authz::authorize_for(&user, skiff_model::Permission::Admin).map_err(ApiError)?;
+    guard::action(&user, act::WEB_READ)?;
     write_done(install_json(&state.web_install_progress()))
 }
 
@@ -151,7 +151,7 @@ pub async fn web_logs(
     UiAuthUser(user): UiAuthUser,
     Query(q): Query<WebLogsQuery>,
 ) -> Result<Response, ApiError> {
-    crate::authz::authorize_for(&user, skiff_model::Permission::Admin).map_err(ApiError)?;
+    guard::action(&user, act::WEB_READ)?;
     let logs = state.nginx_logs(&skiff_app::nginx::NginxLogQuery {
         loaded: q.load == "1" || q.load == "true",
         kind: if q.kind == "error" {
@@ -291,7 +291,7 @@ pub async fn web_module_build_progress(
     UiAuthUser(user): UiAuthUser,
     Query(q): Query<WebModuleBuildQuery>,
 ) -> Result<Response, ApiError> {
-    crate::authz::authorize_for(&user, skiff_model::Permission::Admin).map_err(ApiError)?;
+    guard::action(&user, act::WEB_READ)?;
     write_done(state.web_module_build_progress(q.id.as_deref()))
 }
 

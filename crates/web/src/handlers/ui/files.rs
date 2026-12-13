@@ -89,7 +89,7 @@ pub async fn files_mkdir(
     parts: Parts,
     Json(body): Json<FilePathBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    guard::action(&user, act::FILE_WRITE)?;
+    guard::action(&user, act::FILE_MKDIR)?;
     guard::csrf(&state, &user, &parts)?;
     let path = body.path.trim().to_string();
     if path.is_empty() {
@@ -115,7 +115,7 @@ pub async fn files_rename(
     parts: Parts,
     Json(body): Json<FileRenameBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    guard::action(&user, act::FILE_WRITE)?;
+    guard::action(&user, act::FILE_RENAME)?;
     guard::csrf(&state, &user, &parts)?;
     let from = body.from.trim().to_string();
     let to = body.to.trim().to_string();
