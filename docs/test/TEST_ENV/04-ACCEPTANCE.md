@@ -4,71 +4,39 @@
 
 ---
 
-## 8. 最近一次验收结论（截至 2026-12-10 17:15：出厂默认启用官方源 + 后台换源 + 自己上传插件包）
+## 8. 最近一次验收结论（截至 2026-12-14 07:43：包正文多源回退 + 升级下载作业化）
 
-**2026-12-10 就地升级（当前包 head `5fa366b`）：商店「开箱可用、源可换、包可上传」PASS**
+**2026-12-14 就地升级（当前包 head `ab80dea`）：升级下载 504 / prepare 假进度 PASS**
 
-- **CI（通过）**：run `48510021863` 全绿（11 个 job，含新增的上传/换源/预算均分用例）。
-  Release run `48510983123`（head `5fa366b`，`publish=true`）双架构 + publish success。
-- **出厂默认实测（通过，本轮核心）**：清 `/www/skiff/catalog` 缓存 + 摘掉 `config.toml` 的
-  `[catalog]` 段（＝全新安装形态）→ 重启 → 登录 → `GET /ui/v1/store`：
-  `state=fresh`、`source=https://raw.githubusercontent.com/php-nil/skiff/main/deploy/mirror`、
-  `total=8`、`seq=4`、`key_configured=true`、`can_install=true`、首屏 **1038 ms**。
-  配置文件里**一个 `[catalog]` 键都没有**，用户不需要任何手工配置。
-- **后台换源（通过）**：`POST /ui/v1/settings/catalog` 提交 `enabled=true` / `stable` /
-  「jsDelivr 尾斜杠 + 同项重复」/ 空公钥 → 200；写盘后
-  `mirrors = ["https://cdn.jsdelivr.net/gh/php-nil/skiff@main/deploy/mirror"]`
-  （尾斜杠去掉、重复合并），其余根键（`entry_prefix` / `listen` / `tls_enabled` /
-  `allow_reduced_sandbox` / `allow_insecure_http`）逐字未变；审计
-  `settings.catalog.update ok enabled=true channel=stable mirrors=1 key=builtin`；
-  重启 + 清缓存后 `state=fresh` / `source=jsDelivr` / `total=8`——换源真生效。
-- **自己上传安装（通过）**：非法包（8 KiB 随机）→ 400 `tar 解析失败`，`.incoming` 不增；
-  官方 `com.skiff.testkit`（337,688 B，取自 `deploy/mirror/blobs/sha256/…`）→ 200，
-  `from=upload` / `channel=local` / `source=本地上传` / `token_len=24` / 6 条权限；
-  `POST /ui/v1/plugins/install/confirm` → 作业 `succeeded` → `skiff plugin list` 见
-  `com.skiff.testkit 0.1.0 installed`（验完 `plugin remove` 清掉）。
-- **上机暴露的缺陷（已修，本包内含）**：raw.githubusercontent 在该机**偶发静默超时**
-  （curl 12 s 无响应），而抓取循环把 10 s 总预算整份交给第一个源 → raw 吃满后
-  `deadline` 归零、jsDelivr 一次都没被访问，出厂默认在真实网络里等于只有一个源。
-  改为按剩余源数均分（`catalog::mirror_budget`，`cargo` 用例
-  `unreachable_first_mirror_still_falls_back_to_next` 钉住）。
-- **未复跑**：`accept.sh --group all`（上轮 49 PASS / 0 FAIL / 3 SKIP 的契约本批未改）。
-- **访问**：`http://10.10.15.4:18080/wq2kujhi/login`，用户 `admin`，口令见 `/root/iter/admin-pw.txt`。
+- **CI（通过）**：run `49179189157` 全绿（`单测（Linux）`、Clippy、MSRV、冒烟、契约、插件包链路、
+  rustfmt、shellcheck、商店清单均 success）。Release run `49179689732`（head `ab80dea`，
+  `publish=true`）双架构 + publish success；amd64 `10,136,108 B` / `385f61a6…d3c3`，
+  测试机 `sha256sum -c` OK。
+- **升级（通过）**：`sh install.sh`（无参数，不改 `config.toml`）exit 0；二进制
+  `20,944,784 B`（07:43:49 +0800）；`active`、`/healthz` 200；前缀仍 `g6ddu4yf`。
+- **部署级（通过）**：`accept.sh --group all --install-exit 0 --password … --now …` →
+  **49 PASS / 0 FAIL / 3 SKIP**（SKIP：装后端口占用、`initial-admin.txt` 已删、未开登录限流）。
+- **本轮缺陷 1 已闭环——升级包下载**：修复前 `POST /ui/v1/store/upgrades/0.1.1/download`
+  30 s 后 504、审计里没有 `upgrade.download`；修复后同一端点 **0 s 返回 `job_id`**，
+  作业 **1 s** 变成 `已完成`，`result` 带 `path/sha256/size/source`，审计
+  `upgrade.download ok reason=staged … size=122`。不存在的版本 `9.9.9` → 作业 `failed`、
+  `error_class=not_found`、审计 `reason=not_found [not_found] 已验证目录中没有 9.9.9（x86_64）升级条目`。
+- **本轮缺陷 2 已闭环——prepare 假进度**：同一双源配置下 prepare **93 s** 完成并 `succeeded`
+  （单源时 189 s；修复前同步链路 4m46s）。93 s 的构成：raw 吃满它那 90 s 份额后由 jsDelivr
+  接手——多源回退第一次在真机上真的被用到。
+- **收尾动作（有意变更配置）**：上一轮 `write_sweep.sh` 把 `[catalog].mirrors` 写成只剩 raw，
+  多源回退无从生效；本轮经 `POST /ui/v1/settings/catalog` 写回出厂双源（raw + jsDelivr）并重启，
+  审计 `settings.catalog.update ok enabled=true channel=stable mirrors=2 key=builtin`。
+- **未决/未做**：浏览器侧未点（本端点 2026-12-09 起没有页面入口，仅内部调用与用例）；
+  `/www/sites/<域名>/index` 权限与文档标称不符（见 02-DEPLOY_STATE 未决观察）。
+- **访问**：`http://10.10.15.4:18080/g6ddu4yf/login`，用户 `admin`，口令见 `/root/iter/admin-pw.txt`。
 
-> 上一轮（2026-12-10 05:35）：插件改商店单通道，发布包不再携带 `.wbpkg`（head `18e94d4`）
+> 中间一轮（2026-12-10 05:35，head `5fa366b`：出厂默认启用官方源 + 后台换源 + 上传安装，
+> 49/0/3）的完整结论已归档，坐标见 [03-DEPLOY_LOG.md](03-DEPLOY_LOG.md)。
+>
+> 再下一轮（2026-12-09，head `c564575`：商店/文件 UI 修复 + 目录换根与跨 scope 缓存）全文保留：
 
-**2026-12-10 就地升级（当前包 head `18e94d4` / 10,113,855 B / `eca42534…17e02`）：分发单通道切换 PASS**
-
-- **CI（通过）**：run `48406842741` 全绿（单测、Clippy、MSRV、冒烟、契约、插件包链路、rustfmt、shellcheck、商店清单全部 success）。
-- **Release（首轮失败已修）**：run `48405566124` 的 arm64 job 在「打包」步报
-  `Exec format error`——`pack-release.sh` 拿目标架构的 `skiff-plugin` 派生公钥，在 x86 runner
-  上跑不起来。修复：`release.yml` 先 `cargo build -p skiff-sdk --bin skiff-plugin` 生成宿主工具，
-  经 `SKIFF_PUBKEY_TOOL` 传给脚本。重跑 `48407827096` 双架构 + publish 全 success。
-- **升级（通过）**：Actions artifact `release-amd64`（12,142,660 B zip）→ 侧车
-  `sha256sum -c` OK → `sh install.sh`（**不带参数**，不改 `config.toml`）exit 0；
-  服务 `active`、`/healthz` 200；前缀仍 `wq2kujhi`，`/etc/skiff/config.toml`
-  `709d259d…ed01ab` 与升级前逐字节相同。
-- **部署级（通过）**：`accept.sh --group all --install-exit 0 --password … --now … --pkg-dir …`
-  **49 PASS / 0 FAIL / 3 SKIP**（SKIP 为装后端口占用、initial-admin 已删、未开登录限流）。
-- **产物结构（通过）**：包内 `official/` **只有** `public-key.txt`（65 B），无任何 `.wbpkg`；
-  `official/` 8 个旧包已在升级后手工清理（安装器按设计不删，只 warn + 给清理命令）。
-- **TOFU 同源（通过）**：启动日志 `已自动信任官方发布包公钥 key_id=ed73de3e87df8805…`；
-  `sha256(公钥)` = `ed73de3e87df8805b952d18e4f1d95329bd34f7ff40865b3cd94fd247343cd47`，
-  与商店 8 个 `.wbpkg` 的 `manifest.key_id` 完全一致——种子信任的正是商店包的签名键。
-- **商店安装闭环（通过）**：`POST /ui/v1/store/plugins/com.skiff.cron/install` → prepare 作业
-  `succeeded`（返回 `signed=true`、`key_id=ed73de3e…`、6 条权限、token）→
-  `POST /ui/v1/plugins/install/confirm` → install 作业 `succeeded`、`redirect_to=/{p}/plugins`；
-  `skiff plugin list` 显示 `com.skiff.cron 0.1.0 installed`，`/ui/v1/plugins`
-  `enabled_count=1`，商店该行 `action=重装`，壳页 `/{p}/plugins` 200。
-- **随包同步已消失（通过）**：清空 `official/*.wbpkg` 后 `systemctl restart skiff`，
-  `/healthz` 200、插件仍在、启动日志无任何 official/随包相关行——确认「重启不再自动装/升官方插件」。
-- **顺带修工具**：`tools/iter.sh fetch` 的 artifact 解析原按 `tr '{' '\n'` 切多行 JSON，
-  永远取不到 id（本轮实测「该 run 没有 amd64 产物」），改为 python 解析；`unzip` 缺失时
-  回退 `python3 zipfile`（测试机无 unzip）。
-- **产品反馈 / 待决策**：全新装机若不配 `[catalog]` 且无网，官方插件无来源（原随包兜底已删）；
-  `deploy/mirror/` 的 `channels/`、`schema/` 兼容产物是否随目录入库仍未定。
-
-**2026-12-09 上一轮就地升级（head `c564575` / 16,239,590 B / `39f5c4e9…ace9e`）：部署 + 浏览器 PASS**
+**2026-12-09 就地升级（head `c564575` / 16,239,590 B / `39f5c4e9…ace9e`）：部署 + 浏览器 PASS**
 
 - **CI（通过）**：run `48352954816` 全绿（`单测（Linux）`、`Clippy`、`MSRV`、冒烟、契约、插件包链路、rustfmt、shellcheck 均 success）。
 - **升级（通过）**：测试机侧车 `sha256sum -c` OK，且与 GitHub Release digest 一致 → 包内 `install.sh --listen 0.0.0.0:18080 --tls off --no-start` exit 0 → `systemctl start skiff`；服务 `active`、`/healthz` 200；前缀仍 `wq2kujhi`，`config.toml` 保留。
@@ -81,15 +49,6 @@
 - **文件管理（通过，浏览器 + 截图）**：真实鼠标点击 `nginx/` 后 URL 变为 `/files?path=%2Fwww%2Fnginx`，breadcrumb 更新为「根目录 / www / nginx」，`window.__skiffMarker` 保留（无整页刷新）。
 - **console**：以上流程 0 error。
 - **产品反馈**：应用模板目前只展示，安装入口仍是「前往 Docker 编排（新建项目）」；`deploy/mirror` 的 `channels/`、`schema/` 兼容产物是否随目录入库见待决策。
-
-**2026-12-09 08:10 就地升级（上一包 head `a16040f` / 16,347,538 B / `dd48ac74…3328`）：realm 页面原生化 + 运行环境实装 PASS**
-
-- **升级（通过）**：测试机侧车 `sha256sum` 一致 → 包内 `install.sh --no-start` exit 0 → `systemctl restart skiff`；服务 `active`、`/healthz` 200；前缀仍 `75ey899r`，就地升级不覆盖 `config.toml`；启动时官方包同步按内容差异重装 realm 0.1.0。
-- **部署级（通过）**：`accept.sh` **49 PASS / 0 FAIL / 3 SKIP**（SKIP 为装后端口占用、initial-admin 已删、未开登录限流）。
-- **realm 页面（通过，浏览器 + 截图）**：左侧「工具 → Realm 转发」打开后仍在面板壳内，URL 保持 `/{p}/plugins/com.skiff.realm/main`，不再自动追加 `?legacy=1`；页面随面板主题，页头无重复标题，console 0 消息。修复前旧实现整页跳出面板、固定深色。
-- **运行环境（通过，浏览器 + 截图）**：经「网站 → 新建运行环境」安装 PHP 8.6.0（`php:8.6.0-fpm-alpine`）：状态自「执行中：拉取镜像」→「运行中」；详情「实测版本：8.6.0」；日志 `fpm is running` / `ready to handle connections`；socket `/www/runtime/php/php-8.6.0/php-fpm.sock` 已生成，容器内 `php -v` 为 8.6.0。
-- **realm 转发（通过）**：`endpoints=[{"listen":"127.0.0.1:10022","remote":"127.0.0.1:22"}]` 保持生效，`127.0.0.1:10022` 监听并返回 `SSH-2.0-OpenSSH_10.0p2` banner。
-- **产品反馈**：无新增待决策问题；realm 的配置写入仍按设计走宿主 CLI，面板 web 配置表单仍未立项。
 
 ---
 
