@@ -22,6 +22,8 @@
 
 ### 7.1 内网 HTTP 代理（GitHub 出网缺口就靠它）
 
+**当前模式（2026-12-15 起）**：仓库 `origin` 走 SSH 别名 `github-osfipin`（`ssh.github.com:443`，`~/.ssh/config` 的 `ProxyCommand` 由 `C:/pf/node/node.exe` 跑 `~/.ssh/httpproxy.js` 经 `10.66.10.12:1010` 发 CONNECT），不经过 git 的 HTTPS 代理与 GCM；`gh` 已安装（`C:\pf\gh\gh.exe`）并登录 `php-nil`。配置、验证与 CI 命令见 [DEV_ENV.md](../../ops/DEV_ENV.md) §1。下面「HTTPS + GCM」记录保留给改用 HTTPS 或其它依赖 git HTTPS 的场景：
+
 内网有五个 HTTP 代理，都能到 `github.com:443`。2026-11-03 实测（HEAD 一个空响应，**只验通断不跑流量**）：
 
 | 代理              | 本机→github.com | 测试机→github.com | 备注            |
@@ -57,7 +59,7 @@ git config --global http.https://github.com.sslBackend openssl
 **GCM 不继承 git 的代理配置**（2026-11-09 实测）：`http.<url>.proxy` 只作用于 git 自身，`git-credential-manager`
 是独立进程，系统代理关闭且无 `HTTPS_PROXY` 时它自己出不去，登录流程会停在「Connect to GitHub」。需要给 GCM 单独设
 `HTTPS_PROXY`。当日实测：直连 `github.com:443` 超时，经 `10.66.10.12:1010` 返回 200，本机 git 配置当前用的也是 `.12`。
-认证侧的另一个坑（`credential.useHttpPath` 导致键不匹配、同样表现为弹登录框）见 [DEV_ENV.md](../../ops/DEV_ENV.md) §1。
+认证侧的另一个坑（`credential.useHttpPath` 导致键不匹配、同样表现为弹登录框）记在 `docs/changes/2026-11-09.md`；当前仓库已不依赖 HTTPS + GCM，见 [DEV_ENV.md](../../ops/DEV_ENV.md) §1。
 
 ## 8. 工具落点
 

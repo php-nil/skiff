@@ -3,13 +3,12 @@
 > 只写「本机（Windows 开发机）能做什么、踩过哪些坑」；目标机与测试机口径见 [DEPLOY_TEST.md](../test/DEPLOY_TEST.md)、[TEST_ENV.md](../test/TEST_ENV.md)。
 > 编译串行、闸门链路与退出码、内存准入、`PATH` 包装、git 写操作串行的**操作细节只在本文维护**；[AGENTS.md](../../AGENTS.md) §4.1 只保留红线摘要。
 
-## 1. 推送认证：凭据未命中就会弹 GitHub 登录框
+## 1. 推送认证：SSH 别名 `github-osfipin`（`gh` 已安装并登录）
 
-- **现象**：`git push` 弹出「Connect to GitHub」，命令挂在认证上不返回，也不报错。
-- **原因**：全局 `credential.useHttpPath = true` 会让 git 把仓库路径一并交给 helper，GCM 的查找键因此变成带 `/owner/repo` 的形式；凭据管理器里实际存在的是 `git:https://github.com`（无 path），两者不匹配，GCM 对未命中的默认动作是弹窗而不是失败。
-- **做法**：只对 GitHub 关掉路径匹配——`git config --global credential.https://github.com.useHttpPath false`。不要全局关，其它 host 可能靠路径区分仓库。
-- **验证**：`GCM_INTERACTIVE=never git ls-remote origin`，命中会直接返回，未命中以错误退出而不弹窗；若报 `401/403` 则是 token 失效或对目标仓库无权限，与键匹配无关。
-- **注意**：GitHub 的 HTTPS 认证不收账号密码，弹窗里填密码不会生效，只能用 PAT 或 OAuth。
+- **当前模式（2026-12-15 起）**：仓库 `origin` 为 `git@github-osfipin:php-nil/skiff.git`，不再走 HTTPS + GCM。`~/.ssh/config` 的 `Host github-osfipin` 指向 `ssh.github.com:443`（`User git`、`IdentityFile ~/.ssh/id_ed25519_osfipin`、`IdentitiesOnly yes`），`ProxyCommand` 用 `C:/pf/node/node.exe` 跑 `~/.ssh/httpproxy.js` 向 `10.66.10.12:1010` 发 CONNECT；不依赖 git 的 `http.<url>.proxy` 与 GCM。
+- **验证**：`ssh -T github-osfipin` 返回 `Hi php-nil! You've successfully authenticated, but GitHub does not provide shell access.`（退出码 1 是 GitHub 的正常响应，不是失败）；传输层用 `git ls-remote origin HEAD` / `git fetch origin` 验。
+- **`gh`**：位于 `C:\pf\gh\gh.exe`，已登录 `php-nil`（keyring，`git_protocol=ssh`）。看 CI：`gh run list --limit 10`、`gh run watch <run_id> --exit-status`、`gh run view <run_id> --log-failed`；手动触发：`gh workflow run ci.yml --ref main`。
+- **HTTPS 回退备查**：改回 `https://github.com/...` 时有两个 GCM 坑（全局 `credential.useHttpPath=true` 使查找键带 `/owner/repo` 而弹登录框；GCM 不继承 `http.<url>.proxy`），见 [ITERATION/02-ISSUES_ENV.md](../test/ITERATION/02-ISSUES_ENV.md) §7.1 与 `docs/changes/2026-11-09.md`。
 
 ## 2. 卡死的 push 会占住全局锁
 
