@@ -24,15 +24,15 @@ const CACHE_NO_CACHE: &str = "no-cache";
 /// 入库的 budding 产物版本：文件名与 `crates/web/static/budding/budding-<ver>.min.*` 一致，
 /// 壳页引用与别名映射共用这一个来源（升级时只改这里）。
 ///
-/// 上游 2026-12-08 发布 1.9.4：主包 1,113,974 B、CSS 592,750 B，图标子集 4,753 B /
-/// woff2 4,048 B。新增 `status` / `badge` 组件、`redirect.to.replace`，`loop` 自 1.9.3
-/// 起标记弃用（仍可用，新代码用 `each`）；沿用 1.9.1 的官方 Pack 身份导出与内联
-/// `packs` 类型路由。
-/// 分包从 `packs/*.mjs` 复制并改名为 `.min.js`（ESM）。
-pub const BUDDING_VERSION: &str = "1.9.4";
+/// 上游 2026-12-18 发布 1.9.6：主包 1,141,340 B、CSS 604,324 B，图标子集 4,753 B /
+/// woff2 4,048 B。新增 `markdown` 组件（独立 `@budding/markdown` 按需包）与
+/// `fragment` 组件（1.9.5）；`service` 自 1.9.5 起弃用（仅负责动态 Schema，取数用
+/// 节点级 `source`）；沿用 1.9.1 的官方 Pack 身份导出与内联 `packs` 类型路由。
+/// 分包从 `packs/*.mjs` 复制并改名为 `.min.js`（ESM，含 1.9.6 新增的 markdown）。
+pub const BUDDING_VERSION: &str = "1.9.6";
 
 /// 入库的包内图标字体版本（`budding-icons-<ver>.min.css` / `.woff2`）。
-pub const BUDDING_ICONS_VERSION: &str = "1.9.4";
+pub const BUDDING_ICONS_VERSION: &str = "1.9.6";
 
 /// 壳页自有资产（`skiff-shell.css` / `budding-boot.js` / `form-enter-submit.js`）的缓存版本。
 ///
@@ -148,7 +148,9 @@ pub const BUDDING_ICONS_VERSION: &str = "1.9.4";
 ///   删除壳侧 `skiffQueryNav` 自定义动作。
 /// v72：设置页新增「插件商店源」表单（`skiffCatalogSave`）；插件中心新增「上传插件包」
 ///   入口（`skiffPluginUpload`），确认页按 `from` 区分商店安装与本地上传。
-pub const SHELL_VERSION: &str = "72";
+/// v73：上游 budding 升 1.9.6（新增 markdown Pack 与 `markdown` 组件）；
+///   壳侧 `PACK_TYPES` 补注册 `markdown`（`types: ['markdown']`），按类型懒加载。
+pub const SHELL_VERSION: &str = "73";
 
 /// 稳定别名 → 版本化真实文件名：别名不复制第二份字节，只做映射（SDUI D11）。
 fn resolve_alias(rel: &str) -> String {
@@ -656,6 +658,7 @@ mod tests {
             format!("budding/budding-echarts-{BUDDING_VERSION}.min.js"),
             format!("budding/budding-office-{BUDDING_VERSION}.min.js"),
             format!("budding/budding-pdf-{BUDDING_VERSION}.min.js"),
+            format!("budding/budding-markdown-{BUDDING_VERSION}.min.js"),
             format!("budding/budding-icons-{BUDDING_ICONS_VERSION}.min.css"),
             format!("budding/budding-icons-{BUDDING_ICONS_VERSION}.woff2"),
         ];

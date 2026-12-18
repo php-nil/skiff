@@ -1529,6 +1529,7 @@ fn budding_boot_drops_pre_r3_workarounds() {
         ("echarts", "chart"),
         ("office", "office"),
         ("pdf", "pdf"),
+        ("markdown", "markdown"),
     ] {
         assert!(
             js.contains(&format!("{pack}: '{ty}'")),
@@ -1726,6 +1727,7 @@ fn budding_bundle_carries_layer_root_attach_contract() {
                 && !name.starts_with("budding-echarts-")
                 && !name.starts_with("budding-office-")
                 && !name.starts_with("budding-pdf-")
+                && !name.starts_with("budding-markdown-")
         })
         .collect();
     bundles.sort();

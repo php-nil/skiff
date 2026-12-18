@@ -552,9 +552,10 @@ fn build_logs(query: &Value, body: &mut Vec<Value>) {
     form["props"]["layout"] = json!("inline");
     body.push(form);
 
-    let mut api = json!({
+    let mut source = json!({
         "method": "GET",
         "url": format!("{API_BASE}/web/logs"),
+        "dataPath": "data",
         "params": {
             "load": "1",
             "kind": kind,
@@ -565,10 +566,15 @@ fn build_logs(query: &Value, body: &mut Vec<Value>) {
         }
     });
     if auto_secs > 0 {
-        api["autoRefresh"] = json!(auto_secs * 1000);
+        source["autoRefresh"] = json!(auto_secs * 1000);
     }
 
     let log_body = vec![
+        json!({
+            "type": "text",
+            "props": { "text": "正在读取日志…", "size": "small" },
+            "visibleOn": "${!data.loaded}"
+        }),
         json!({
             "type": "flex",
             "props": { "gap": 16, "wrap": true },
@@ -613,15 +619,22 @@ fn build_logs(query: &Value, body: &mut Vec<Value>) {
             "visibleOn": "${data.truncated}"
         }),
     ];
-    body.push(json!({
-        "type": "service",
-        "props": {
-            "api": api,
-            "loadingSkeleton": false,
-            "loadingText": "正在读取日志…"
-        },
-        "body": [kit::card("日志", log_body)]
-    }));
+    // 1.9.5 起 `service` 弃用且只承载动态 Schema，取数改由节点级 `source` 完成：
+    // 响应走 `{ data: ... }` 信封，`dataPath: "data"` 把内层字段写入卡片子树数据域。
+    let mut card = kit::card("日志", log_body);
+    card["source"] = source;
+    card["data"] = json!({
+        "loaded": false,
+        "rows": [],
+        "status_counts": [],
+        "reason": "",
+        "path": "",
+        "scanned_text": "",
+        "scanned_lines": 0,
+        "file_text": "",
+        "truncated": false
+    });
+    body.push(card);
 }
 
 fn build_modules(data: &Value, body: &mut Vec<Value>) {
@@ -784,24 +797,19 @@ fn build_dynamic_modules(dynamic: &Value) -> Value {
     }
 
     let progress = json!({
-        "type": "service",
-        "props": {
-            "api": {
-                "method": "GET",
-                "url": format!("{API_BASE}/web/modules/build"),
-                "autoRefresh": 3000
-            },
-            "loadingSkeleton": false,
-            "loadingText": "读取构建进度…"
+        "type": "text",
+        "source": {
+            "method": "GET",
+            "url": format!("{API_BASE}/web/modules/build"),
+            "autoRefresh": 3000,
+            "dataPath": "data"
         },
-        "body": [json!({
-            "type": "text",
-            "props": {
-                "text": "构建 ${data.module}：${data.phase_label}（${data.progress}%）${data.error ? ' · ' + data.error : ''}",
-                "size": "small"
-            },
-            "visibleOn": "${!!data}"
-        })]
+        "data": { "module": "", "phase_label": "", "progress": 0, "error": "" },
+        "props": {
+            "text": "构建 ${data.module}：${data.phase_label}（${data.progress}%）${data.error ? ' · ' + data.error : ''}",
+            "size": "small"
+        },
+        "visibleOn": "${!!data && !!data.module}"
     });
 
     let mut body = rows;
@@ -1047,9 +1055,9 @@ mod tests {
         assert_eq!(params_form["props"]["layout"], "inline");
     }
 
-    /// 日志页：筛选表单就地刷新，正文由 `service` 拉取并自动刷新。
+    /// 日志页：筛选表单就地刷新，正文由节点级 `source` 拉取并自动刷新。
     #[test]
-    fn logs_view_uses_service_and_in_place_filters() {
+    fn logs_view_uses_source_and_in_place_filters() {
         let data = page_data("running", json!({}));
         let query = json!({
             "type": "error", "lines": "500", "level": "warn",
@@ -1067,26 +1075,34 @@ mod tests {
             "筛选提交必须走宿主动作就地刷新"
         );
 
-        let service = body
-            .iter()
-            .find(|n| n["type"] == "service")
-            .expect("日志正文必须由 service 取数");
-        let api = &service["props"]["api"];
-        assert_eq!(api["url"], "/ui/v1/web/logs");
-        assert_eq!(api["params"]["load"], "1");
-        assert_eq!(api["params"]["kind"], "error");
-        assert_eq!(api["params"]["lines"], "500");
-        assert_eq!(api["params"]["level"], "warn");
-        assert_eq!(api["params"]["status"], "500");
-        assert_eq!(api["params"]["q"], "oops");
-        assert_eq!(api["autoRefresh"], 5000);
         assert!(
-            service["body"][0]["content"]["body"]
+            body.iter().all(|n| n["type"] != "service"),
+            "1.9.5 起 service 已弃用，取数必须走节点级 source"
+        );
+        let card = body
+            .iter()
+            .find(|n| n["source"]["url"] == "/ui/v1/web/logs")
+            .expect("日志正文必须由卡片节点 source 取数");
+        let source = &card["source"];
+        assert_eq!(source["params"]["load"], "1");
+        assert_eq!(source["params"]["kind"], "error");
+        assert_eq!(source["params"]["lines"], "500");
+        assert_eq!(source["params"]["level"], "warn");
+        assert_eq!(source["params"]["status"], "500");
+        assert_eq!(source["params"]["q"], "oops");
+        assert_eq!(source["autoRefresh"], 5000);
+        assert_eq!(
+            source["dataPath"], "data",
+            "响应是 `{{ data }}` 信封，必须取内层写入子树数据域"
+        );
+        assert_eq!(card["data"]["loaded"], json!(false));
+        assert!(
+            card["content"]["body"]
                 .as_array()
                 .expect("日志卡片正文")
                 .iter()
                 .any(|n| n["type"] == "code" && n["props"]["modelValue"] == "${data.text}"),
-            "日志正文必须绑定 service 返回的 data.text"
+            "日志正文必须绑定 source 写入的 data.text"
         );
     }
 
@@ -1169,9 +1185,24 @@ mod tests {
             body.contains("/ui/v1/web/modules/delete"),
             "已构建且停用的第三方模块必须能删除产物"
         );
+        let progress = page["body"]
+            .as_array()
+            .expect("页面必须有正文")
+            .iter()
+            .flat_map(|n| n["content"]["body"].as_array().cloned().unwrap_or_default())
+            .find(|n| n["source"]["url"] == "/ui/v1/web/modules/build")
+            .expect("必须有构建进度轮询节点");
+        assert_eq!(progress["source"]["autoRefresh"], json!(3000));
+        assert_eq!(progress["source"]["dataPath"], json!("data"));
         assert!(
-            body.contains("/ui/v1/web/modules/build"),
-            "必须有构建进度轮询"
+            page["body"]
+                .to_string()
+                .contains("动态模块（在线启用 / 构建）"),
+            "动态模块卡片必须存在"
+        );
+        assert!(
+            !page["body"].to_string().contains("\"type\":\"service\""),
+            "不得再使用已弃用的 service 容器"
         );
         assert!(body.contains("刷新列表"));
     }

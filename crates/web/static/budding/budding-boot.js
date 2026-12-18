@@ -703,7 +703,7 @@
 
 
   /// 独立 Pack：`code`（语法高亮）、`terminal`（xterm 终端）、`echarts`（图表）、
-  /// `office`（docx/xlsx 预览）、`pdf`（PDF 预览）均由上游按需包提供。
+  /// `office`（docx/xlsx 预览）、`pdf`（PDF 预览）、`markdown`（GFM 译文）均由上游按需包提供。
   ///
   /// 1.9.1 修复了官方 Pack 的 `runtimeId` 导出与内联 Pack 类型路由，原先因
   /// 「检测到重复的 runtime/SDK 实例」被迫使用的 `registerPack(url)` 全量预加载
@@ -726,7 +726,8 @@
     terminal: 'terminal',
     echarts: 'chart',
     office: 'office',
-    pdf: 'pdf'
+    pdf: 'pdf',
+    markdown: 'markdown'
   };
 
   function packOptions() {

@@ -123,7 +123,7 @@ pub async fn web(
             "auto": if q.auto.is_empty() { "0" } else { q.auto.as_str() },
         });
         // 骨架吃的是同一份 `data`（不是另取一次快照），页面与接口因此不会各说各话；
-        // 日志正文由页面里的 `service` 按 `/ui/v1/web/logs` 自行拉取（含自动刷新），
+        // 日志正文由页面里的卡片节点 `source` 按 `/ui/v1/web/logs` 自行拉取（含自动刷新），
         // 页面 Schema 生成阶段不再读文件。
         body["schema"] = super::web_page::web_schema(&body["data"], &q.view, &query);
     }
