@@ -6,48 +6,55 @@
 
 ## 5. 当前部署
 
-> **2026-12-14 07:43 就地升级：包正文多源回退 + 升级下载作业化（当前；包 head `ab80dea`）**
-> - **包**：CI run `49179189157` 全绿；Release run `49179689732`（`ref=main`、`publish=true`、
->   `release_tag=v0.1.0`、`skip_plugins=false`）success。
->   amd64 `10,136,108 B`、`sha256=385f61a6…d3c3`，测试机经 `api.github.com` 资产端点下载
->   （200 / 3.58 s）后 `sha256sum -c` OK。
-> - **安装**：`sh install.sh`（无参数，不改 `config.toml`）exit 0；二进制 `20,944,784 B`
->   （2026-12-14 07:43:49 +0800）；`active`、`/healthz` 200；前缀仍 **`g6ddu4yf`**；
->   升级前配置 `sha256=3df2daff…cc59e`。
-> - **本轮修的两个缺陷（均上机复现）**：① `POST /ui/v1/store/upgrades/{version}/download`
->   同步下载撞 30 s 请求上限 → 504 且审计写不出来；② 商店 prepare 卡 40% 约 4m46s。
->   修法 = 正文多源回退（共享 180 s 总预算按剩余源均分）+ 下载作业化（`upgrade.download`）。
-> - **修复后实测**：升级包下载作业 **1 s** 完成（`upgrade.download ok reason=staged … size=122`）；
->   不存在的版本 `9.9.9` → 作业 `failed` / `error_class=not_found` / 审计
->   `reason=not_found`；prepare 在「raw 先、jsDelivr 后」双源下 **93 s**（单源时 189 s，
->   修复前同步 4m46s），安装作业随后 `succeeded`。
-> - **配置变动（本轮有意）**：上一轮 `write_sweep.sh` 通过 `POST /ui/v1/settings/catalog`
->   把镜像写成只剩 raw 一条，导致多源回退无从生效；本轮同一端点写回**出厂双源**
->   （raw + jsDelivr）并重启，配置 `sha256=5eab8c14…a06ff1`，审计
->   `settings.catalog.update ok enabled=true channel=stable mirrors=2 key=builtin`。
+> **2026-12-18 22:35 还原后干净首装 + 三次出包修复闭环：budding 1.9.6 同步（当前；包 head `09d69d3`）**
+> - **包**：首轮 `38250d3`（CI `50309620491` / Release `50309686056`）、二轮 `a34da99`
+>   （CI `50314619086` / Release `50314619024`）、终轮 **`09d69d3`**（CI run `50318865852`
+>   全绿；Release run `50318863494`，`ref=main`、`publish=true`、`release_tag=v0.1.0`、
+>   `skip_plugins=false`，success）；amd64 `10,191,965 B`、`sha256=35f4d91a…83cc`
+>   （经代理下载后测试机 `sha256sum -c` OK）。
+> - **安装**：测试机还原为空机后干净首装 `sh install.sh --listen 0.0.0.0:18080 --tls off --no-start`
+>   exit 0；`config.toml` 补 `allow_insecure_http = true` / `allow_reduced_sandbox = true`
+>   后 `systemctl start skiff`；新前缀 **`664qh94g`**，`/healthz` 200。后两轮就地升级
+>   `sh install.sh`（无参数）exit 0，配置逐字节保留 `sha256=81c5ea95…ef490`；终轮二进制
+>   `21,067,664 B`（12-18 22:53:24 +0800）、active。
+> - **本轮改动与修复**：budding 1.9.4 → 1.9.6（主包/CSS/图标换名、新增 `markdown` Pack 与
+>   `PACK_TYPES` 注册、`SHELL_VERSION` 72→73；1.9.5 弃用 `service`）。浏览器首测日志页暴露
+>   两处根因：① `service` 只读 `schemaApi`/`schema`，不消费 `props.api`，取数失效 → 迁到
+>   页面根节点 `source`（`dataPath: "data"`）；② 1.9.5+ 数据域键在作用域**顶层**，旧
+>   `${data.*}` 恒 undefined → 日志/模块表达式改 `${loaded}` / `${text}` / `${module}` 等，
+>   同步修 `schema_kit::code_from_text` 与 `site_page/overview.rs` 状态卡。详见
+>   `docs/changes/2026-12-18.md`。
 > - **验收表**：`accept.sh --group all --install-exit 0 --password … --now …` →
 >   **49 PASS / 0 FAIL / 3 SKIP**（SKIP：装后端口占用、`initial-admin.txt` 已删、未开登录限流）。
-> - **访问**：`http://10.10.15.4:18080/g6ddu4yf/login`，用户 `admin`，口令见测试机
+> - **HTTP/插件回归**：8 个官方插件经商店 API 安装成功（guard/monitor running，realm 缺
+>   `endpoints` 启动失败属预期，其余按需空闲）；45 个 `skiff:page` 路由 Schema 端点 200；
+>   `/ui/v1/web/logs` 200（`loaded=true`、`reason=nginx 运行环境未安装`）、
+>   `/ui/v1/web/modules/build` 200；budding 1.9.6 主包 + 6 个 Pack + 图标资产全 200。
+> - **浏览器**：登录 + 概览 PASS（截图 `skiff-overview.jpg`：6 组菜单、4 张统计卡、0 console
+>   error）；插件市场表格 8 行 PASS；Web 日志页首测 FAIL（截图 `skiff-web-logs.jpg`）驱动
+>   修复；终态复测被平台 **Browser guest is not ready / Browser viewport is not ready**
+>   阻塞（多次子代理与直连工具同根因，非页面问题），以 Schema/HTTP 断言补证。
+> - **未决观察**：商店镜像 `deploy/mirror/` 仍为 2026-12-09 产物，realm 商店包仍是旧
+>   `ui/main.html`（无 `schema/main.json`，`/plugins/com.skiff.realm/schema/main` 404），
+>   与本轮 budding 改动无关，需重建镜像 blob 刷新；浏览器驱动恢复后补做终态点按复验。
+> - **访问**：`http://10.10.15.4:18080/664qh94g/login`，用户 `admin`，口令见测试机
 >   `/root/iter/admin-pw.txt`。
-> - **未决观察**：`/www/sites/<域名>/index` 实测 `0755 skiff-web:skiff-web`，与
->   [DEPLOY_TEST/01-PREGATE.md](../DEPLOY_TEST/01-PREGATE.md) §1.1 标称的 `2775 / 0664` 不符；
->   `/www/skiff/plugins/.incoming` 有 1 个 404,488 B 暂存包（成功 prepare 的残留，24h TTL 自清）。
 > - 更早的部署轮次见 [03-DEPLOY_LOG.md](03-DEPLOY_LOG.md)。
 
 ## 6. Release 资产台账（当前资产；历史坐标见 03-DEPLOY_LOG.md）
 
 测试期只有 `v0.1.0` 一个 tag，**每次 dispatch 都用 `--clobber` 覆盖同一 Release 的同名资产**，因此「某轮的资产 sha」只在该轮有效；对比历史请查 [03-DEPLOY_LOG.md](03-DEPLOY_LOG.md) 的坐标表。
 
-- **当前资产来源**：Release run `49179689732`（dispatch `ref=main`，head `ab80dea`，`publish=true`、`release_tag=v0.1.0`），success；资产覆盖于 2026-12-13T23:4x（UTC）。
-- **tag 与资产不同源**：tag `v0.1.0` 仍指向上古提交，与资产构建提交（`ab80dea`）不同——这是「不移动 tag + dispatch 覆盖资产」的约定结果。
+- **当前资产来源**：Release run `50318863494`（dispatch `ref=main`，head `09d69d3`，`publish=true`、`release_tag=v0.1.0`），success；资产覆盖于 2026-12-18T14:5x（UTC）。
+- **tag 与资产不同源**：tag `v0.1.0` 仍指向上古提交，与资产构建提交（`09d69d3`）不同——这是「不移动 tag + dispatch 覆盖资产」的约定结果。
 
 | 资产 | 大小 | sha256 |
 | --- | --- | --- |
-| `skiff-0.1.0-x86_64-unknown-linux-musl.tar.gz` | 10,136,108 B | `385f61a6462ce88b2710789fea9b25525bb527fa4922f5339cd82369ec58d3c3`（head `ab80dea`） |
+| `skiff-0.1.0-x86_64-unknown-linux-musl.tar.gz` | 10,191,965 B | `35f4d91addb18844ea8cff3f961fbc8638746881910f9bd0f656bc69b56e83cc`（head `09d69d3`） |
 | `skiff-0.1.0-x86_64-unknown-linux-musl.tar.gz.sha256` | 111 B | 侧车，内容即上一行摘要 |
-| `skiff-0.1.0-aarch64-unknown-linux-musl.tar.gz` | 9,706,698 B | 本轮已构建并覆盖资产，未下载实测（见 Release `checksums.txt`） |
+| `skiff-0.1.0-aarch64-unknown-linux-musl.tar.gz` | 本轮已构建并覆盖资产，未下载实测（见 Release `checksums.txt`） |
 
-- **取包口径**：开发机 `github.com:443` 不通，测试机直连 `api.github.com/.../releases/assets/<id>`（`Accept: application/octet-stream`）下载；`checksums.txt` 里的其它三个资产名在 tar 包内不存在，校验只认本 tar 行。
+- **取包口径**：开发机曾直连/代理抖动，本轮开发机经 `10.66.10.22:1010` 代理从 `api.github.com/repos/php-nil/skiff/releases/assets/<id>`（`Accept: application/octet-stream`）下载，`scp` 到测试机后 `sha256sum -c` 校验；`checksums.txt` 里的其它三个资产名在 tar 包内不存在，校验只认本 tar 行。
 
 ### 6.1 镜像侧产物（仓库 `deploy/mirror/`，v2，2026-12-09 更新）
 

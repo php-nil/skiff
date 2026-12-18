@@ -4,9 +4,36 @@
 
 ---
 
-## 8. 最近一次验收结论（截至 2026-12-14 07:43：包正文多源回退 + 升级下载作业化）
+## 8. 最近一次验收结论（截至 2026-12-18 22:55：budding 1.9.6 同步 + Web 服务页取数修复）
 
-**2026-12-14 就地升级（当前包 head `ab80dea`）：升级下载 504 / prepare 假进度 PASS**
+**2026-12-18 还原后干净首装 + 三次出包修复闭环（当前包 head `09d69d3`）：budding 1.9.6 PASS（终态浏览器复测受平台阻塞）**
+
+- **CI/Release（通过）**：三轮 CI 均全绿（`50309620491` / `50314619086` / **`50318865852`**）；
+  终轮 Release `50318863494`（head `09d69d3`，`publish=true`）双架构 + publish success；
+  amd64 `10,191,965 B` / `35f4d91a…83cc`，测试机 `sha256sum -c` OK。
+- **安装（通过）**：还原空机 `sh install.sh --listen 0.0.0.0:18080 --tls off --no-start` exit 0，
+  配置补 `allow_insecure_http` / `allow_reduced_sandbox` 后启动；前缀 `664qh94g`；
+  后两轮就地升级 `sh install.sh` exit 0、`config.toml` 逐字节保留
+  （`81c5ea95…ef490`）；终轮二进制 `21,067,664 B`、active、`/healthz` 200。
+- **部署级（通过）**：`accept.sh --group all --install-exit 0 --password … --now …` →
+  **49 PASS / 0 FAIL / 3 SKIP**（SKIP：装后端口占用、`initial-admin.txt` 已删、未开登录限流）。
+- **资源与页面（通过）**：budding 1.9.6 主包、6 个 Pack（含新增 `markdown`）、图标 CSS/woff2
+  均 200；45 个 `skiff:page` 路由的 Schema 端点 200；`/ui/v1/web/logs` 200
+  （`loaded=true`、`reason=nginx 运行环境未安装`）、`/ui/v1/web/modules/build` 200；
+  8 个官方插件经商店 API 安装成功（guard/monitor running；realm 缺配置启动失败属预期）。
+- **浏览器（部分通过 + 平台阻塞）**：登录 + 概览 PASS（截图 `skiff-overview.jpg`，6 组菜单、
+  4 张统计卡、0 console error）；插件市场表格 8 行 PASS（`source` 渲染正常）；Web 日志页
+  首测 FAIL（截图 `skiff-web-logs.jpg`：占位符不消失/统计为空）→ 修复 `service`→页面根
+  `source` 与表达式 `${data.*}`→顶层键两处根因并两次重发；终态复测被平台
+  **Browser guest is not ready / viewport not ready** 阻塞（非页面问题，后续补点按）。
+- **本轮缺陷闭环**：① 1.9.4 `Service` 组件不消费 `props.api` → 日志/模块取数失效；
+  ② 1.9.5+ 数据域键为顶层（`${loaded}`/`${text}`/`${module}`），旧 `${data.*}` 恒空；
+  同步修 `schema_kit::code_from_text` 与 `site_page/overview.rs` 状态卡。
+- **未决观察**：`deploy/mirror/` 仍为 2026-12-09 产物，realm 商店包仍是旧 `ui/main.html`
+  （无 `schema/main.json`，插件视图 404），需重建镜像刷新；与本次 budding 改动无关。
+- **访问**：`http://10.10.15.4:18080/664qh94g/login`，用户 `admin`，口令见 `/root/iter/admin-pw.txt`。
+
+**2026-12-14 就地升级（head `ab80dea`）：升级下载 504 / prepare 假进度 PASS**
 
 - **CI（通过）**：run `49179189157` 全绿（`单测（Linux）`、Clippy、MSRV、冒烟、契约、插件包链路、
   rustfmt、shellcheck、商店清单均 success）。Release run `49179689732`（head `ab80dea`，
