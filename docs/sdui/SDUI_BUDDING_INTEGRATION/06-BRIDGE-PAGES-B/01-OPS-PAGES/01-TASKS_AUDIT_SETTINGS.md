@@ -145,6 +145,6 @@
 - 写操作：`POST /ui/v1/web/config`（主配置，`nginx -t` + reload）与 `POST /ui/v1/web/params`（性能参数）；模块 `POST /ui/v1/web/modules/action/toggle|build|remove`（审计 `web.module_toggle` / `web.module_build` / `web.module_remove`）。HTML 表单路径已删除，写入统一经 `nginx::apply_main` / `apply_params`，审计事件 `nginx.config.save` / `nginx.params.save` 不变。失败返回 400 并保留错误文本，不伪装成功。
 - 动态模块落盘（2026-12-03）：启用状态只由内核托管的 `<web_root>/nginx/modules.conf` 表达（`load_module` 清单，写经 `AdminFs::write_kernel`），主配置用 `include /www/nginx/modules.conf;` 引入；每次改写先 `nginx -t`，失败回滚并返回原因。构建产物落在 `<web_root>/nginx/modules`（随 `/www` 挂进容器），构建用一次性同镜像容器执行，作业类型 `web.module.build`。
 - 骨架：`GET /ui/v1/web?view=status|config|logs|modules&schema=true` 由 `handlers/ui/web_page.rs` 产出，壳脚本只 fetch + `prepareServerSchema`；`webSchema` / `webEnvButton` / `webStepState` / 安装轮询已删。
-- 安装进度是表格 `source.autoRefresh = 2000`，由框架轮询；离开页面或节点隐藏自动停止。原先脚本里的 `setTimeout` + `document.querySelector` 改写 DOM 的路径已移除。
+- 安装进度（2026-12-18 优化）：进行中时页面根节点 `source` 每 2 秒轮询 `GET /ui/v1/web/install`（`dataPath: "data"`），进度卡显示 `progress` 进度条与当前阶段，步骤表用本地 `items: "${steps}"` 就地渲染，随轮询自动切换失败告警 / 中断告警 / 完成卡；离开页面自动停止轮询。此前步骤表对接口建远程表格时误把 API 前缀拼了两遍（`/ui/v1/ui/v1/web/install`），导致整块报「接口不存在」，现已改为单前缀页面级 `source` + 本地表。完成卡提供「刷新页面」重新拉取状态指标。
 - 运维按钮（2026-11-24 调整）：**安装 / 启停 / 重启**进页头 `content.actions`；**重新安装 / 删除容器**留在正文「重新安装与删除」卡片（破坏性动作不占页头）。显隐由服务端按 `container_state` 与安装是否进行中决定，动作 `skiffWebEnv` 留在脚本。
-- 安装告警只在**进行中 / 失败 / 中断**时出现，正文一行结论（状态或失败原因），明细走步骤表（进行中轮询 2s，失败态快照）；**已完成收敛为页尾「最近一次安装」摘要卡**（一行 + 「查看任务详情」→ `/tasks/jobs/<id>`）。
+- 未安装且无安装记录时只展示安装引导卡（流程说明 + 入口提示），不再铺一排全是「—」的指标卡和空 Nginx 运行指标；安装失败时在告警下方就近给「查看任务详情」与「重试安装」（管理员），步骤用一次性的本地快照；**已完成收敛为页尾「最近一次安装」摘要卡**（一行 + 「查看任务详情」→ `/tasks/jobs/<id>`）。

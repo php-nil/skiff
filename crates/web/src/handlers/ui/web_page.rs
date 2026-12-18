@@ -43,7 +43,11 @@ pub fn web_schema(data: &Value, view: &str, query: &Value) -> Value {
     let mut page_source: Option<Value> = None;
     let mut page_data: Option<Value> = None;
     match view {
-        "status" => build_status(data, &status, &mut body, &mut actions),
+        "status" => {
+            let (source, defaults) = build_status(data, &status, &mut body, &mut actions);
+            page_source = source;
+            page_data = defaults;
+        }
         "config" => build_config(data, &mut body),
         "logs" => {
             let (source, defaults) = build_logs(query, &mut body);
@@ -74,109 +78,13 @@ pub fn web_schema(data: &Value, view: &str, query: &Value) -> Value {
     page
 }
 
-fn build_status(data: &Value, status: &Value, body: &mut Vec<Value>, actions: &mut Vec<Value>) {
+fn build_status(
+    data: &Value,
+    status: &Value,
+    body: &mut Vec<Value>,
+    actions: &mut Vec<Value>,
+) -> (Option<Value>, Option<Value>) {
     let container_state = text(status, "/container_state");
-    body.push(json!({
-        "type": "grid",
-        "props": { "columns": 4, "gap": 12 },
-        "content": { "body": [
-            metric_card(
-                "容器",
-                if container_state.is_empty() { "未运行" } else { container_state },
-                "",
-                "OpenResty",
-                (container_state == "running").then_some("success")
-            ),
-            metric_card("版本", {
-                let v = text(status, "/version");
-                if v.is_empty() { "—" } else { v }
-            }, "", "镜像版本", None),
-            metric_card(
-                "运行时长",
-                {
-                    let v = text(status, "/uptime");
-                    if v.is_empty() { "—" } else { v }
-                },
-                "",
-                &format!(
-                    "最近 reload：{}",
-                    {
-                        let v = text(status, "/last_reload");
-                        if v.is_empty() { "—" } else { v }
-                    }
-                ),
-                None
-            ),
-            metric_card(
-                "累计请求",
-                num_text(status, "/requests"),
-                "",
-                &format!("active {}", num_text(status, "/active")),
-                None
-            )
-        ] }
-    }));
-    body.push(kit::detail_lines(
-        "Nginx 运行指标",
-        vec![
-            format!("配置检查：{}", {
-                let v = text(status, "/config_test");
-                if v.is_empty() {
-                    "—"
-                } else {
-                    v
-                }
-            }),
-            format!(
-                "accepts {} / handled {} / requests {}",
-                num_text(status, "/accepts"),
-                num_text(status, "/handled"),
-                num_text(status, "/requests")
-            ),
-            format!(
-                "reading {} / writing {} / waiting {}",
-                num_text(status, "/reading"),
-                num_text(status, "/writing"),
-                num_text(status, "/waiting")
-            ),
-            format!(
-                "探测地址：{}{}",
-                {
-                    let v = text(status, "/probe_url");
-                    if v.is_empty() {
-                        "—"
-                    } else {
-                        v
-                    }
-                },
-                {
-                    let err = text(status, "/probe_error");
-                    if err.is_empty() {
-                        String::new()
-                    } else {
-                        format!("（{err}）")
-                    }
-                }
-            ),
-            format!(
-                "主配置：{}{}",
-                {
-                    let v = text(status, "/conf_path");
-                    if v.is_empty() {
-                        "—"
-                    } else {
-                        v
-                    }
-                },
-                if flag(status, "/conf_has_stub") {
-                    "（含 stub_status）"
-                } else {
-                    "（未含 stub_status）"
-                }
-            ),
-        ],
-    ));
-
     let install = data.get("install").cloned().unwrap_or(Value::Null);
     let install_running = flag(&install, "/running");
     let installed = !container_state.is_empty() && container_state != "missing";
@@ -197,29 +105,150 @@ fn build_status(data: &Value, status: &Value, body: &mut Vec<Value>, actions: &m
         }
     }
 
+    // 未安装时整页只呈现安装引导 / 安装进度，不展示一排全是「—」的指标卡和空探测地址。
+    if installed {
+        body.push(json!({
+            "type": "grid",
+            "props": { "columns": 4, "gap": 12 },
+            "content": { "body": [
+                metric_card(
+                    "容器",
+                    if container_state.is_empty() { "未运行" } else { container_state },
+                    "",
+                    "OpenResty",
+                    (container_state == "running").then_some("success")
+                ),
+                metric_card("版本", {
+                    let v = text(status, "/version");
+                    if v.is_empty() { "—" } else { v }
+                }, "", "镜像版本", None),
+                metric_card(
+                    "运行时长",
+                    {
+                        let v = text(status, "/uptime");
+                        if v.is_empty() { "—" } else { v }
+                    },
+                    "",
+                    &format!(
+                        "最近 reload：{}",
+                        {
+                            let v = text(status, "/last_reload");
+                            if v.is_empty() { "—" } else { v }
+                        }
+                    ),
+                    None
+                ),
+                metric_card(
+                    "累计请求",
+                    num_text(status, "/requests"),
+                    "",
+                    &format!("active {}", num_text(status, "/active")),
+                    None
+                )
+            ] }
+        }));
+        body.push(kit::detail_lines(
+            "Nginx 运行指标",
+            vec![
+                format!("配置检查：{}", {
+                    let v = text(status, "/config_test");
+                    if v.is_empty() {
+                        "—"
+                    } else {
+                        v
+                    }
+                }),
+                format!(
+                    "accepts {} / handled {} / requests {}",
+                    num_text(status, "/accepts"),
+                    num_text(status, "/handled"),
+                    num_text(status, "/requests")
+                ),
+                format!(
+                    "reading {} / writing {} / waiting {}",
+                    num_text(status, "/reading"),
+                    num_text(status, "/writing"),
+                    num_text(status, "/waiting")
+                ),
+                format!(
+                    "探测地址：{}{}",
+                    {
+                        let v = text(status, "/probe_url");
+                        if v.is_empty() {
+                            "—"
+                        } else {
+                            v
+                        }
+                    },
+                    {
+                        let err = text(status, "/probe_error");
+                        if err.is_empty() {
+                            String::new()
+                        } else {
+                            format!("（{err}）")
+                        }
+                    }
+                ),
+                format!(
+                    "主配置：{}{}",
+                    {
+                        let v = text(status, "/conf_path");
+                        if v.is_empty() {
+                            "—"
+                        } else {
+                            v
+                        }
+                    },
+                    if flag(status, "/conf_has_stub") {
+                        "（含 stub_status）"
+                    } else {
+                        "（未含 stub_status）"
+                    }
+                ),
+            ],
+        ));
+    }
+
+    // 安装进行中：进度卡、步骤表、失败/中断/完成提示全部由页面根 `source`
+    // 每 2 秒轮询 `/ui/v1/web/install` 驱动，百分比与步骤自动更新，无需手动刷新。
+    if install_running {
+        let source = json!({
+            "method": "GET",
+            "url": format!("{API_BASE}/web/install"),
+            "dataPath": "data",
+            "autoRefresh": 2000
+        });
+        body.extend(running_install_nodes(&install));
+        return (Some(source), Some(install_defaults(&install)));
+    }
+
     // 安装过程分两态：
-    // - 进行中 / 失败 / 中断 → 顶部一行状态（告警条）+ 步骤表 + 发起人小字；
+    // - 失败 / 中断 → 顶部一行状态（告警条）+ 就近重试 / 任务详情 + 步骤快照 + 发起人小字；
     // - 已完成 → 页尾一行摘要，不占首屏（见 `install_summary`）。
     let succeeded = install_succeeded(&install);
     if !succeeded {
         if let Some(node) = install_alert(&install) {
             body.push(node);
+            let mut row = Vec::new();
             if !text(&install, "/job_id").is_empty() {
-                body.push(job_detail_button(&install));
+                row.push(job_detail_button(&install));
+            }
+            if !installed && flag(data, "/can_admin") {
+                row.push(web_button("重试安装", "install", "primary", "flat"));
+            }
+            match row.len() {
+                0 => {}
+                1 => body.push(row.remove(0)),
+                _ => body.push(kit::flex(json!({ "gap": 8 }), row)),
             }
             if !steps_of(&install).is_empty() {
-                body.push(install_steps_table(install_running));
+                body.push(install_steps_table(json!(steps_of(&install).to_vec())));
             }
             if let Some(meta) = install_meta(&install) {
                 body.push(meta);
             }
-            if install_running && flag(data, "/can_admin") {
-                body.push(kit::action_button(
-                    "刷新安装进度",
-                    vec![json!({ "type": "refreshPage" })],
-                    "tonal",
-                ));
-            }
+        } else if !installed {
+            body.push(install_onboarding(flag(data, "/can_admin")));
         }
     }
 
@@ -245,6 +274,7 @@ fn build_status(data: &Value, status: &Value, body: &mut Vec<Value>, actions: &m
     if succeeded {
         body.push(install_summary(&install));
     }
+    (None, None)
 }
 
 /// 步骤清单；`steps` 缺失或为空时返回空切片。
@@ -344,9 +374,13 @@ fn install_summary(install: &Value) -> Value {
     kit::card("最近一次安装", body)
 }
 
-/// 安装步骤表；`auto_refresh` 只在进行中开启（失败态是一次性快照，不必轮询）。
-fn install_steps_table(auto_refresh: bool) -> Value {
-    let mut table = kit::list_table(
+/// 安装步骤表（本地数组或表达式 `items`）。
+///
+/// 不直接对接口建远程表格：旧实现把 API 前缀拼了两遍（`/ui/v1/ui/v1/web/install`）
+/// 导致步骤表整块报「接口不存在」。进行中由页面根 `source` 轮询后把 `steps`
+/// 注入页面数据域，这里用 `${steps}` 就地渲染；失败/中断快照直接给数组。
+fn install_steps_table(items: Value) -> Value {
+    kit::table(
         json!([
             { "key": "name", "label": "步骤" },
             {
@@ -354,27 +388,114 @@ fn install_steps_table(auto_refresh: bool) -> Value {
                 "label": "状态",
                 "text": "${state === 'ok' ? '完成' : state === 'running' ? '进行中' : state === 'failed' ? '失败' : '待执行'}"
             },
-            { "key": "detail", "label": "说明" },
-            { "key": "started_at", "label": "开始" }
+            { "key": "detail", "label": "说明" }
         ]),
-        &format!("{API_BASE}/web/install"),
+        items,
         "name",
-        json!(null),
         kit::TableOpts {
             empty_text: Some("还没有步骤".to_string()),
             ..Default::default()
         },
-    );
-    if auto_refresh {
-        // 进行中按 2 秒轮询：由框架统一驱动，节点隐藏或离开页面时自动停止。
-        table["source"]["autoRefresh"] = json!(2000);
+    )
+}
+
+/// 进行中页面根 `source` 的初始数据：先渲染首屏，再由 `/ui/v1/web/install` 刷新。
+fn install_defaults(install: &Value) -> Value {
+    json!({
+        "running": flag(install, "/running"),
+        "done": flag(install, "/done"),
+        "interrupted": flag(install, "/interrupted"),
+        "progress": install.pointer("/progress").and_then(Value::as_i64).unwrap_or(0),
+        "phase_label": text(install, "/phase_label"),
+        "error": text(install, "/error"),
+        "steps": steps_of(install),
+        "duration": text(install, "/duration"),
+        "created_by": text(install, "/created_by"),
+        "created_by_role": text(install, "/created_by_role"),
+        "requester_ip": text(install, "/requester_ip"),
+        "started_at": text(install, "/started_at"),
+        "finished_at": text(install, "/finished_at"),
+        "job_id": text(install, "/job_id")
+    })
+}
+
+/// 进行中节点：进度卡 + 失败/中断告警 + 完成卡（同一页面数据域随轮询切换显隐）。
+fn running_install_nodes(install: &Value) -> Vec<Value> {
+    let mut nodes = vec![
+        json!({
+            "type": "card",
+            "props": { "title": "正在安装 Web 服务" },
+            "visibleOn": "${running}",
+            "content": { "body": [
+                json!({
+                    "type": "progress",
+                    "props": {
+                        "modelValue": "${progress}",
+                        "height": 8,
+                        "roundedBar": true,
+                        "color": "primary",
+                        "ariaLabel": "Web 服务安装进度"
+                    }
+                }),
+                json!({
+                    "type": "text",
+                    "props": { "text": "${phase_label || '准备中'} · ${progress}%" }
+                }),
+                install_steps_table(json!("${steps}")),
+                kit::small_text("进度每 2 秒自动更新，无需手动刷新。")
+            ] }
+        }),
+        json!({
+            "type": "alert",
+            "visibleOn": "${!running && !!error}",
+            "props": { "type": "danger", "title": "安装失败", "text": "失败原因：${error}" }
+        }),
+        json!({
+            "type": "alert",
+            "visibleOn": "${!running && !error && !!interrupted}",
+            "props": {
+                "type": "warning",
+                "title": "安装已中断",
+                "text": "状态：已中断（服务重启等原因），可重新安装"
+            }
+        }),
+        json!({
+            "type": "card",
+            "props": { "title": "安装完成" },
+            "visibleOn": "${!running && !error && !interrupted && steps.length > 0}",
+            "content": { "body": [
+                kit::small_text("已完成 · ${steps.length} 步 · 耗时 ${duration || '—'} · 结束 ${finished_at || '—'}"),
+                kit::action_button("刷新页面", vec![json!({ "type": "refreshPage" })], "primary")
+            ] }
+        }),
+    ];
+    if !text(install, "/job_id").is_empty() {
+        nodes.push(job_detail_button(install));
     }
-    // 1.9.4 起 table 只读节点数据域的 `items`；安装步骤接口返回的是 `data.steps`，
-    // 先用 dataPath 取 `data`，再把 `steps` 改名为 `items`（旧的 props.itemsPath 已失效）。
-    table["source"]["write"] = json!({ "rename": { "steps": "items" } });
-    table["props"]["pagination"] = json!(false);
-    table["props"]["paging"] = json!(null);
-    table
+    if let Some(meta) = install_meta(install) {
+        nodes.push(meta);
+    }
+    nodes
+}
+
+/// 未安装且没有安装记录时的引导卡：替代全是「—」的指标卡与空探测信息。
+fn install_onboarding(can_admin: bool) -> Value {
+    kit::card(
+        "尚未安装 Web 服务",
+        vec![
+            kit::text_line(
+                "OpenResty 用于托管站点与反向代理。安装后会自动写入 nginx 主配置、创建默认站点，并开启 stub_status 状态探测。",
+            ),
+            kit::small_text(
+                "安装流程：检查 Docker 与 80 端口 → 准备目录与配置 → 拉取 OpenResty 镜像 → 重建站点 vhost → 启动容器 → 写入默认站点。",
+            ),
+            kit::small_text(if can_admin {
+                "点击右上角「安装 Web 服务」开始；安装过程中会在这里实时显示每一步进度。"
+            } else {
+                "请联系管理员安装 Web 服务。"
+            }),
+        ],
+    )
 }
 
 /// 作业详情入口。作业早已收编到「任务审计 → 任务中心」，路径是
@@ -932,6 +1053,17 @@ mod tests {
             .unwrap_or_default()
     }
 
+    fn has_button(node: &Value, label: &str) -> bool {
+        match node {
+            Value::Object(map) => {
+                (node["type"] == "button" && node["props"]["text"] == label)
+                    || map.values().any(|v| has_button(v, label))
+            }
+            Value::Array(items) => items.iter().any(|v| has_button(v, label)),
+            _ => false,
+        }
+    }
+
     /// 安装完成后首屏不再出现整块绿色告警：结论收敛成页尾摘要卡，细节进任务详情。
     #[test]
     fn finished_install_collapses_to_footer_summary() {
@@ -962,9 +1094,9 @@ mod tests {
         assert_eq!(action_labels(&page), vec!["停止", "重启"]);
     }
 
-    /// 进行中仍然是顶部告警 + 轮询步骤表，且此时不提供「安装」入口。
+    /// 进行中：页面根 source 每 2 秒轮询进度，进度卡与本地步骤表随数据自动切换。
     #[test]
-    fn running_install_keeps_progress_alert_and_steps_table() {
+    fn running_install_polls_progress_from_page_source() {
         let install = json!({
             "job_id": "j2",
             "running": true, "done": false, "interrupted": false, "error": "",
@@ -972,28 +1104,73 @@ mod tests {
             "steps": [{ "key": "pull", "name": "拉取镜像", "state": "running", "detail": "" }],
         });
         let page = web_schema(&page_data("missing", install), "status", &json!({}));
+        assert_eq!(page["source"]["url"], json!("/ui/v1/web/install"));
+        assert_eq!(page["source"]["dataPath"], json!("data"));
+        assert_eq!(page["source"]["autoRefresh"], json!(2000));
+        assert!(
+            !page.to_string().contains("/ui/v1/ui/v1"),
+            "接口路径不得重复拼 API 前缀（旧 bug 会让步骤表报「接口不存在」）"
+        );
+        assert_eq!(page["data"]["progress"], json!(30));
+        assert_eq!(page["data"]["phase_label"], json!("拉取镜像"));
+
         let body = page["body"].as_array().expect("页面必须有正文");
-        let alert = body
+        let card = body
             .iter()
-            .find(|n| n["type"] == "alert" && n["props"]["title"] == "正在安装 Web 服务")
-            .expect("进行中必须有顶部进度告警");
-        // 告警正文只有一行状态：多行明细会被 budding 的 alert 折叠成一段。
-        assert_eq!(alert["props"]["text"], json!("状态：拉取镜像（30%）"));
-        let table = body
+            .find(|n| n["type"] == "card" && n["props"]["title"] == "正在安装 Web 服务")
+            .expect("进行中必须有进度卡");
+        assert_eq!(card["visibleOn"], json!("${running}"));
+        let children = card["content"]["body"].as_array().expect("进度卡正文");
+        assert!(children
+            .iter()
+            .any(|n| n["type"] == "progress" && n["props"]["modelValue"] == json!("${progress}")));
+        let table = children
             .iter()
             .find(|n| n["type"] == "table")
-            .expect("进行中必须给出步骤表");
-        assert_eq!(table["source"]["autoRefresh"], json!(2000));
-        assert_eq!(table["source"]["dataPath"], json!("data"));
-        assert_eq!(table["source"]["write"]["rename"]["steps"], json!("items"));
+            .expect("进度卡必须给出步骤表");
+        assert_eq!(table["props"]["items"], json!("${steps}"));
+        assert!(
+            table.get("source").is_none(),
+            "步骤表就地渲染，不再单独请求远端接口"
+        );
+        assert!(
+            body.iter()
+                .any(|n| n["visibleOn"] == json!("${!running && !!error}")),
+            "轮询到失败后必须在原位置切换为失败告警"
+        );
+        assert!(body.iter().any(|n| {
+            n["type"] == "card"
+                && n["props"]["title"] == "安装完成"
+                && n["visibleOn"]
+                    == json!("${!running && !error && !interrupted && steps.length > 0}")
+        }));
         assert!(card_titles(&page).iter().all(|t| t != "最近一次安装"));
         assert!(
             action_labels(&page).is_empty(),
             "安装进行中不得再给「安装 Web 服务」入口"
         );
+        assert!(
+            !has_button(&page, "刷新安装进度"),
+            "进度自动轮询，不再需要手动刷新按钮"
+        );
     }
 
-    /// 失败态：顶部 danger 告警 + 正文可点进任务详情，不出现完成摘要。
+    /// 未安装且没有安装记录：展示安装引导，不铺一排空指标卡。
+    #[test]
+    fn missing_container_without_install_shows_onboarding() {
+        let page = web_schema(&page_data("missing", json!({})), "status", &json!({}));
+        let body = page["body"].as_array().expect("页面必须有正文");
+        assert!(card_titles(&page).iter().any(|t| t == "尚未安装 Web 服务"));
+        assert!(
+            !body.iter().any(|n| n["type"] == "grid"),
+            "未安装不应展示全是「—」的指标卡"
+        );
+        assert!(card_titles(&page).iter().all(|t| t != "Nginx 运行指标"));
+        assert!(!has_button(&page, "重试安装"));
+        assert_eq!(action_labels(&page), vec!["安装 Web 服务"]);
+    }
+
+    /// 失败态：顶部 danger 告警 + 就近重试 / 任务详情，步骤用本地快照，不出现完成摘要。
     #[test]
     fn failed_install_keeps_error_alert() {
         let install = json!({
@@ -1012,19 +1189,20 @@ mod tests {
             .as_str()
             .unwrap_or("")
             .contains("宿主端口 80 已被占用"));
-        // 失败态的步骤表是一次性快照：不轮询，但要看得到哪一步炸了。
+        // 失败态的步骤表是一次性本地快照：不再请求接口，但要看得到哪一步炸了。
         let table = body
             .iter()
             .find(|n| n["type"] == "table")
             .expect("失败态也要给出步骤表");
+        assert_eq!(table["props"]["items"][0]["state"], json!("failed"));
         assert!(
-            table["source"].get("autoRefresh").is_none(),
-            "失败态不该继续轮询"
+            table.get("source").is_none(),
+            "失败态步骤表直接使用快照，不再轮询或请求远端接口"
         );
+        assert!(has_button(&page, "查看任务详情"), "失败态必须能进任务详情");
         assert!(
-            body.iter()
-                .any(|n| n["type"] == "button" && n["props"]["text"] == "查看任务详情"),
-            "失败态必须能进任务详情"
+            has_button(&page, "重试安装"),
+            "失败态应在告警附近给出重试入口"
         );
         assert!(card_titles(&page).iter().all(|t| t != "最近一次安装"));
         assert_eq!(action_labels(&page), vec!["安装 Web 服务"]);
