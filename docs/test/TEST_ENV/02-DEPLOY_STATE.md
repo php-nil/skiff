@@ -6,7 +6,34 @@
 
 ## 5. 当前部署
 
-> **2026-12-18 22:35 还原后干净首装 + 三次出包修复闭环：budding 1.9.6 同步（当前；包 head `09d69d3`）**
+> **2026-12-18 23:45 就地升级：Web 安装进度页修复「接口不存在」+ 安装态 UX 优化（当前；包 head `c06bc5a`）**
+> - **包**：首轮 `314a2f6` CI `50325460317` 单测红（`budding.rs` 旧静态签名断言）→ 提交 `c06bc5a` 修断言；
+>   终轮 **CI `50327125732` 全绿**，**Release `50327125890`**（`ref=main`、`publish=true`、
+>   `release_tag=v0.1.0`、`skip_plugins=false`，success）；amd64 `10,197,523 B`、
+>   `sha256=8429f8f43d3999c06cd7d3b959054eea6d279c825a2c450045599ade72c228e0`
+>   （侧车一致，测试机 `sha256sum -c` OK）。
+> - **安装**：测试机就地升级 `sh install.sh`（无参数）exit 0；`config.toml` 保留
+>   `sha256=81c5ea95…ef490`；前缀仍 **`664qh94g`**；二进制 `21,084,048 B`
+>   （2026-12-18 23:38:41 +0800）、active、`/healthz` 200。
+> - **本轮改动**：`web_page.rs::install_steps_table` 曾把 `API_BASE + "/web/install"` 传给
+>   `list_table`（内部再拼 `API_BASE`），实际请求 `/ui/v1/ui/v1/web/install` 404 导致整块报
+>   「接口不存在」。改为进行中由页面根 `source` 每 2 秒轮询 `/ui/v1/web/install`
+>   （`dataPath: "data"`），进度卡用 `progress` 进度条 + `${phase_label} · ${progress}%`，
+>   步骤表本地 `items: "${steps}"`，失败/中断/完成提示由 `visibleOn` 随轮询切换，完成卡给
+>   「刷新页面」并移除手动「刷新安装进度」按钮；未安装且无记录时改展示安装引导卡，不再铺
+>   空指标卡 / 空 Nginx 运行指标；失败/中断步骤表改本地快照，告警下方就近提供「查看任务详情」
+>   与「重试安装」。详见 `docs/changes/2026-12-18.md`。
+> - **验收表**：`accept.sh --group all --pkg-dir … --install-exit 0 --password … --now …` →
+>   **49 PASS / 0 FAIL / 3 SKIP**（SKIP：装后端口占用、`initial-admin.txt` 已删、未开登录限流）。
+> - **实机验证**：`/ui/v1/web/install` 200；已安装状态页 Schema 无 `/ui/v1/ui/v1`、无「接口不存在」，
+>   摘要卡「最近一次安装」；触发 `POST /ui/v1/runtimes/web/rebuild` 抓到运行态 Schema：页面根
+>   `source.url=/ui/v1/web/install`、`dataPath=data`、`autoRefresh=2000`，进度条 `${progress}`，
+>   步骤表本地 `${steps}` 且无独立 `source`；作业 1 秒 `succeeded`、容器 active、PHP 容器未受影响。
+> - **浏览器**：本轮未重跑（上一轮平台 Browser guest 未就绪），以实机 Schema / 作业过渡断言补证。
+> - **访问**：`http://10.10.15.4:18080/664qh94g/login`，用户 `admin`，口令见测试机
+>   `/root/iter/admin-pw.txt`。
+>
+> **2026-12-18 22:35 还原后干净首装 + 三次出包修复闭环：budding 1.9.6 同步（前一包 head `09d69d3`）**
 > - **包**：首轮 `38250d3`（CI `50309620491` / Release `50309686056`）、二轮 `a34da99`
 >   （CI `50314619086` / Release `50314619024`）、终轮 **`09d69d3`**（CI run `50318865852`
 >   全绿；Release run `50318863494`，`ref=main`、`publish=true`、`release_tag=v0.1.0`、
@@ -45,12 +72,12 @@
 
 测试期只有 `v0.1.0` 一个 tag，**每次 dispatch 都用 `--clobber` 覆盖同一 Release 的同名资产**，因此「某轮的资产 sha」只在该轮有效；对比历史请查 [03-DEPLOY_LOG.md](03-DEPLOY_LOG.md) 的坐标表。
 
-- **当前资产来源**：Release run `50318863494`（dispatch `ref=main`，head `09d69d3`，`publish=true`、`release_tag=v0.1.0`），success；资产覆盖于 2026-12-18T14:5x（UTC）。
-- **tag 与资产不同源**：tag `v0.1.0` 仍指向上古提交，与资产构建提交（`09d69d3`）不同——这是「不移动 tag + dispatch 覆盖资产」的约定结果。
+- **当前资产来源**：Release run `50327125890`（dispatch `ref=main`，head `c06bc5a`，`publish=true`、`release_tag=v0.1.0`），success；资产覆盖于 2026-12-18T15:3x（UTC）。
+- **tag 与资产不同源**：tag `v0.1.0` 仍指向上古提交，与资产构建提交（`c06bc5a`）不同——这是「不移动 tag + dispatch 覆盖资产」的约定结果。
 
 | 资产 | 大小 | sha256 |
 | --- | --- | --- |
-| `skiff-0.1.0-x86_64-unknown-linux-musl.tar.gz` | 10,191,965 B | `35f4d91addb18844ea8cff3f961fbc8638746881910f9bd0f656bc69b56e83cc`（head `09d69d3`） |
+| `skiff-0.1.0-x86_64-unknown-linux-musl.tar.gz` | 10,197,523 B | `8429f8f43d3999c06cd7d3b959054eea6d279c825a2c450045599ade72c228e0`（head `c06bc5a`） |
 | `skiff-0.1.0-x86_64-unknown-linux-musl.tar.gz.sha256` | 111 B | 侧车，内容即上一行摘要 |
 | `skiff-0.1.0-aarch64-unknown-linux-musl.tar.gz` | 本轮已构建并覆盖资产，未下载实测（见 Release `checksums.txt`） |
 

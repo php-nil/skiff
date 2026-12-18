@@ -4,9 +4,32 @@
 
 ---
 
-## 8. 最近一次验收结论（截至 2026-12-18 22:55：budding 1.9.6 同步 + Web 服务页取数修复）
+## 8. 最近一次验收结论（截至 2026-12-18 23:50：Web 安装进度页修复 + 安装态 UX 优化）
 
-**2026-12-18 还原后干净首装 + 三次出包修复闭环（当前包 head `09d69d3`）：budding 1.9.6 PASS（终态浏览器复测受平台阻塞）**
+**2026-12-18 23:45 就地升级（当前包 head `c06bc5a`）：Web 安装进度页「接口不存在」修复 + 安装态体验优化 PASS**
+
+- **CI/Release（通过）**：首轮 `314a2f6` CI `50325460317` 单测红（`budding.rs` 旧静态入口断言
+  仍期望 `install_steps_table(auto_refresh)` 与表格 `source.autoRefresh`）→ 同步断言后提交
+  `c06bc5a`；终轮 CI `50327125732` 全绿、Release `50327125890`（head `c06bc5a`，`publish=true`）
+  success；amd64 `10,197,523 B` / `8429f8f43d3999c06cd7d3b959054eea6d279c825a2c450045599ade72c228e0`，
+  测试机 `sha256sum -c` OK。
+- **部署（通过）**：就地升级 `sh install.sh` exit 0，`config.toml` 保留（`81c5ea95…ef490`）、
+  前缀仍 `664qh94g`，二进制 `21,084,048 B`、active、`/healthz` 200；
+  `accept.sh --group all --pkg-dir … --install-exit 0` → **49 PASS / 0 FAIL / 3 SKIP**。
+- **本轮缺陷与修复（通过）**：`web_page.rs::install_steps_table` 向 `list_table` 传了带
+  `API_BASE` 的路径，被二次拼接成 `/ui/v1/ui/v1/web/install` 404（页面报「接口不存在」）；
+  改为页面根 `source` 每 2s 轮询 `/ui/v1/web/install` + `progress` 进度条 + 本地步骤表
+  `items: "${steps}"`，失败/中断/完成提示随数据切换；未安装无记录改为引导卡；失败态步骤本地快照
+  并提供「查看任务详情」「重试安装」。
+- **实机验证（通过）**：`/ui/v1/web/install` 200；已安装状态页 Schema 无 `/ui/v1/ui/v1` 与
+  「接口不存在」；触发 `POST /ui/v1/runtimes/web/rebuild` 后作业运行窗口内抓到 Schema：
+  `source.url=/ui/v1/web/install`、`dataPath=data`、`autoRefresh=2000`、进度条 `${progress}`、
+  步骤表本地 `${steps}` 且无独立 `source`；作业 1 秒 `succeeded`、容器 active、PHP 容器未受影响。
+- **浏览器**：本轮未重跑自动化（上一轮平台 Browser guest 未就绪），以实机 Schema / 作业过渡
+  断言补证。
+- **访问**：`http://10.10.15.4:18080/664qh94g/login`，用户 `admin`，口令见 `/root/iter/admin-pw.txt`。
+
+**2026-12-18 22:55 还原后干净首装 + 三次出包修复闭环（前一包 head `09d69d3`）：budding 1.9.6 PASS（终态浏览器复测受平台阻塞）**
 
 - **CI/Release（通过）**：三轮 CI 均全绿（`50309620491` / `50314619086` / **`50318865852`**）；
   终轮 Release `50318863494`（head `09d69d3`，`publish=true`）双架构 + publish success；
