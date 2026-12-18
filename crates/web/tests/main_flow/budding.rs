@@ -1188,7 +1188,7 @@ fn budding_boot_has_ui_theme_and_web_env_entries() {
         "查看任务详情",
         "fn install_alert(install: &Value)",
         "fn install_summary(install: &Value)",
-        "fn install_steps_table(auto_refresh: bool)",
+        "fn install_steps_table(items: Value)",
         "fn install_headline(install: &Value)",
     ] {
         assert!(web_page.contains(needle), "Web 服务操作入口缺失：{needle}");
@@ -1212,10 +1212,16 @@ fn budding_boot_has_ui_theme_and_web_env_entries() {
         ),
         "未安装与已安装必须区分，避免出现无意义按钮"
     );
-    // 安装进度改由表格 `source.autoRefresh` 轮询：壳脚本不再自己定时改 DOM。
+    // 安装进度改由页面根 `source` 每 2 秒轮询 `/ui/v1/web/install`，步骤表就地渲染；
+    // 接口路径只拼一次 API 前缀（旧实现拼两遍导致步骤表 404「接口不存在」）。
     assert!(
-        web_page.contains("table[\"source\"][\"autoRefresh\"] = json!(2000);"),
-        "安装步骤表必须自带轮询，否则进度停在打开那一刻"
+        web_page.contains("\"url\": format!(\"{API_BASE}/web/install\")")
+            && web_page.contains("\"autoRefresh\": 2000"),
+        "安装进度必须由页面根 source 每 2 秒轮询 /ui/v1/web/install"
+    );
+    assert!(
+        !web_page.contains("&format!(\"{API_BASE}/web/install\")"),
+        "不要把带 API 前缀的路径再传给 list_table（会重复拼接）"
     );
     // 提交动作仍在壳脚本里（要 POST + 刷新），但目标与刷新时机是契约。
     for needle in [
