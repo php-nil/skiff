@@ -38,11 +38,24 @@ pub fn web_schema(data: &Value, view: &str, query: &Value) -> Value {
         body.push(kit::alert("warning", "Web 服务不可用", reason));
     }
 
+    // 页面级数据源：两项异步数据都挂在 page 根节点上，结果写入页面数据域，
+    // 子树表达式可直接引用（契约：页面级数据对整棵子树可见）。
+    let mut page_source: Option<Value> = None;
+    let mut page_data: Option<Value> = None;
     match view {
         "status" => build_status(data, &status, &mut body, &mut actions),
         "config" => build_config(data, &mut body),
-        "logs" => build_logs(query, &mut body),
-        _ => build_modules(data, &mut body),
+        "logs" => {
+            let (source, defaults) = build_logs(query, &mut body);
+            page_source = Some(source);
+            page_data = Some(defaults);
+        }
+        _ => {
+            if let (Some(source), Some(defaults)) = build_modules(data, &mut body) {
+                page_source = Some(source);
+                page_data = Some(defaults);
+            }
+        }
     }
 
     let subtitle = match view {
@@ -51,7 +64,14 @@ pub fn web_schema(data: &Value, view: &str, query: &Value) -> Value {
         "modules" => "nginx -V 编译参数与模块清单（随镜像编译，只读）",
         _ => "OpenResty 运行状态、安装进度与容器运维",
     };
-    kit::page_with_actions("Web 服务", subtitle, actions, body)
+    let mut page = kit::page_with_actions("Web 服务", subtitle, actions, body);
+    if let Some(source) = page_source {
+        page["source"] = source;
+    }
+    if let Some(defaults) = page_data {
+        page["data"] = defaults;
+    }
+    page
 }
 
 fn build_status(data: &Value, status: &Value, body: &mut Vec<Value>, actions: &mut Vec<Value>) {
@@ -478,7 +498,7 @@ fn build_config(data: &Value, body: &mut Vec<Value>) {
     ]));
 }
 
-fn build_logs(query: &Value, body: &mut Vec<Value>) {
+fn build_logs(query: &Value, body: &mut Vec<Value>) -> (Value, Value) {
     let kind = if text(query, "/type") == "error" {
         "error"
     } else {
@@ -619,25 +639,26 @@ fn build_logs(query: &Value, body: &mut Vec<Value>) {
             "visibleOn": "${data.truncated}"
         }),
     ];
-    // 1.9.5 起 `service` 弃用且只承载动态 Schema，取数改由节点级 `source` 完成：
-    // 响应走 `{ data: ... }` 信封，`dataPath: "data"` 把内层字段写入卡片子树数据域。
-    let mut card = kit::card("日志", log_body);
-    card["source"] = source;
-    card["data"] = json!({
+    // 1.9.5 起 `service` 弃用且只承载动态 Schema；取数改由页面根节点 `source`
+    // 完成，响应 `{ data: ... }` 经 `dataPath: "data"` 写入页面数据域，
+    // 日志卡片的子节点（以及各插槽里的表达式）都能直接读 `${data.*}`。
+    body.push(kit::card("日志", log_body));
+    let defaults = json!({
         "loaded": false,
         "rows": [],
         "status_counts": [],
         "reason": "",
         "path": "",
+        "text": "",
         "scanned_text": "",
         "scanned_lines": 0,
         "file_text": "",
         "truncated": false
     });
-    body.push(card);
+    (source, defaults)
 }
 
-fn build_modules(data: &Value, body: &mut Vec<Value>) {
+fn build_modules(data: &Value, body: &mut Vec<Value>) -> (Option<Value>, Option<Value>) {
     let modules = data.get("modules").cloned().unwrap_or(Value::Null);
     let configure: Vec<String> = modules
         .get("configure_args")
@@ -716,9 +737,25 @@ fn build_modules(data: &Value, body: &mut Vec<Value>) {
     ));
 
     let dynamic = modules.get("dynamic").cloned().unwrap_or(Value::Null);
-    if !dynamic.is_null() {
-        body.push(build_dynamic_modules(&dynamic));
+    if dynamic.is_null() {
+        return (None, None);
     }
+    body.push(build_dynamic_modules(&dynamic));
+    // 构建进度挂在页面根节点上轮询：无作业时接口返回 `{ data: null }`，
+    // 页面数据域保留空默认值，进度文本以 `${!!data.module}` 显隐。
+    let source = json!({
+        "method": "GET",
+        "url": format!("{API_BASE}/web/modules/build"),
+        "autoRefresh": 3000,
+        "dataPath": "data"
+    });
+    let defaults = json!({
+        "module": "",
+        "phase_label": "",
+        "progress": 0,
+        "error": ""
+    });
+    (Some(source), Some(defaults))
 }
 
 /// 动态模块管理：随镜像附带的 `.so` 直接启停；第三方模块先构建再启用。
@@ -798,18 +835,11 @@ fn build_dynamic_modules(dynamic: &Value) -> Value {
 
     let progress = json!({
         "type": "text",
-        "source": {
-            "method": "GET",
-            "url": format!("{API_BASE}/web/modules/build"),
-            "autoRefresh": 3000,
-            "dataPath": "data"
-        },
-        "data": { "module": "", "phase_label": "", "progress": 0, "error": "" },
         "props": {
             "text": "构建 ${data.module}：${data.phase_label}（${data.progress}%）${data.error ? ' · ' + data.error : ''}",
             "size": "small"
         },
-        "visibleOn": "${!!data && !!data.module}"
+        "visibleOn": "${!!data.module}"
     });
 
     let mut body = rows;
@@ -1055,7 +1085,7 @@ mod tests {
         assert_eq!(params_form["props"]["layout"], "inline");
     }
 
-    /// 日志页：筛选表单就地刷新，正文由节点级 `source` 拉取并自动刷新。
+    /// 日志页：筛选表单就地刷新，正文由页面根节点 `source` 拉取并自动刷新。
     #[test]
     fn logs_view_uses_source_and_in_place_filters() {
         let data = page_data("running", json!({}));
@@ -1076,14 +1106,11 @@ mod tests {
         );
 
         assert!(
-            body.iter().all(|n| n["type"] != "service"),
+            !page.to_string().contains("\"type\":\"service\""),
             "1.9.5 起 service 已弃用，取数必须走节点级 source"
         );
-        let card = body
-            .iter()
-            .find(|n| n["source"]["url"] == "/ui/v1/web/logs")
-            .expect("日志正文必须由卡片节点 source 取数");
-        let source = &card["source"];
+        let source = &page["source"];
+        assert_eq!(source["url"], "/ui/v1/web/logs");
         assert_eq!(source["params"]["load"], "1");
         assert_eq!(source["params"]["kind"], "error");
         assert_eq!(source["params"]["lines"], "500");
@@ -1093,9 +1120,17 @@ mod tests {
         assert_eq!(source["autoRefresh"], 5000);
         assert_eq!(
             source["dataPath"], "data",
-            "响应是 `{{ data }}` 信封，必须取内层写入子树数据域"
+            "响应是 `{{ data }}` 信封，必须取内层写入页面数据域"
         );
-        assert_eq!(card["data"]["loaded"], json!(false));
+        assert_eq!(page["data"]["loaded"], json!(false));
+        let card = body
+            .iter()
+            .find(|n| n["type"] == "card" && n["props"]["title"] == "日志")
+            .expect("日志卡片必须存在");
+        assert!(
+            card.get("source").is_none(),
+            "数据源只挂在页面根节点，避免卡片子节点读不到卡片数据域"
+        );
         assert!(
             card["content"]["body"]
                 .as_array()
@@ -1185,15 +1220,10 @@ mod tests {
             body.contains("/ui/v1/web/modules/delete"),
             "已构建且停用的第三方模块必须能删除产物"
         );
-        let progress = page["body"]
-            .as_array()
-            .expect("页面必须有正文")
-            .iter()
-            .flat_map(|n| n["content"]["body"].as_array().cloned().unwrap_or_default())
-            .find(|n| n["source"]["url"] == "/ui/v1/web/modules/build")
-            .expect("必须有构建进度轮询节点");
-        assert_eq!(progress["source"]["autoRefresh"], json!(3000));
-        assert_eq!(progress["source"]["dataPath"], json!("data"));
+        assert_eq!(page["source"]["url"], "/ui/v1/web/modules/build");
+        assert_eq!(page["source"]["autoRefresh"], json!(3000));
+        assert_eq!(page["source"]["dataPath"], json!("data"));
+        assert_eq!(page["data"]["module"], json!(""));
         assert!(
             page["body"]
                 .to_string()
@@ -1201,7 +1231,13 @@ mod tests {
             "动态模块卡片必须存在"
         );
         assert!(
-            !page["body"].to_string().contains("\"type\":\"service\""),
+            page["body"]
+                .to_string()
+                .contains("visibleOn\":\"${!!data.module}\""),
+            "进度文本必须按页面数据域里的 module 显隐"
+        );
+        assert!(
+            !page.to_string().contains("\"type\":\"service\""),
             "不得再使用已弃用的 service 容器"
         );
         assert!(body.contains("刷新列表"));
