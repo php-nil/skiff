@@ -217,11 +217,18 @@ fn network_item(v: crate::views::resources::NetworkRow) -> NetworkItem {
     }
 }
 
-fn write_done(value: serde_json::Value) -> Result<Response, ApiError> {
-    let mut resp = Json(json!({ "data": value })).into_response();
-    resp.headers_mut()
+/// `/ui/v1` 响应的统一禁缓存层：页面骨架、取数、写后回读与错误信封一律 `no-store`。
+///
+/// 由路由层一次性注入（`crates/web/src/lib.rs`），各 handler 不再自行拼响应头；
+/// 新增端点不会因遗漏而可缓存。
+pub async fn no_store(mut res: Response) -> Response {
+    res.headers_mut()
         .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    Ok(resp)
+    res
+}
+
+fn write_done(value: serde_json::Value) -> Result<Response, ApiError> {
+    Ok(Json(json!({ "data": value })).into_response())
 }
 
 fn planned_compose(

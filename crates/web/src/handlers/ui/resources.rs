@@ -41,7 +41,7 @@ pub async fn images(
         Vec::new()
     };
     let (items, next_cursor, total) = paginate(rows, page_limit(&q), q.cursor.as_deref());
-    let mut resp = Json(json!({
+    let resp = Json(json!({
         "data": {
             "items": items,
             "total": total,
@@ -52,8 +52,6 @@ pub async fn images(
         }
     }))
     .into_response();
-    resp.headers_mut()
-        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
     Ok(resp)
 }
 
@@ -80,7 +78,7 @@ pub async fn networks(
         Vec::new()
     };
     let (items, next_cursor, total) = paginate(rows, page_limit(&q), q.cursor.as_deref());
-    let mut resp = Json(json!({
+    let resp = Json(json!({
         "data": {
             "items": items,
             "total": total,
@@ -91,8 +89,6 @@ pub async fn networks(
         }
     }))
     .into_response();
-    resp.headers_mut()
-        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
     Ok(resp)
 }
 
@@ -131,7 +127,7 @@ pub async fn volumes(
         Vec::new()
     };
     let (items, next_cursor, total) = paginate(rows, page_limit(&q), q.cursor.as_deref());
-    let mut resp = Json(json!({
+    let resp = Json(json!({
         "data": {
             "items": items,
             "total": total,
@@ -142,8 +138,6 @@ pub async fn volumes(
         }
     }))
     .into_response();
-    resp.headers_mut()
-        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
     Ok(resp)
 }
 

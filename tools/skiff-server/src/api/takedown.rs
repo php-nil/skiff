@@ -363,23 +363,10 @@ fn optional_reason(body: &[u8]) -> Result<Option<String>, ApiError> {
 }
 
 pub fn pending(state: &Path) -> Result<Vec<Takedown>, ApiError> {
-    let Ok(entries) = fs::read_dir(dir(state)) else {
-        return Ok(Vec::new());
-    };
-    let mut out = Vec::new();
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path.extension().and_then(|e| e.to_str()) != Some("json") {
-            continue;
-        }
-        let Ok(bytes) = fs::read(&path) else { continue };
-        let Ok(record) = serde_json::from_slice::<Takedown>(&bytes) else {
-            continue;
-        };
-        if record.state == State::Pending {
-            out.push(record);
-        }
-    }
+    let mut out = crate::api::read_json_dir::<Takedown>(&dir(state))
+        .into_iter()
+        .filter(|record| record.state == State::Pending)
+        .collect::<Vec<_>>();
     out.sort_by(|a, b| a.at.cmp(&b.at).then(a.id.cmp(&b.id)));
     Ok(out)
 }
@@ -427,28 +414,15 @@ fn find_source_entry(
     version: &str,
 ) -> Result<Option<Value>, ApiError> {
     let dir = catalog.join(channel).join(source_dir(entry_kind));
-    let Ok(entries) = fs::read_dir(&dir) else {
-        return Ok(None);
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path.extension().and_then(|e| e.to_str()) != Some("json") {
-            continue;
-        }
-        let Ok(bytes) = fs::read(&path) else { continue };
-        let Ok(value) = serde_json::from_slice::<Value>(&bytes) else {
-            continue;
-        };
-        if value
-            .get(source_id_field(entry_kind))
-            .and_then(Value::as_str)
-            == Some(id)
-            && value.get("version").and_then(Value::as_str) == Some(version)
-        {
-            return Ok(Some(value));
-        }
-    }
-    Ok(None)
+    Ok(crate::api::read_json_dir::<Value>(&dir)
+        .into_iter()
+        .find(|value| {
+            value
+                .get(source_id_field(entry_kind))
+                .and_then(Value::as_str)
+                == Some(id)
+                && value.get("version").and_then(Value::as_str) == Some(version)
+        }))
 }
 
 fn revocation_file(entry_kind: EntryKind) -> &'static str {
@@ -608,27 +582,14 @@ pub fn entries_by_key(
     channel: &str,
 ) -> Result<Vec<(String, String, String)>, ApiError> {
     let dir = catalog.join(channel).join("plugins");
-    let Ok(entries) = fs::read_dir(&dir) else {
-        return Ok(Vec::new());
-    };
-    let mut out = Vec::new();
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path.extension().and_then(|e| e.to_str()) != Some("json") {
-            continue;
-        }
-        let Ok(bytes) = fs::read(&path) else { continue };
-        let Ok(value) = serde_json::from_slice::<Value>(&bytes) else {
-            continue;
-        };
-        let (Some(id), Some(version), Some(key_id)) = (
-            value.get("id").and_then(Value::as_str),
-            value.get("version").and_then(Value::as_str),
-            value.get("key_id").and_then(Value::as_str),
-        ) else {
-            continue;
-        };
-        out.push((id.to_string(), version.to_string(), key_id.to_string()));
-    }
+    let out = crate::api::read_json_dir::<Value>(&dir)
+        .into_iter()
+        .filter_map(|value| {
+            let id = value.get("id").and_then(Value::as_str)?;
+            let version = value.get("version").and_then(Value::as_str)?;
+            let key_id = value.get("key_id").and_then(Value::as_str)?;
+            Some((id.to_string(), version.to_string(), key_id.to_string()))
+        })
+        .collect();
     Ok(out)
 }

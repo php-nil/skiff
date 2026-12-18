@@ -49,23 +49,40 @@ pub(super) fn read_record(state: &Path, sid: &str) -> Result<Option<Submission>,
 }
 
 pub(super) fn all_records(state: &Path) -> Result<Vec<Submission>, ApiError> {
-    let dir = submissions_dir(state);
-    let Ok(entries) = fs::read_dir(&dir) else {
-        return Ok(Vec::new());
-    };
-    let mut out = Vec::new();
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path.extension().and_then(|e| e.to_str()) != Some("json") {
-            continue;
-        }
-        let Ok(bytes) = fs::read(&path) else { continue };
-        if let Ok(record) = serde_json::from_slice::<Submission>(&bytes) {
-            out.push(record);
-        }
-    }
+    let mut out: Vec<Submission> = crate::api::read_json_dir(&submissions_dir(state));
     out.sort_by(|a, b| a.created_at.cmp(&b.created_at).then(a.sid.cmp(&b.sid)));
     Ok(out)
+}
+
+/// 新提交落库后的公共收尾：写记录 → 审计 → `submission.created` 事件 → 201 响应。
+///
+/// 通知失败不影响提交结果（outbox 写入是 best-effort）。
+pub(super) fn commit_new_submission(
+    server: &ApiServer,
+    auth: &Authenticated,
+    submission: &Submission,
+) -> Result<Response, ApiError> {
+    write_record(&server.state, submission)?;
+    server.audit(&auth.key_id, "submit", &submission.sid, "ok");
+    let _ = events::emit(
+        &server.state,
+        &Event::new(
+            events::EVENT_TYPE_SUBMISSION_CREATED,
+            &submission.sid,
+            &server.channel,
+        )
+        .actor(&auth.key_id)
+        .subject(
+            submission.kind.as_str(),
+            &submission.plugin_id,
+            &submission.version,
+        )
+        .submission(&submission.sid),
+    );
+    Ok(json_response(
+        201,
+        &serde_json::to_value(submission).unwrap_or_default(),
+    ))
 }
 
 /// 单提交独占锁：并发 approve 只有一个能进入状态迁移。
@@ -257,23 +274,7 @@ pub fn create(
         app: None,
         runtime: None,
     };
-    write_record(&server.state, &submission)?;
-    server.audit(&auth.key_id, "submit", &sid, "ok");
-    let _ = events::emit(
-        &server.state,
-        &Event::new(events::EVENT_TYPE_SUBMISSION_CREATED, &sid, &server.channel)
-            .actor(&auth.key_id)
-            .subject(
-                submission.kind.as_str(),
-                &submission.plugin_id,
-                &submission.version,
-            )
-            .submission(&sid),
-    );
-    Ok(json_response(
-        201,
-        &serde_json::to_value(&submission).unwrap_or_default(),
-    ))
+    commit_new_submission(server, auth, &submission)
 }
 
 /// 被驳回/撤回后同一摘要重新提交：复用原记录，重新进入待审。
@@ -461,21 +462,5 @@ pub fn create_app(
         }),
         runtime: None,
     };
-    write_record(&server.state, &submission)?;
-    server.audit(&auth.key_id, "submit", &sid, "ok");
-    let _ = events::emit(
-        &server.state,
-        &Event::new(events::EVENT_TYPE_SUBMISSION_CREATED, &sid, &server.channel)
-            .actor(&auth.key_id)
-            .subject(
-                submission.kind.as_str(),
-                &submission.plugin_id,
-                &submission.version,
-            )
-            .submission(&sid),
-    );
-    Ok(json_response(
-        201,
-        &serde_json::to_value(&submission).unwrap_or_default(),
-    ))
+    commit_new_submission(server, auth, &submission)
 }

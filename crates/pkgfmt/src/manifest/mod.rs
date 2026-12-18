@@ -231,7 +231,7 @@ pub struct MenuItem {
     pub order: i32,
     #[serde(default)]
     pub icon: Option<String>,
-    /// 视图名；缺省等于 `id`。内核按 `ui/<view>.html` 托管（`docs/contract/PLUGIN_UI_CONTRACT.md`）。
+    /// 视图名；缺省等于 `id`。功能页只认随包 schema（`ui/schema/`），旧 `ui/<view>.html` 不再托管（`docs/contract/PLUGIN_UI_CONTRACT.md`）。
     #[serde(default)]
     pub view: Option<String>,
     /// 随包 schema 文件名（相对 `ui/schema/`）。声明后该视图由壳页原生渲染。
@@ -260,7 +260,7 @@ pub struct ManifestMenu {
     pub default_visible: bool,
     #[serde(default = "default_true")]
     pub pinnable: bool,
-    /// 该 L2 的默认视图；无 L3 时是唯一视图。缺省 `main`，映射 `ui/main.html`。
+    /// 该 L2 的默认视图；无 L3 时是唯一视图。缺省 `main`（视图名，渲染只认 `schema` / `items[].schema`）。
     #[serde(default = "default_menu_view")]
     pub view: String,
     /// 单视图 L2 的随包 schema（相对 `ui/schema/`）；与 `items` 互斥使用。

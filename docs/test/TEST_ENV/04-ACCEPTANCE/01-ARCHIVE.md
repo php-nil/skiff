@@ -136,7 +136,7 @@
 - **回收站（通过，Playwright 实点）**：删除 → 页面 0 error → 点「恢复」→ 条目退出回收站且文件回原路径；构造「目标已存在」→ 点「恢复」→ 弹覆盖确认 → 覆盖成功；另以 API 验「彻底删除」条目与丢弃目录一并消失。
 - **自建镜像（通过）**：三类清单 `source=registry`、`failed=false`（PHP 13 / Node 9 / Rust 1）。中途开发机 `serve` 随会话退出导致 `Connection refused`，测试机按设计降级（PHP→`builtin`、Node/Rust→`catalog`），重启后 `?refresh=true` 回到 `registry`——降级与恢复都符合预期。
 - **本批修掉的缺陷**：① 面板只改 `gzip on/off` 时不提交 `gzip_types`，内核渲出 `gzip_types ;`，`nginx -t` 失败并回滚保存；② 回收站「恢复」把壳对象当动作数组元素，整页 `CompileError`；③ PHP 配置保存文案写「重载 FPM」而实际重启容器（约 3.2 秒 503），且真实错误页被套上「该功能正在适配中」。
-- **已知行为（非缺陷）**：保存 PHP 运行参数 = 重启容器 → 同环境站点约 3.2 秒 503（采样 150 次、非 200 共 29 次），已在页面提示写明；`crates/docker/src/client/` 的自定义信号白名单决定不做 `USR2` 热重载（改动属策略决策，见 [TEST_LEDGER.md](../TEST_LEDGER.md)）。
+- **已知行为（非缺陷）**：保存 PHP 运行参数 = 重启容器 → 同环境站点约 3.2 秒 503（采样 150 次、非 200 共 29 次），已在页面提示写明；`crates/docker/src/client/` 的自定义信号白名单决定不做 `USR2` 热重载（改动属策略决策，见 [TEST_LEDGER.md](../../TEST_LEDGER.md)）。
 - **镜像侧（通过）**：MIRROR-08 篡改（等长改版本号）→「校验失败：索引摘要与 manifest 不符」；MIRROR-08 异钥 →「验签失败: 清单 key_id 与固定公钥不匹配」；两次都 `can_install=false` 且保留上次成功快照。MIRROR-09 `runtimes --channel stable` 4.3 秒、全「未变」、内置副本无变化。临时 8081/8082 服务与临时 dist 已清理，客户端配置按备份原样恢复。
 - **未做**：aarch64 仍未装机实测（只有 qemu 冒烟）；`com.example.hello` 占位包（镜像里故意放的那个）依旧按设计被拒装；长时间观测类（闲置 RSS / 并发登录）不进每轮。
 

@@ -1,10 +1,10 @@
-# 6 个官方插件的实现与前置（§4）
+# 官方插件的实现与前置（§4）
 
 > 上级索引：[PLUGIN_CATALOG.md](../PLUGIN_CATALOG.md) ｜ 拆自 `docs/plugin/PLUGIN_CATALOG.md` 原 §4（2026-11-16 整理，正文未改）。
 
 ---
 
-## 4. 当前 6 个：实现与前置
+## 4. 实现与前置（§4.1–4.10）
 
 ### 4.1 实现顺序（按落地难度，已全部落地）
 
@@ -98,7 +98,7 @@ resource_hints = []                 # 「能调谁」由管理员在安装页勾
 
 ### 4.7 菜单与槽位归属（P2 已迁移）
 
-6 个官方插件与 testkit（共 7 个包）均为 `api = "1.3"` + `[[menu]]` + `view` + 随包 schema（`ui/schema/<view>.json`）；一律由壳页原生渲染，旧 `ui/<view>.html` 已删除。**菜单归属、L3 视图与槽位以 [MENU_CONTRACT/03-SLOTS_SECURITY.md](../../contract/MENU_CONTRACT/03-SLOTS_SECURITY.md) §7.3 为唯一来源，本文不复述**；插件页形态见 `docs/contract/PLUGIN_UI_CONTRACT.md`。
+现行 7 个官方插件与 testkit（共 8 个包）均为 `api = "1.3"` + `[[menu]]` + `view` + 随包 schema（`ui/schema/<view>.json`）；一律由壳页原生渲染，旧 `ui/<view>.html` 已删除。**菜单归属、L3 视图与槽位以 [MENU_CONTRACT/03-SLOTS_SECURITY.md](../../contract/MENU_CONTRACT/03-SLOTS_SECURITY.md) §7.3 为唯一来源，本文不复述**；插件页形态见 `docs/contract/PLUGIN_UI_CONTRACT.md`。
 
 - `/{p}/plugin/<id>` 是内核信息与管理页，功能页固定 `/{p}/plugins/<id>/<view>`；老包（无 `[[menu]]`）`main` 回落 `ui/index.html`。
 - 不造「磁盘 / 执行记录 / 守护设置」等假标签：插件当前没有对应视图时不声明 L3。

@@ -14,13 +14,13 @@
 | 维度 | 结论 |
 |---|---|
 | 选型依据 | 竞品把面板做成「服务器操作系统」，Skiff 只做三核心，**官方插件集就是产品完整度的上限** |
-| 官方插件集 | **6 个**：**容器守护**（零内核改动，链路验证）→ **主机监控**（含进程/网络只读视图）→ **计划任务** → **FTP 管理** → **防火墙** → **软件源**（Nginx 站点与文件管理已内核化，按落地难度排序） |
+| 官方插件集 | **7 个**：**容器守护**（零内核改动，链路验证）→ **主机监控**（含进程/网络只读视图）→ **计划任务** → **FTP 管理** → **防火墙** → **软件源** → **realm**（M2 exec 嵌套端口转发，见 `plugins/README.md`；Nginx 站点与文件管理已内核化，按落地难度排序） |
 | 目录 | 顶层 `plugins/`，作为**第二个 cargo workspace**，与 `crates/` 平级（已完成） |
 | 能力前置 | `fs` 宿主授权已补齐（`path:` 对象 grant + 分块读写 + 六动词）；`docker` 的通用分发已覆盖容器 create/remove/update/exec、镜像 pull、`compose.up/down`；`net` 一律 501 |
 | 开箱即用 | 官方插件**只经商店分发**（镜像托管在仓库 `deploy/mirror/`），发布包仅带 `official/public-key.txt` 作 TOFU 种子；安装仍需在面板逐条确认权限。出厂**默认启用**官方源（`catalog::OFFICIAL_MIRRORS`，内置公钥 `aff5b80a…`），可在「设置 → 插件商店源」换源或关闭；也可以「插件中心 → 上传插件包」手工装 `.wbpkg` |
 | 能力面扩张 | 新增两个内核原语：`ftp`（FTP 管理）与 `firewall`（防火墙 / fail2ban），均涉及 `wire`/`pkgfmt`/SDK/插件 manifest 同步；契约见 [KERNEL_FTP_CONTRACT.md](../../contract/KERNEL_FTP_CONTRACT.md) 与 [KERNEL_FIREWALL_CONTRACT.md](../../contract/KERNEL_FIREWALL_CONTRACT.md)。2026-11-16 追加通用 `exec` 面（`bin:` 授权 + 全审计），此后新宿主功能不再新增专用面 |
 
-**主结论**：竞品用户预期的是文件、网站、监控、防火墙、计划任务/备份、应用部署、数据库七个入口，而 Skiff 把可枚举范围的这些能力全部放在插件层、把全盘与站点主数据留在内核——所以「内核不内置」不能变成「用户装完只有容器页」。当前 6 个官方插件（连同 testkit 共 7 个签名包）已与内核能力补齐一起交付；目录上按独立发布物组织，不混进内核 workspace。计划任务仍走「调度**插件接口**」而非宿主 shell；`exec` 能力面是另一件事——它解决的是「新宿主功能不再需要内核发版」，不是给计划任务提供执行通道。
+**主结论**：竞品用户预期的是文件、网站、监控、防火墙、计划任务/备份、应用部署、数据库七个入口，而 Skiff 把可枚举范围的这些能力全部放在插件层、把全盘与站点主数据留在内核——所以「内核不内置」不能变成「用户装完只有容器页」。当前 7 个官方插件（连同 testkit 共 8 个签名包）已与内核能力补齐一起交付；目录上按独立发布物组织，不混进内核 workspace。计划任务仍走「调度**插件接口**」而非宿主 shell；`exec` 能力面是另一件事——它解决的是「新宿主功能不再需要内核发版」，不是给计划任务提供执行通道。
 
 
 ## 1. 能力现状核对（选型的硬约束）
@@ -36,7 +36,7 @@
 | `interop` | 两个路由：`capability/interop/call`（跨插件接口调用，四道闸 + 15s 超时 + busy 防环）、`capability/interop/catalog`（只列**调得通**的接口）；转发时注入 `params._interop.caller` | `crates/core/src/kernel/{routes.rs,interop.rs}`、manifest `[interop]`（`crates/pkgfmt/src/manifest/`）、`crates/plugin/src/interop.rs` | 计划任务（调度插件接口）、站点页「一键新增备份任务」这类**插件间协作**可做；不需要给插件宿主 shell |
 | `exec` | **新增能力面**（2026-11-16，内核底层已落地）：三条路由 `exec/run`（提交）/`exec/status`/`exec/cancel`、一个权限串 `exec:run`，动作集合由安装时确认的 `bin:<绝对路径>` 对象授权决定；内核做三道判定（授权命中 / 文件本体可信 / 非包装器）后原样执行 argv，**执行过程进任务中心的运行记录**（`host.exec` 作业，与环境安装同一套进度/日志/取消），请求阶段记审计全文；仅 Native 形态，Linux-only | `crates/plugin/src/execgrant.rs`（判定）、`crates/model/src/exec.rs`（词汇与包装器名单）、`crates/core/src/kernel/exec.rs`（handler 与作业执行体）、`crates/host`（执行通道，内核与插件共用）、`crates/wire`（`CAP_EXEC_*`）、`crates/app/src/jobs.rs`（`KIND_HOST_EXEC`）、`crates/pkgfmt`（`Capability::Exec`）、`crates/sdk`（`host_exec*`） | **新宿主特权功能从此零内核改动**：装包、改配置、重启服务由插件编排，只声明 `bin:` 授权；`ftp`/`firewall` 两条专用面冻结为 legacy |
 | 插件 UI | 一律由壳页加载随包 schema 原生渲染（`api = 1.3`）；旧沙箱 iframe 工作台已删除 | `crates/web/src/handlers/plugins.rs`、`crates/web/static/budding/budding-boot.js`、`crates/pkgfmt/src/schema.rs` | 插件 UI 不能直连内核，所有数据与写操作走 `POST /{p}/plugins/{id}/rpc`（CSRF + 权限 + 审计）；**大文件上传下载仍受帧上限限制**——这也是全盘文件管理留在内核（可流式）的原因之一 |
-| 信任 | DB 信任库 + TOFU 三段式；**没有内置官方公钥**（§4.3 承诺「内置官方公钥」尚未落地） | `crates/plugin/src/trust.rs` 的 `resolve` / `decide` | 官方插件「开箱即用」的第一道门未开：现在仍要手动导入公钥 |
+| 信任 | DB 信任库 + TOFU + 内置官方公钥（`catalog::public_key` 留空即生效，验官方根文档；插件包仍走信任库） | `crates/plugin/src/trust.rs` 的 `resolve` / `decide`、`crates/app/src/catalog/verify.rs` | 官方插件「开箱即用」的第一道门已开：出厂默认启用官方源，无需手工导入公钥 |
 | 分发 | 商店单通道（镜像根文档 + 组件 + blob，托管在仓库 `deploy/mirror/`） | [§4.4](../../sections/04-plugin-publish.md) | 开箱即用靠「商店安装 + 公钥随包」；发布包不带插件本体 |
 
 ## 2. 竞品对照

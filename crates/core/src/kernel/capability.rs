@@ -42,6 +42,18 @@ pub(super) async fn read_json(req: Request<Body>) -> Value {
     serde_json::from_slice(&bytes).unwrap_or(Value::Null)
 }
 
+/// JSON-RPC 帧的 `method`（trim 后，缺省空串）与 `params`（缺省空对象）。
+pub(super) fn method_and_params(body: &Value) -> (String, Value) {
+    let method = body
+        .get("method")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    let params = body.get("params").cloned().unwrap_or_else(|| json!({}));
+    (method, params)
+}
+
 /// 能力面错误 → 响应：状态码由 `plugin` 给出数字，这里只做映射与组装。
 fn cap_response(e: cap::CapError) -> Response {
     (status_of(e.status()), e.message().to_string()).into_response()
@@ -173,11 +185,7 @@ pub(super) async fn identity_self(
 /// `secret` 项**原样返回**：调用方已被 UID + Bearer token 双因素绑定为插件自身，
 /// 值本身也不在插件可写目录里；但**禁止**把值写进日志或审计 detail。
 pub(super) async fn config_get(State(state): State<Arc<AppState>>, req: Request<Body>) -> Response {
-    let id = req
-        .extensions()
-        .get::<cap::PluginId>()
-        .map(|p| p.0.clone())
-        .unwrap_or_default();
+    let id = plugin_of(&req);
     let rows = {
         let db = Arc::clone(state.db());
         let id = id.clone();
@@ -234,11 +242,7 @@ pub(super) async fn scheduler_call(
     State(state): State<Arc<AppState>>,
     req: Request<Body>,
 ) -> Response {
-    let id = req
-        .extensions()
-        .get::<cap::PluginId>()
-        .map(|p| p.0.clone())
-        .unwrap_or_default();
+    let id = plugin_of(&req);
     let audit = |action: &str, result: &str, detail: &str| {
         if let Err(e) =
             state
@@ -264,9 +268,8 @@ pub(super) async fn scheduler_call(
     }
 
     let body = read_json(req).await;
-    let method = body.get("method").and_then(Value::as_str).unwrap_or("");
-    let params = body.get("params").cloned().unwrap_or_else(|| json!({}));
-    match tasks.capability(&id, method, params).await {
+    let (method, params) = method_and_params(&body);
+    match tasks.capability(&id, &method, params).await {
         Ok(v) => Json(v).into_response(),
         Err(e) => {
             // 授权/归属类错误记 deny，参数类错误记 fail：审计要能区分「越权」与「写错」。
@@ -290,11 +293,7 @@ pub(super) async fn docker_call(
     State(state): State<Arc<AppState>>,
     req: Request<Body>,
 ) -> Response {
-    let id = req
-        .extensions()
-        .get::<cap::PluginId>()
-        .map(|p| p.0.clone())
-        .unwrap_or_default();
+    let id = plugin_of(&req);
     let body = read_json(req).await;
     let verb_str = body.get("verb").and_then(|v| v.as_str()).unwrap_or("");
     let Some(verb) = Verb::parse(verb_str) else {
@@ -472,11 +471,7 @@ pub(super) async fn net_unimplemented(
     State(state): State<Arc<AppState>>,
     req: Request<Body>,
 ) -> Response {
-    let id = req
-        .extensions()
-        .get::<cap::PluginId>()
-        .map(|p| p.0.clone())
-        .unwrap_or_default();
+    let id = plugin_of(&req);
     if let Err(e) = state.db().audit(
         &format!("plugin:{id}"),
         "uds",

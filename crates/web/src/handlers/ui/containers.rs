@@ -62,9 +62,7 @@ pub async fn containers(
     if let Some(schema) = schema {
         body["schema"] = schema;
     }
-    let mut resp = Json(body).into_response();
-    resp.headers_mut()
-        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    let resp = Json(body).into_response();
     Ok(resp)
 }
 
@@ -257,9 +255,7 @@ pub async fn container_detail(
     if let Some(schema) = schema {
         body["schema"] = schema;
     }
-    let mut resp = Json(body).into_response();
-    resp.headers_mut()
-        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    let resp = Json(body).into_response();
     Ok(resp)
 }
 
@@ -363,7 +359,7 @@ pub async fn container_action(
         .await
         .map_err(|e| ApiError(handlers::containers::map_err(e)))?;
     let removed = verb == skiff_docker::Verb::ContainerRemove;
-    let mut resp = Json(json!({
+    let resp = Json(json!({
         "data": {
             "id": row.id,
             "name": row.name,
@@ -372,8 +368,6 @@ pub async fn container_action(
         }
     }))
     .into_response();
-    resp.headers_mut()
-        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
     Ok(resp)
 }
 
@@ -428,9 +422,7 @@ pub async fn container_create(
     )
     .await
     .map_err(|e| ApiError(handlers::containers::map_err(e)))?;
-    let mut resp = Json(json!({ "data": { "id": id } })).into_response();
-    resp.headers_mut()
-        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    let resp = Json(json!({ "data": { "id": id } })).into_response();
     Ok(resp)
 }
 
@@ -493,12 +485,10 @@ pub async fn container_limits_update(
     )
     .await
     .map_err(|e| ApiError(handlers::containers::map_err(e)))?;
-    let mut resp = Json(json!({
+    let resp = Json(json!({
         "data": { "id": row.id, "name": row.name, "updated": true }
     }))
     .into_response();
-    resp.headers_mut()
-        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
     Ok(resp)
 }
 
@@ -512,12 +502,10 @@ pub async fn container_new_page(UiAuthUser(user): UiAuthUser) -> Result<Response
             "需要 Docker 生命周期权限".into(),
         )));
     }
-    let mut resp = Json(json!({
+    let resp = Json(json!({
         "schema": super::containers_page::container_new_schema()
     }))
     .into_response();
-    resp.headers_mut()
-        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
     Ok(resp)
 }
 

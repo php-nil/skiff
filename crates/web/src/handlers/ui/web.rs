@@ -127,9 +127,7 @@ pub async fn web(
         // 页面 Schema 生成阶段不再读文件。
         body["schema"] = super::web_page::web_schema(&body["data"], &q.view, &query);
     }
-    let mut resp = Json(body).into_response();
-    resp.headers_mut()
-        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    let resp = Json(body).into_response();
     Ok(resp)
 }
 

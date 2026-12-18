@@ -15,10 +15,13 @@
 //! 硬填一列字符串只会变成假声明与两张自说自话的清单；真要做按名字分发时，
 //! 按资源组做「类型 → 函数」的编译期绑定。
 //!
-//! **鉴权入口唯一，例外只有两类**：`/ui/v1` 的写入口全部走
-//! `guard::write(.., act::X)`、读端点全部走 `guard::action(.., act::X)`，两者都经
-//! `authz::authorize` 查表（2026-12-13 收口：13 处写入口 + 9 处读端点；读端点同样
-//! 登记动作——`RUNTIME_READ` / `WEB_READ` 就是为此新增的，别再退回按权限直判）。
+//! **鉴权入口唯一，例外只有两类**：`/ui/v1` 的写入口与读端点都经 `authz::authorize`
+//! 查表——读端点通常走 `guard::action(.., act::X)`（SSE 日志流等 handler 直接调
+//! `authz::authorize`）；写入口默认 `guard::write(.., act::X)`，需要先落 deny 审计或
+//! 分步校验的（文件写、商店安装/升级下载、设置公钥）拆成 `guard::action` /
+//! `authz::authorize` + `guard::csrf`，判定的仍是同一张表。2026-12-13 收口那一批迁入
+//! 13 处写入口 + 9 处读端点（读端点同样登记动作——`RUNTIME_READ` / `WEB_READ` 就是为此
+//! 新增的，别再退回按权限直判）。
 //! 例外一：容器/镜像/网络/卷/Compose 的端点改走 `policy.check` + `Verb`，不查本表——
 //! 它们留在表里是为了让「动作 × 权限」与 `Verb::permission` 的交叉校验
 //! （`docker_actions_match_verb_permission`）继续成立，删掉就失去这层校验。

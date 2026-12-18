@@ -20,7 +20,7 @@
 
 - **现象**：`cargo check/test` 有时停在 `libsqlite3-sys` / `zstd-sys` / `ring` 的构建脚本，报找不到 `cl.exe`。
 - **原因**：`rusqlite` 用 `bundled`（自带 SQLite 源码编译）、`zstd` 走 `zstd-sys`、`rustls` 启用 `ring`，三者都需要 C 编译器；`cc-rs` 会去探测 Visual Studio 安装，探测结果随机器状态变化——`where cc/gcc/cl` 查不到也不等于没有。
-- **2026-11-18 实测（结论已过期，以此为准）**：同一台机器 `cargo check -p skiff-store` 与 `clippy -p skiff-web -p skiff-app --all-targets` 均通过（`libsqlite3-sys` 正常 `Compiling`）。所以「本机编不了某些 crate」是条件成立的历史结论，不是常驻事实；**判断某 crate 能不能在本机跑，先跑一次 `check`，别引用本文档的清单**。
+- **2026-11-18 实测（此前「本机编不了某些 crate」的结论已过期）**：同一台机器 `cargo check -p skiff-store` 与 `clippy -p skiff-web -p skiff-app --all-targets` 均通过（`libsqlite3-sys` 正常 `Compiling`）。所以「本机编不了某些 crate」是条件成立的历史结论，不是常驻事实；**判断某 crate 能不能在本机跑，先跑一次 `check`，别引用本文档的清单**。
 - **不受影响的口径**：无论编不编得过，Windows 开发机都**不跑 `cargo test`**，本地只做编译级校验（`AGENTS.md` §4.3）；用例结果以 CI 的 `test` / `test-win` / `plugins` job 为准。
 - **插件侧**：`plugins/` 是第二 workspace，根门禁不覆盖，改动交 CI 的 `plugins` job；本机哪怕编得过也不作为验证依据。
 - **分工**：本机只做编译级校验与手工试跑，Linux 产物一律由 workflow 编译发布，本机不出发布物。

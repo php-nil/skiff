@@ -65,9 +65,7 @@ pub async fn sites(
         let prefix = format!("/{}", state.cfg.entry_prefix);
         body["schema"] = super::site_page::sites_page_schema(total, can_admin, &runtimes, &prefix);
     }
-    let mut resp = Json(body).into_response();
-    resp.headers_mut()
-        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    let resp = Json(body).into_response();
     Ok(resp)
 }
 
@@ -272,9 +270,7 @@ pub async fn site_detail(
     let tab = q.tab.unwrap_or_default().to_lowercase();
     let prefix = format!("/{}", state.cfg.entry_prefix);
     let schema = super::site_page::site_page_schema(&data, &tab, &prefix);
-    let mut resp = Json(json!({ "data": data, "schema": schema })).into_response();
-    resp.headers_mut()
-        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    let resp = Json(json!({ "data": data, "schema": schema })).into_response();
     Ok(resp)
 }
 
@@ -744,9 +740,7 @@ pub async fn site_new_page(
     };
     let schema =
         super::sites_extra_page::site_new_schema(&runtimes, q.kind.as_deref().unwrap_or(""));
-    let mut resp = Json(json!({ "schema": schema })).into_response();
-    resp.headers_mut()
-        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    let resp = Json(json!({ "schema": schema })).into_response();
     Ok(resp)
 }
 

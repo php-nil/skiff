@@ -34,9 +34,7 @@ pub async fn compose(
     if let Some(schema) = schema {
         body["schema"] = schema;
     }
-    let mut resp = Json(body).into_response();
-    resp.headers_mut()
-        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    let resp = Json(body).into_response();
     Ok(resp)
 }
 
@@ -61,7 +59,7 @@ pub async fn compose_down(
     )
     .await
     .map_err(|e| ApiError(handlers::compose::map_err(e)))?;
-    let mut resp = Json(json!({
+    let resp = Json(json!({
         "data": {
             "project": project,
             "remove_volumes": body.remove_volumes,
@@ -69,8 +67,6 @@ pub async fn compose_down(
         }
     }))
     .into_response();
-    resp.headers_mut()
-        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
     Ok(resp)
 }
 
@@ -182,7 +178,7 @@ pub async fn compose_project_action(
     )
     .await
     .map_err(|e| ApiError(handlers::compose::map_err(e)))?;
-    let mut resp = Json(json!({
+    let resp = Json(json!({
         "data": {
             "project": project,
             "action": action,
@@ -191,8 +187,6 @@ pub async fn compose_project_action(
         }
     }))
     .into_response();
-    resp.headers_mut()
-        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
     Ok(resp)
 }
 

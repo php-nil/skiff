@@ -123,9 +123,7 @@ pub async fn store(
             if is_docker { "docker_apps" } else { "plugins" },
         );
     }
-    let mut resp = Json(body).into_response();
-    resp.headers_mut()
-        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    let resp = Json(body).into_response();
     Ok(resp)
 }
 
@@ -184,7 +182,7 @@ pub async fn store_install(
     let job =
         skiff_app::commands::store::start_prepare_job(&state, req, actor, user.user.role.as_str())
             .map_err(|e| ApiError(e.into()))?;
-    let mut resp = Json(json!({
+    let resp = Json(json!({
         "data": {
             "job_id": job.id,
             "id": id,
@@ -192,14 +190,12 @@ pub async fn store_install(
         }
     }))
     .into_response();
-    resp.headers_mut()
-        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
     Ok(resp)
 }
 
 /// `POST /ui/v1/store/upgrades/{version}/download`：提交「下载升级包」作业，返回 `job_id`。
 ///
-/// 仅管理员，写路径先过 `x-csrf-token`。**提交即返回**：下载、摘要校验与
+/// 仅管理员，先判动作权限再验 `x-csrf-token`（拒绝分别落 deny 审计）。**提交即返回**：下载、摘要校验与
 /// `upgrade.download` 审计都在 `upgrade.download` 作业里完成，页面按
 /// `/ui/v1/jobs/{id}` 轮询进度与结果（2026-12-14 起；此前是同步下载，
 /// 包稍大就撞 30 s 请求超时变成笼统 504，审计也写不出来）。
@@ -259,7 +255,7 @@ pub async fn store_upgrade_download(
         user.user.role.as_str(),
     )
     .map_err(|e| ApiError(e.into()))?;
-    let mut resp = Json(json!({
+    let resp = Json(json!({
         "data": {
             "job_id": job.id,
             "version": version,
@@ -267,8 +263,6 @@ pub async fn store_upgrade_download(
         }
     }))
     .into_response();
-    resp.headers_mut()
-        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
     Ok(resp)
 }
 

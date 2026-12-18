@@ -1,6 +1,6 @@
 # 内核自身架构体检（七维审计）
 
-> 状态：只留**未处理**项——七维结论、非问题清单、未闭环、搁置项、未验证项。已处理条目随处理完即删，过程与判据见 `docs/changes/`。最近复核 2026-12-13（D8/D9/D10 按建议执行完毕，新增 C18；D11 仍未处理）。**编号不回收**：`C` 系列收口即删故有跳号，`N` 系列一旦登记永久占用（防重复讨论），`D` 系列为待决策项（决策后转 `N` 或 `C` 或删除）。  
+> 状态：只留**未处理**项——七维结论、非问题清单、未闭环、搁置项、未验证项。已处理条目随处理完即删，过程与判据见 `docs/changes/`。最近复核 2026-12-17（全面复扫模块/边界/依赖/复用/解耦：无新增分层违规与死依赖；收口 3 处内部重复——`/ui/v1` 的 `no-store` 改路由层统一注入、`skiff-server` 的目录 JSON 读取与提交落库、`core` 能力面的插件 id 与 method/params 解析；新增 D12，D11 仍未处理）。**编号不回收**：`C` 系列收口即删故有跳号，`N` 系列一旦登记永久占用（防重复讨论），`D` 系列为待决策项（决策后转 `N` 或 `C` 或删除）。  
 > 范围：`crates/`（19 crate）、`xtask/`、`tools/skiff-server`；不含前端/模板/静态资源实现细节，不逐个点评官方插件，但插件**体系**（manifest、签名、Supervisor、能力面划分）在范围内。  
 > 关系：[ARCH\_REVIEW.md](../archive/ARCH_REVIEW.md) 是历史六轮审查（只读存档）；[KERNEL\_UI\_BOUNDARY\_AUDIT.md](KERNEL_UI_BOUNDARY_AUDIT.md) 是内核↔UI 边界专项。  
 > 方法：逐 crate 读 `Cargo.toml` 与模块树、按关键词定位并核对源码；本地只跑编译级门禁（`fmt` / `clippy` / `xtask check-channel`），行为用例以 CI 为准；行数与体量一律取 **HEAD**。
@@ -13,11 +13,11 @@
 
 | 维度        | 结论                    | 关键证据                                                                                                                                                                                                                                          |
 | --------- | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1 模块划分    | **无 1000+ 行生产文件**（`sdk/lib.rs` 1001 行贴线） | 2026-12-12 生产代码（剔除 `tests.rs` 与 `#[cfg(test)]` 之后的正文）：`sdk/lib.rs` 1001、`app/sites/spec.rs` 997、`app/sites/runtime/jobs/extension.rs` 910、`app/catalog/service.rs` 891、`web/handlers/ui/web_page.rs` 860、`fs/ops/mutate.rs` 857、`web/handlers/ui/files.rs` 853、`app/sites/kinds.rs` 844、`sched/scheduler/engine.rs` 835；含内联测试超 1000 的有 8 份，属用例随模块的正常产物 |
-| 2 职责边界    | **主线清楚；两处声明已按事实收敛**   | `app` 不含读模型与主题（`web::views` / `web::theme`）；`web` 无 `state` 别名；`templates.rs` 只剩错误页。鉴权：`/ui/v1` 写入口走 `guard::write(.., act::X)`、读端点走 `guard::action(.., act::X)`，两层都查注册表，**无权限直判**（`authz::authorize_for` 已删）；Docker 16 条动作零生产引用、由 `Verb::permission` 交叉校验兜底。命令层覆盖 9/12 域，设置 / Web（nginx）/ 文件三域仍由 handler 编排 19 处审计——**已如实声明并搁置（C18）** |
+| 1 模块划分    | **无 1000+ 行生产文件**（`sdk/lib.rs` 1000 行贴线） | 2026-12-17 生产代码（剔除 `tests.rs` 与 `#[cfg(test)]` 之后的正文）：`sdk/lib.rs` 1000、`app/sites/spec.rs` 996、`app/sites/runtime/jobs/extension.rs` 909、`web/handlers/ui/web_page.rs` 859、`fs/ops/mutate.rs` 856、`web/handlers/ui/files.rs` 852、`app/sites/kinds.rs` 843、`sched/scheduler/engine.rs` 834、`web/handlers/ui/settings_page.rs` 832、`pkgfmt/package.rs` 828；含内联测试超 1000 的属用例随模块的正常产物。`sites/kinds.rs` 为杂项聚合，拆分与否见 D12 |
+| 2 职责边界    | **主线清楚；两处声明已按事实收敛**   | `app` 不含读模型与主题（`web::views` / `web::theme`）；`web` 无 `state` 别名；`templates.rs` 只剩错误页。鉴权：`/ui/v1` 写入口走 `guard::write(.., act::X)`（需先落 deny 审计或分步校验的拆成 `guard::action` / `authz::authorize` + `guard::csrf`）、读端点走 `guard::action(.., act::X)`（SSE 日志流等直接 `authz::authorize`），都查同一张注册表，**无权限直判**（`authz::authorize_for` 已删）；Docker 16 条动作零生产引用、由 `Verb::permission` 交叉校验兜底。命令层覆盖 9/12 域，设置 / Web（nginx）/ 文件三域仍由 handler 编排 19 处审计——**已如实声明并搁置（C18）** |
 | 3 依赖关系    | **无环、无 feature 分叉、无死依赖**   | 依赖表见 `docs/sections/08-engineering.md`；`app` 仅对 `tools/skiff-server` 有 dev-dependency；19 crate 声明依赖逐条核对全部有实际 `use`（`ed25519-dalek` 在 `app` 是 dev-dependency，文档已更正） |
-| 4 复用性     | **主要重复已收口；剩两处小重复**           | 宿主机执行→`skiff_host`；权限通配→`Grant::permits`；路径代数→`skiff_model::path`；签名协议→`skiff-sign`；清单契约→`skiff-catalog-fmt`；插件生命周期→`app/commands/plugin.rs`；列表分页→`ui::paginate`；UI 输出端六件→`ui/schema_kit.rs`；百分号编码→`web/util.rs::encode_uri_component`；容量/时长/RFC3339→`web/util.rs`。**剩**：`skiff-server` 内两份 `sha256_hex`（已合并，2026-12-12）、`app/catalog/verify.rs` 两函数的三项前置检查（搁置，见 §3） |
-| 5 过度设计    | **轻微；读模型层是「半层」**                | 13 个 trait 中 9 个有 ≥2 实现（含测试替身），4 个单实现（`RoleExt`/`CapabilityHost`/`FtpHost`/`Upstream`）都有依赖倒置或扩展理由；无空转发层、无参数带 `_` 前缀的生产函数。**但** `web::views` 只覆盖 6/15 个域（插件、站点、运行环境、资源、设置、商店），其余域由 handler 直接取数——层存在但覆盖不均，无行为收益的统一不立项 |
+| 4 复用性     | **主要重复已收口；余 C17 一项（搁置）**           | 宿主机执行→`skiff_host`；权限通配→`Grant::permits`；路径代数→`skiff_model::path`；签名协议→`skiff-sign`；清单契约→`skiff-catalog-fmt`；插件生命周期→`app/commands/plugin.rs`；列表分页→`ui::paginate`；UI 输出端六件→`ui/schema_kit.rs`；百分号编码→`web/util.rs::encode_uri_component`；容量/时长/RFC3339→`web/util.rs`；2026-12-17 收口：`/ui/v1` 的 `no-store` 由 `handlers::ui::no_store` 路由层统一注入（原 43 处手写响应头删除）、`skiff-server` 目录 JSON 扫描→`api::read_json_dir`、提交落库→`submit::commit_new_submission`、`core` 能力面插件 id/method/params→`plugin_of`/`method_and_params`。**剩**：`app/catalog/verify.rs` 两函数的三项前置检查（搁置，见 §3） |
+| 5 过度设计    | **轻微；读模型层是「半层」**                | 14 个 trait 中 10 个有 ≥2 实现（含测试替身），4 个单实现（`RoleExt`/`CapabilityHost`/`FtpHost`/`Upstream`）都有依赖倒置或扩展理由；无空转发层、无参数带 `_` 前缀的生产函数。**但** `web::views` 只覆盖 6/15 个域（插件、站点、运行环境、资源、设置、商店），其余域由 handler 直接取数——层存在但覆盖不均，无行为收益的统一不立项 |
 | 6 与 UI 解耦 | **彻底**                | 内核（`app`/`core`）零视图形状；读模型 `web::views`、主题 `web::theme`、DTO `handlers/ui/dto/*` 三层都在 `web`。商店目录行已拆成领域行（`app/catalog::CatalogRow`：版本/撤包事实/可安装性/结构化兼容声明）与展示行（`web::views::store::StoreRow`：按钮文案与中文说明），`app` 侧零中文展示串 |
 | 7 健壮性     | **整体强**               | 审计同步写库 + 失败落盘兜底；`systemd-run` 超时清单元；`systemctl restart docker` 20s 总预算；`nginx -t` 10s 上限 + Drop 守卫；loopback 旁路不采信客户端身份头                                                                                                                       |
 
@@ -65,6 +65,9 @@
 | N38 | `catalog` 依赖 `sites::runtime_catalog::kind_def`（域→域） | `kind_def` 是运行环境类型的单一来源，搬到 `model` 会把「kind 定义 + 扩展清单」拆两处；带宽只有两处调用，无环，保留观察 |
 | N39 | 商店清单结构仍是两份（`app/catalog/{model,mirror}.rs` 与 `tools/skiff-server/src/{model,mirror}.rs`） | **有意保留**：客户端要宽松解析（忽略未知字段、缺省落默认），服务端要 `deny_unknown_fields` 严格校验，两种 derive 不能共用一份结构。常量与字段名已收进 `skiff-catalog-fmt`，两侧各有用例断言「产出字段 ⊆ 契约」（服务端 `model.rs` 用例 + `tests/mirror_drift.rs` 对 `deploy/mirror` 实测），改名即 CI 红 |
 | N40 | `plugin/fsops.rs` 与 `skiff-fs` 两套文件 I/O | **决策为「不合并」**：`fsops` 的分帧与 `data/` 相对语义是插件侧独有的，能复用的只有四个原语；合并要给 `plugin` 加 `skiff-fs` 依赖而收益仅几十行。文档措辞已改为事实（`08-engineering.md` §8）。重启条件：这套原语第三次修改 |
+| N41 | `commands/store.rs::StoreInstallError` 与 `commands/upgrade.rs::UpgradeDownloadError` 各自维护错误枚举与作业编排 | 两个命令的错误语义、状态码与日志话术独立，重复仅约 15 行样板；抽公共枚举反而模糊两域边界，保留观察（重启条件：出现第三份同类错误或需统一错误码表） |
+| N42 | `web/handlers/ui/*_page.rs`（14 文件，含 `schema_kit` 约 6.5K 行）与同域 JSON handler 同目录 | 页面骨架属 web 展示层，未泄漏到内核；按域分文件、无跨域循环。改目录名要动 30+ 模块引用且无行为收益，保留（重启条件：出现第二消费方或页面骨架跨域复用） |
+| N43 | `skiff-server/src/{sign,schema}.rs` 独立于 `skiff-sign`/`skiff-catalog-fmt` | `verify_detached` 直接校验已拼接签名输入（与 N33 两套协议一致），`schema.rs` 是商店网关专用投影；均不新增依赖边，保留 |
 
 ## 3. 搁置项（原因与重启条件）
 
@@ -86,9 +89,10 @@
 ## 5. 待决策项（D 系列）
 
 D1–D7 已于 2026-12-11 全部执行完毕，D8–D10 已于 2026-12-13 按建议执行完毕，逐项结论与验证见 `docs/changes/2026-12-11.md` 与 `docs/changes/2026-12-13.md`（条目随处理完即删，不在此留档）。
-以下为 2026-12-12 独立复审新增、**仍需处理**的一项：
+以下为仍待处理的决策项（D11 于 2026-12-12 复审新增，D12 于 2026-12-17 复核新增）：
 
 | # | 问题 | 事实 | 建议 | 优劣对比 |
 |---|---|---|---|---|
 | **D11** | 27 个零生产引用的 `pub` 符号 | 1734 个 `pub fn` 定义中 27 个零生产引用（已扣 SDK 对外 API 7 个）。含：`app` 的 `site_delete_stats`（约 40 行）、`probe_site`、`push_flash`（读端 `take_flash` 仍活）、`CatalogState::is_failure`/`is_stale`、`php_effective_values`、`probe_runtime_health`、`list_dirs`、`ensure_ports_free`（仅测试）、`store` 的 `fs_quota_set`（仅测试）、`sched` 的 `in_memory`/`is_degraded` 等 | **分两类处理**：① 明确的（`site_delete_stats`/`probe_site`/`is_failure`/`is_stale`）直接删并同步用例；② 可能是技术储备或半死机制的（`push_flash` 一对、`fs_quota_set`、`ensure_ports_free`）先问意图再定 | 删：清掉约数百行死代码与「注释指向不存在调用方」的隐患，代价是逐个甄别 + 同步删测试，且要确认没有插件/外部消费方；不删：仓库继续背 27 个假接口，下次有人按 `pub` 推断「有调用方」会踩空 |
+| **D12** | `app/sites/kinds.rs`（843 行）为站点域杂项聚合：`LogKind`/`StepState`/`RuntimeJob`、`NewSite`/`SiteError`、PHP/Node 运行时配置与解析器、镜像版本查找、vhost 检查、`RuntimeView`、`socket_mode` 混在一文件 | 模块名 `kinds` 未覆盖实际职责；类型与纯解析函数占比高，已有独立 `sites/model.rs` 与 `runtime_catalog/`，缺少清晰归类 | 建议拆成 `sites/kinds/` 子目录（按 `job`/`error`/`php`/`node`/`ops` 分文件，仅移动代码与导出，不改逻辑）；或维持现状 | 拆：职责导航清晰、单测可随子模块，但搬运 diff 大、review 噪声高且无行为收益；不拆：文件稳定、引用集中，仅名称偏窄。**建议在本域下次功能改动时顺风拆**，不为审计单独开批 |
 

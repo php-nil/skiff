@@ -32,7 +32,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-use super::capability::read_json;
+use super::capability::{plugin_of, read_json};
 use axum::body::Body;
 use axum::extract::State;
 use axum::http::{Request, StatusCode};
@@ -43,7 +43,6 @@ use skiff_app::host::OUTPUT_CAP;
 use skiff_app::AppState;
 use skiff_host::HostSpec;
 use skiff_model::Form;
-use skiff_plugin::capability as cap;
 use skiff_plugin::execgrant::{self, ExecError};
 use tokio::sync::Semaphore;
 
@@ -297,11 +296,7 @@ fn pre_check_exec(
 // ---------------------------------------------------------------------------
 
 pub(super) async fn exec_run(State(state): State<Arc<AppState>>, req: Request<Body>) -> Response {
-    let id = req
-        .extensions()
-        .get::<cap::PluginId>()
-        .map(|p| p.0.clone())
-        .unwrap_or_default();
+    let id = plugin_of(&req);
     let body = read_json(req).await;
 
     let (parsed, bin_display, risk) = match pre_check_exec(
@@ -432,11 +427,7 @@ pub(super) async fn exec_run_light(
     State(state): State<Arc<AppState>>,
     req: Request<Body>,
 ) -> Response {
-    let id = req
-        .extensions()
-        .get::<cap::PluginId>()
-        .map(|p| p.0.clone())
-        .unwrap_or_default();
+    let id = plugin_of(&req);
     let body = read_json(req).await;
 
     let (parsed, bin_display, risk) = match pre_check_exec(
@@ -527,11 +518,7 @@ pub(super) async fn exec_status(
     State(state): State<Arc<AppState>>,
     req: Request<Body>,
 ) -> Response {
-    let id = req
-        .extensions()
-        .get::<cap::PluginId>()
-        .map(|p| p.0.clone())
-        .unwrap_or_default();
+    let id = plugin_of(&req);
     let body = read_json(req).await;
     let job_id = match body.get("job_id").and_then(Value::as_str) {
         Some(s) if !s.trim().is_empty() => s.trim().to_string(),
@@ -572,11 +559,7 @@ pub(super) async fn exec_cancel(
     State(state): State<Arc<AppState>>,
     req: Request<Body>,
 ) -> Response {
-    let id = req
-        .extensions()
-        .get::<cap::PluginId>()
-        .map(|p| p.0.clone())
-        .unwrap_or_default();
+    let id = plugin_of(&req);
     let body = read_json(req).await;
     let job_id = match body.get("job_id").and_then(Value::as_str) {
         Some(s) if !s.trim().is_empty() => s.trim().to_string(),

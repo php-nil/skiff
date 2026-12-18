@@ -196,8 +196,8 @@ fn ui_hidden_and_dialog_guards_hold() {
 /// 列表空态是场景语义，必须原样落到表格 props；不得被共享层丢弃成组件默认的
 /// 「暂无数据」。页面骨架已全部由服务端产出，因此契约钉在 `schema_kit::table`
 /// 与各页的文案上，不再钉壳脚本（脚本里已没有表格构建器）。
-/// 各列表页的文案按 docs/contract/UI_CONTRACT.md §7 的口径（真空列表 / 筛选无结果 /
-/// 依赖未就绪）分别给出，这里逐条防回归。
+/// 各列表页的文案按场景语义（真空列表 / 筛选无结果 / 依赖未就绪）分别给出，
+/// 这里逐条防回归。
 /// 镜像 / 网络 / 卷是 JSON 页面资产，文案断言读资产而不是读脚本。
 #[test]
 fn budding_boot_status_table_honors_caller_empty_text() {

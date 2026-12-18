@@ -39,9 +39,7 @@ pub async fn jobs(
     if let Some(schema) = schema {
         body["schema"] = schema;
     }
-    let mut resp = Json(body).into_response();
-    resp.headers_mut()
-        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    let resp = Json(body).into_response();
     Ok(resp)
 }
 
@@ -68,9 +66,7 @@ pub async fn job_detail(
         let schema = super::jobs_page::job_detail_schema(&body["data"], &prefix);
         body["schema"] = schema;
     }
-    let mut resp = Json(body).into_response();
-    resp.headers_mut()
-        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    let resp = Json(body).into_response();
     Ok(resp)
 }
 
@@ -128,9 +124,7 @@ pub async fn job_logs(
     if let Some(schema) = schema {
         body["schema"] = schema;
     }
-    let mut resp = Json(body).into_response();
-    resp.headers_mut()
-        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    let resp = Json(body).into_response();
     Ok(resp)
 }
 

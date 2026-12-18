@@ -29,7 +29,7 @@
 - **包内自带第三方静态二进制**放插件目录 `vendor/<arch>/`（出处与许可记在 `vendor/README.md`），
   `pack.sh` 会拷进包的 `bin/<arch>/`；不要在别处散放二进制。
 - id 用 `com.skiff.<x>`；`[[menu]]` 要求 `api = "1.2"`、槽位 `[[mount]]` 要求 `"1.1"`、随包 schema 要求 `"1.3"`（官方插件均已 `"1.3"`）。旧包不再有 `[[ui]]` 降级通路。版本独立 semver。
-- 功能页文件按视图命名：`view = "main"` → `ui/main.html`，其余 `view = "<x>"` → `ui/<x>.html`；同一插件内视图名唯一。路由分工见 `docs/contract/PLUGIN_UI_CONTRACT.md`。
+- 功能页只认随包 schema（`ui/schema/<name>.json`，manifest 用 `schema = "<name>"` 声明）；`view` 只是视图名/路由段，未声明 schema 的视图由壳页展示「该视图没有随包 schema」。旧 `ui/<view>.html` 不再托管（安装期仍校验该文件存在，新包应声明 schema）；同一插件内视图名唯一。路由分工见 `docs/contract/PLUGIN_UI_CONTRACT.md`。
 - `manifest.toml` 的 `key_id` 在源码里是 **64 个 0 的占位**：发布私钥只在打包机/CI secret，
   打包时 `skiff-plugin stamp` 在临时目录回填指纹（仓库里不含任何密钥指纹）。
 - 权限遵循最小化：guard 只要 `containers.list/inspect/restart`，

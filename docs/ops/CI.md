@@ -1,6 +1,6 @@
 # 持续集成与发布流水线
 
-> 状态：**CI 已在 GitHub 全绿**（首绿 2026-10-31 run 41219623804；CI 最新 41278450106）。
+> 状态：**CI 已在 GitHub 全绿**（首绿 2026-10-31 run 41219623804；最近全绿 2026-12-15 run 49551341155，流水见 `docs/changes/`）。
 > Release 流水线首跑 2026-11-01（run 41268959656）musl 双架构全绿、`docker` job 暴露
 > Dockerfile 过期 COPY；修复后复跑 **run 41270406760 全绿**；发布物去签名（决策 12）后
 > **run 41278461323 全绿**（产物两件套：tar.gz + .sha256，无 `.sig`）。§5 实测列已按 run 结果回填。
@@ -43,7 +43,7 @@
 | `msrv` | `cargo check --workspace --all-targets --locked`（工具链 1.89） | `rust-version` 不说谎 |
 | `verify` | `cargo run --locked -p xtask -- check` | 1Panel 变量对齐 / Compose 字段子集 / **宿主通道闸**（`app`·`core` 非测试代码出现 `Command::new` 即红；内核文件写扫描面覆盖 `crates/app/src` 与 `crates/web/src`，只放行 `FS_WRITE_ALLOWED` 登记的例外，白名单现为空）；另以空参加 `xtask verify-pkg`，验证缺包时「跳过而非报错」 |
 | `server` | `cargo run --locked -p skiff-server -- check` | Skiff-server 静态产物自检：schema 合规、摘要一致、索引引用完整、`seq` 不回退（见 [SKIFF_SERVER/04-ROLLOUT.md](../plugin/SKIFF_SERVER/04-ROLLOUT.md) §10）；只在内存生成，不产出发布物 |
-| `pkg-chain` | `skiff-plugin` keygen → new → build → pack → verify；再跑 `plugins/pack.sh` 把 8 个官方插件包（guard/monitor/cron/ftp/firewall/sources/realm + testkit）真打一遍，并跑一次 `--pubkey-only` | keygen 落盘/公钥输出 + 插件包链路真签真验；**另跑两条反例**（错公钥、无公钥）必须被拒；`--pubkey-only` 派生公钥必须与打包公钥一致（发布包只靠这条路径出 `official/public-key.txt`） |
+| `pkg-chain` | `skiff-plugin` keygen → new → build → pack → verify；再跑 `plugins/pack.sh` 把 7 个官方插件 + testkit（共 8 个包：guard/monitor/cron/ftp/firewall/sources/realm + testkit）真打一遍，并跑一次 `--pubkey-only` | keygen 落盘/公钥输出 + 插件包链路真签真验；**另跑两条反例**（错公钥、无公钥）必须被拒；`--pubkey-only` 派生公钥必须与打包公钥一致（发布包只靠这条路径出 `official/public-key.txt`） |
 | `plugins` | `cargo {fmt,clippy,test} --manifest-path plugins/Cargo.toml …` | 官方插件 workspace（第二 workspace，根 `--workspace` 不覆盖它）的 fmt / `-D warnings` / 单测 |
 | `scripts` | `shellcheck -S error`、`git ls-files` 查 CRLF、Dockerfile COPY 源存在性 | 部署脚本在 Linux 上跑得起来；Dockerfile 引用的上下文源真实存在（资源挪位不再漏到发版才炸） |
 | `smoke` | 起 `skiff --dev serve`，探 `/healthz`、`/<入口>` 跳登录、裸 `/` 与未知路径 404 | 服务真能起来，且入口前缀/错误页没退化 |

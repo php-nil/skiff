@@ -15,7 +15,7 @@ use axum::Json;
 use serde_json::{json, Value};
 use skiff_app::AppState;
 
-use super::capability::{plugin_of, read_json};
+use super::capability::{method_and_params, plugin_of, read_json};
 use skiff_plugin::interop::{self, InteropDeny};
 
 /// 插件间调用的单次上限：目标插件被自动拉起 + 一次 RPC。超时只断这次调用，
@@ -132,13 +132,7 @@ pub(super) async fn interop_call(
         .unwrap_or("")
         .trim()
         .to_string();
-    let method = body
-        .get("method")
-        .and_then(Value::as_str)
-        .unwrap_or("")
-        .trim()
-        .to_string();
-    let params = body.get("params").cloned().unwrap_or_else(|| json!({}));
+    let (method, params) = method_and_params(&body);
 
     if target.is_empty() || method.is_empty() || !params.is_object() {
         return interop_deny(

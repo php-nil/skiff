@@ -21,8 +21,6 @@ pub async fn login_config(State(state): State<Arc<AppState>>, parts: Parts) -> R
         }
     }))
     .into_response();
-    resp.headers_mut()
-        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
     resp.headers_mut().append(
         SET_COOKIE,
         handlers::simple_cookie(LOGIN_CSRF_COOKIE, &csrf, LOGIN_CSRF_TTL_SECS, secure)

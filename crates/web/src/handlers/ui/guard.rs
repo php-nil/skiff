@@ -25,9 +25,10 @@ pub(super) fn action(user: &CurrentUser, action: Action) -> Result<(), ApiError>
 
 /// 常见写入口：动作权限 → CSRF。
 ///
-/// 写路径的默认选择；读端点用 [`action`]。两者都查动作注册表，`/ui/v1` 因而没有
-/// 任何按权限直判的旁路——读端点缺动作就补一条读动作（`RUNTIME_READ` / `WEB_READ`），
-/// 不要重新引入 `authorize_for` 这类封装。
+/// 写路径的默认选择；读端点用 [`action`]。需要分别处理拒绝审计或分步校验的写入口
+/// 改用 [`action`] + [`csrf`] 显式串行（顺序仍是先权限后 CSRF）。两者都查动作注册表，
+/// `/ui/v1` 因而没有任何按权限直判的旁路——读端点缺动作就补一条读动作
+/// （`RUNTIME_READ` / `WEB_READ`），不要重新引入 `authorize_for` 这类封装。
 pub(super) fn write(
     state: &AppState,
     user: &CurrentUser,

@@ -1,12 +1,12 @@
 # 桥接：任务、审计、设置、商店、插件、文件与终端（§5.12–5.20）
 
-> 上级索引：[SDUI_BUDDING_INTEGRATION.md](../SDUI_BUDDING_INTEGRATION.md) ｜ 拆自 `docs/sdui/SDUI_BUDDING_INTEGRATION.md` 原 §5.12–5.20（2026-11-16 整理）；2026-11-26 因单文件触及 `AGENTS.md` §5.2 的 30 KB 红线拆为两册，正文逐字搬迁、未改内容。
+> 上级索引：[SDUI_BUDDING_INTEGRATION.md](../SDUI_BUDDING_INTEGRATION.md) ｜ 拆自 `docs/sdui/SDUI_BUDDING_INTEGRATION.md` 原 §5.12–5.20（2026-11-16 整理）；2026-11-26 因单文件触及 `AGENTS.md` §5.2 的 30 KB 红线拆为两册，正文逐字搬迁、未改内容；2026-12-15 `01-OPS-PAGES.md` 再次超线，按其小节拆为 `01-OPS-PAGES/` 两册，原文件降为索引。
 
 本册是同主题各批次桥接契约的**分册索引**：先按页面族定位册，再在册内按小节号（§5.12–§5.20）找批次。
 
 | 册 | 覆盖 | 内容 |
 | --- | --- | --- |
-| [06-BRIDGE-PAGES-B/01-OPS-PAGES.md](06-BRIDGE-PAGES-B/01-OPS-PAGES.md) | §5.12–5.17 | 任务与作业、审计、设置、商店、插件、文件管理（含回收站/配额页） |
+| [06-BRIDGE-PAGES-B/01-OPS-PAGES.md](06-BRIDGE-PAGES-B/01-OPS-PAGES.md) | §5.12–5.17 | 任务与作业、审计、设置、商店、插件、文件管理（含回收站/配额页；分 2 册） |
 | [06-BRIDGE-PAGES-B/02-VIEWER-PAGES.md](06-BRIDGE-PAGES-B/02-VIEWER-PAGES.md) | §5.18–5.20 | 代码查看器、日志查看器（站点/作业/容器/运行环境）、容器终端、日志入口收口 |
 
 页内约定（两册共用，单列于此避免重复）：

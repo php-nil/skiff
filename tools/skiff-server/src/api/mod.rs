@@ -19,6 +19,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use anyhow::{bail, Context, Result};
+use serde::de::DeserializeOwned;
 use serde_json::json;
 
 use crate::http::{self, read_head, Body, Request, Response};
@@ -179,6 +180,25 @@ impl ApiServer {
 
 pub fn now_rfc3339() -> String {
     chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
+}
+
+/// 读取目录下的全部 `*.json` 并反序列化；目录不存在或坏文件静默跳过（与各记录的宽松读取口径一致）。
+pub(crate) fn read_json_dir<T: DeserializeOwned>(dir: &Path) -> Vec<T> {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.extension().and_then(|e| e.to_str()) != Some("json") {
+            continue;
+        }
+        let Ok(bytes) = fs::read(&path) else { continue };
+        if let Ok(record) = serde_json::from_slice::<T>(&bytes) {
+            out.push(record);
+        }
+    }
+    out
 }
 
 fn require_dir_mode(path: &Path, want: u32, what: &str) -> Result<()> {

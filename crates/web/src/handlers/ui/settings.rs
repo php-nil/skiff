@@ -150,9 +150,7 @@ pub async fn settings(
     if let Some(schema) = schema {
         body["schema"] = schema;
     }
-    let mut resp = Json(body).into_response();
-    resp.headers_mut()
-        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    let resp = Json(body).into_response();
     Ok(resp)
 }
 
@@ -182,9 +180,7 @@ pub async fn settings_panel_update(
     let message = handlers::settings::apply_panel_update(&state, &user, &ip, &form)
         .await
         .map_err(|m| ApiError(AppError::BadRequest(m)))?;
-    let mut resp = Json(json!({ "data": { "message": message } })).into_response();
-    resp.headers_mut()
-        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    let resp = Json(json!({ "data": { "message": message } })).into_response();
     Ok(resp)
 }
 
@@ -271,9 +267,7 @@ pub async fn settings_catalog_update(
             "回到内置官方公钥"
         }
     );
-    let mut resp = Json(json!({ "data": { "message": message } })).into_response();
-    resp.headers_mut()
-        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    let resp = Json(json!({ "data": { "message": message } })).into_response();
     Ok(resp)
 }
 
@@ -312,9 +306,7 @@ pub async fn settings_menu(
     if let Some(schema) = schema {
         body["schema"] = schema;
     }
-    let mut resp = Json(body).into_response();
-    resp.headers_mut()
-        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    let resp = Json(body).into_response();
     Ok(resp)
 }
 
@@ -329,9 +321,7 @@ pub async fn settings_menu_update(
     let ip = handlers::client_ip(&state, &parts);
     handlers::settings::apply_menu_update(&state, &user, &ip, &body.action, &body.key)
         .map_err(ApiError)?;
-    let mut resp = Json(json!({ "data": { "message": "已保存菜单偏好" } })).into_response();
-    resp.headers_mut()
-        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    let resp = Json(json!({ "data": { "message": "已保存菜单偏好" } })).into_response();
     Ok(resp)
 }
 
@@ -360,9 +350,7 @@ pub async fn settings_ui(
     if let Some(schema) = schema {
         body["schema"] = schema;
     }
-    let mut resp = Json(body).into_response();
-    resp.headers_mut()
-        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    let resp = Json(body).into_response();
     Ok(resp)
 }
 
@@ -400,7 +388,7 @@ pub async fn settings_ui_update(
         "ok",
         &detail,
     );
-    let mut resp = Json(json!({
+    let resp = Json(json!({
         "data": {
             "message": if saved.adjusted {
                 format!("已保存配色；主色与菜单底色的对比度不足，已校正为 {}", saved.primary)
@@ -418,8 +406,6 @@ pub async fn settings_ui_update(
         }
     }))
     .into_response();
-    resp.headers_mut()
-        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
     Ok(resp)
 }
 
@@ -462,9 +448,7 @@ pub async fn settings_docker(
     if let Some(schema) = schema {
         body["schema"] = schema;
     }
-    let mut resp = Json(body).into_response();
-    resp.headers_mut()
-        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    let resp = Json(body).into_response();
     Ok(resp)
 }
 
@@ -483,9 +467,7 @@ pub async fn settings_docker_update(
     let notice = handlers::docker_settings::apply_settings(&state, &user, &ip, &form)
         .await
         .map_err(ApiError)?;
-    let mut resp = Json(json!({ "data": { "message": notice } })).into_response();
-    resp.headers_mut()
-        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    let resp = Json(json!({ "data": { "message": notice } })).into_response();
     Ok(resp)
 }
 
@@ -545,8 +527,6 @@ pub async fn settings_password_update(
         }
     }))
     .into_response();
-    resp.headers_mut()
-        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
     resp.headers_mut().append(
         SET_COOKIE,
         skiff_identity::session_cookie(
@@ -576,12 +556,10 @@ pub async fn settings_totp_setup(
         .save_totp_secret(user.user.id, &secret, false)
         .map_err(|e| ApiError(AppError::Internal(e)))?;
     let uri = skiff_identity::otpauth_uri("Skiff", &user.user.username, &secret);
-    let mut resp = Json(json!({
+    let resp = Json(json!({
         "data": { "secret": secret, "otpauth_uri": uri, "message": "已生成密钥，请输入动态码完成启用" }
     }))
     .into_response();
-    resp.headers_mut()
-        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
     Ok(resp)
 }
 
@@ -612,15 +590,13 @@ pub async fn settings_totp_enable(
         "ok",
         "启用两步验证",
     );
-    let mut resp = Json(json!({
+    let resp = Json(json!({
         "data": {
             "backup_codes": plain,
             "message": "两步验证已启用，请保存备份码（只显示一次）"
         }
     }))
     .into_response();
-    resp.headers_mut()
-        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
     Ok(resp)
 }
 

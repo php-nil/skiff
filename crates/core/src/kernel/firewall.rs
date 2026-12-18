@@ -16,30 +16,19 @@ use axum::extract::State;
 use axum::http::{Request, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
-use serde_json::{json, Value};
+use serde_json::Value;
 use skiff_app::AppState;
 use skiff_model::Form;
 
-use super::capability::{read_json, status_of};
-use skiff_plugin::capability as cap;
+use super::capability::{method_and_params, plugin_of, read_json, status_of};
 
 pub(super) async fn firewall_call(
     State(state): State<Arc<AppState>>,
     req: Request<Body>,
 ) -> Response {
-    let id = req
-        .extensions()
-        .get::<cap::PluginId>()
-        .map(|p| p.0.clone())
-        .unwrap_or_default();
+    let id = plugin_of(&req);
     let body = read_json(req).await;
-    let method = body
-        .get("method")
-        .and_then(Value::as_str)
-        .unwrap_or("")
-        .trim()
-        .to_string();
-    let params = body.get("params").cloned().unwrap_or_else(|| json!({}));
+    let (method, params) = method_and_params(&body);
 
     if method.is_empty() {
         return (StatusCode::BAD_REQUEST, "缺少 method").into_response();

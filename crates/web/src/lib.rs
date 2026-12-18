@@ -68,7 +68,8 @@ pub fn router(state: Arc<AppState>) -> Router {
 
     // ---- budding 前端 JSON 命名空间（/ui/v1）：无入口前缀、未认证 401、只返 JSON ----
     // 鉴权与语义口径见 URL 契约 §2/§6；路由清单按资源逐步登记（本批只有会话引导与登出）。
-    let ui_json = handlers::ui::router(state.clone());
+    let ui_json = handlers::ui::router(state.clone())
+        .layer(axum::middleware::map_response(handlers::ui::no_store));
 
     let ui = Router::new()
         .route(&format!("/{p}"), get(handlers::spa::root_shell))
@@ -273,6 +274,30 @@ mod tests {
         assert!(csp.starts_with("default-src 'self'; script-src 'self'"));
         assert!(csp.contains("frame-ancestors 'none'"));
         assert!(csp.contains("img-src 'self' data:"));
+    }
+
+    /// `/ui/v1` 的 `no-store` 由路由层统一注入，未登录端点同样不得被缓存。
+    #[tokio::test]
+    async fn ui_v1_responses_carry_no_store() {
+        let app = router(test_state());
+        let resp = app
+            .oneshot(
+                Request::builder()
+                    .uri("/ui/v1/auth/login")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::OK);
+        assert_eq!(
+            resp.headers()
+                .get("cache-control")
+                .unwrap()
+                .to_str()
+                .unwrap(),
+            "no-store"
+        );
     }
 
     /// 非流式路由挂超时：慢 handler 必须变成 504 错误页，而不是一直挂着连接。

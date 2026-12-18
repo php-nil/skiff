@@ -36,9 +36,7 @@ pub async fn plugins(
     if let Some(schema) = schema {
         body["schema"] = schema;
     }
-    let mut resp = Json(body).into_response();
-    resp.headers_mut()
-        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    let resp = Json(body).into_response();
     Ok(resp)
 }
 
@@ -109,9 +107,7 @@ pub async fn plugin_info(
     if let Some(schema) = schema {
         body["schema"] = schema;
     }
-    let mut resp = Json(body).into_response();
-    resp.headers_mut()
-        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    let resp = Json(body).into_response();
     Ok(resp)
 }
 
@@ -127,9 +123,7 @@ pub async fn plugin_toggle(
     let enabled = handlers::plugins::apply_toggle(&state, &user, &id, &ip)
         .await
         .map_err(ApiError)?;
-    let mut resp = Json(json!({ "data": { "id": id, "enabled": enabled } })).into_response();
-    resp.headers_mut()
-        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    let resp = Json(json!({ "data": { "id": id, "enabled": enabled } })).into_response();
     Ok(resp)
 }
 
@@ -146,15 +140,13 @@ pub async fn plugin_delete(
     handlers::plugins::apply_remove(&state, &user, &id, body.delete_data, &ip)
         .await
         .map_err(ApiError)?;
-    let mut resp = Json(json!({
+    let resp = Json(json!({
         "data": {
             "id": id,
             "redirect_to": format!("/{}/plugins", state.cfg.entry_prefix),
         }
     }))
     .into_response();
-    resp.headers_mut()
-        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
     Ok(resp)
 }
 

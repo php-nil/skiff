@@ -11,16 +11,15 @@ use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
 
-use super::capability::{read_json, status_of};
+use super::capability::{method_and_params, plugin_of, read_json, status_of};
 use axum::body::Body;
 use axum::extract::State;
 use axum::http::{Request, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
-use serde_json::{json, Value};
+use serde_json::Value;
 use skiff_app::AppState;
 use skiff_model::Form;
-use skiff_plugin::capability as cap;
 #[cfg(not(target_os = "linux"))]
 use skiff_plugin::ftp::FtpError;
 #[cfg(target_os = "linux")]
@@ -98,19 +97,9 @@ fn audit_ok_detail(method: &str, result: &Value) -> String {
 }
 
 pub(super) async fn ftp_call(State(state): State<Arc<AppState>>, req: Request<Body>) -> Response {
-    let id = req
-        .extensions()
-        .get::<cap::PluginId>()
-        .map(|p| p.0.clone())
-        .unwrap_or_default();
+    let id = plugin_of(&req);
     let body = read_json(req).await;
-    let method = body
-        .get("method")
-        .and_then(Value::as_str)
-        .unwrap_or("")
-        .trim()
-        .to_string();
-    let params = body.get("params").cloned().unwrap_or_else(|| json!({}));
+    let (method, params) = method_and_params(&body);
 
     let grants = match state.db().plugin(&id) {
         Ok(Some(p)) => p.grants,

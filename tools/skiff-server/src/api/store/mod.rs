@@ -224,24 +224,10 @@ fn revision_path(state: &Path, id: &str) -> PathBuf {
 
 /// `release` 用：尚未应用到源数据的运行环境元数据修订。
 pub fn pending_runtime_revisions(state: &Path) -> Result<Vec<RuntimeRevision>, ApiError> {
-    let dir = revisions_dir(state);
-    let Ok(entries) = fs::read_dir(&dir) else {
-        return Ok(Vec::new());
-    };
-    let mut out = Vec::new();
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path.extension().and_then(|e| e.to_str()) != Some("json") {
-            continue;
-        }
-        let Ok(bytes) = fs::read(&path) else { continue };
-        let Ok(revision) = serde_json::from_slice::<RuntimeRevision>(&bytes) else {
-            continue;
-        };
-        if revision.seq.is_none() {
-            out.push(revision);
-        }
-    }
+    let mut out = crate::api::read_json_dir::<RuntimeRevision>(&revisions_dir(state))
+        .into_iter()
+        .filter(|revision| revision.seq.is_none())
+        .collect::<Vec<_>>();
     out.sort_by(|a, b| a.at.cmp(&b.at).then(a.id.cmp(&b.id)));
     Ok(out)
 }
@@ -364,23 +350,7 @@ pub fn create_runtime(
             default: false,
         }),
     };
-    write_record(&server.state, &submission)?;
-    server.audit(&auth.key_id, "submit", &sid, "ok");
-    let _ = events::emit(
-        &server.state,
-        &Event::new(events::EVENT_TYPE_SUBMISSION_CREATED, &sid, &server.channel)
-            .actor(&auth.key_id)
-            .subject(
-                submission.kind.as_str(),
-                &submission.plugin_id,
-                &submission.version,
-            )
-            .submission(&sid),
-    );
-    Ok(json_response(
-        201,
-        &serde_json::to_value(&submission).unwrap_or_default(),
-    ))
+    submit::commit_new_submission(server, auth, &submission)
 }
 
 /// POST /api/v1/submissions/{sid}/revise
