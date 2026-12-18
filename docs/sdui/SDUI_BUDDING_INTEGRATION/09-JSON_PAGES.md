@@ -67,10 +67,10 @@ crates/web/static/budding/
 }
 ```
 
-- `/ui/v1` 的信封是 `{ "data": {...} }`，页面 `source` 把结果合进根作用域，表达式因此写 `${data.<字段>}`；列表组件的 `itemsPath` 同理写 `data.items`。
+- `/ui/v1` 的信封是 `{ "data": {...} }`：页面 `source` **不配** `dataPath` 时整份信封合进根作用域，表达式写 `${data.<字段>}`（列表组件 `itemsPath` 同理写 `data.items`）；配 `dataPath: "data"` 时取内层，字段直接写在作用域顶层，表达式写 `${<字段>}`（不存在的 `data` 别名不要用）。宿主新迁页面与 `list_table` 统一采用 `dataPath: "data"` + 顶层字段，语义更贴近数据本身。
 - 列表用组件自己的 `source`（`paging: 'cursor'` + `cursorPath`），页面 `source` 只取一次元数据（`can_admin` / `docker_available` / 计数）。
-- 初始渲染时数据未到，表达式按**防御式**书写（`data && data.can_admin`），避免 gate 求值抛错后节点被 fail-closed 隐藏且不再回头。
-- 需要首屏就有值（按钮 `visibleOn`、状态卡）时，页面根的 `data` 初值要与信封同形：`{ "data": { ... } }`，而不是裸业务对象。
+- 初始渲染时数据未到，表达式按**防御式**书写（不配 `dataPath` 时 `data && data.can_admin`；配了 `dataPath` 时用页面根 `data` 初值补默认字段），避免 gate 求值抛错后节点被 fail-closed 隐藏且不再回头。
+- 需要首屏就有值（按钮 `visibleOn`、状态卡）时：不配 `dataPath` 的页面根 `data` 初值要与信封同形 `{ "data": { ... } }`；配了 `dataPath` 的页面根 `data` 初值与内层业务字段同形（如 `{ "loaded": false, "rows": [] }`）。
 - 已下发同源初值时，给 `source` 配 `initialFetch: false`，挂载不再首取；写操作后的 `reload` 仍正常请求。仓内 `1.8.10` 起支持该字段。
 - 写操作后需要整页数据同步、又不愿维护 `source` / `data` 双入口时，用 `request` + 内核动作 `refreshPage`：重建当前页 Schema 并重挂节点，侧栏、路由、页签不动（仓内 `1.8.10` 起）。
 
@@ -96,9 +96,9 @@ crates/web/static/budding/
 
 | 需求 | 写法 |
 | --- | --- |
-| 文案 / 属性插值 | `"subtitle": "${data.can_admin ? 'A' : 'B'}"` |
+| 文案 / 属性插值 | `"subtitle": "${can_admin ? 'A' : 'B'}"`（配了 `dataPath: "data"`；不配则写 `${data.can_admin ...}`） |
 | 三元选择 | 表达式内直接写，支持 `?:`、`&&`、`!` |
-| 节点显隐 | `"visibleOn": "${!!(data && data.can_admin)}"` |
+| 节点显隐 | `"visibleOn": "${!!can_admin}"`（不配 `dataPath` 时加 `data &&` 防御） |
 | 行作用域 | 行操作里直接读行字段：`${id}` / `${name}` / `${can_remove}` |
 | 入口前缀 / API 基址 | 壳脚本经 `embed` 的全局 `context` 注入 `prefix` / `api`，写 `${prefix}/sites/list` |
 

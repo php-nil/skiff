@@ -45,26 +45,27 @@ pub fn section(data: &SiteDetailData, prefix: &str) -> Vec<Value> {
             data.runtime_alert.clone(),
         ));
     }
-    // 状态卡绑定页面数据域（`SiteDetailData` 的站点字段是 flatten 的，直接挂
-    // `data.status`），启停后随 `data.status` 自动换文案与配色；两张卡按
-    // `visibleOn` 二选一，避免把动态颜色写进静态属性。
-    let mut status_on = metric_card(
+    // 状态卡按当前站点状态静态渲染；启停按钮走 `refreshPage` 重建当前页 Schema，
+    // 状态变化后自然换文案与配色。页面没有挂 `source`，不能再写 `${data.status}`
+    // （数据域顶层的键直接以 `${status}` 引用，不存在 `data` 别名）。
+    let status_color = if site.status.code == "running" {
+        Some("success")
+    } else {
+        None
+    };
+    let status_card = metric_card(
         "状态",
-        "${data.status.label}",
+        site.status.label.as_str(),
         "",
         "站点状态",
-        Some("success"),
+        status_color,
     );
-    status_on["visibleOn"] = json!("${data.status.code === 'running'}");
-    let mut status_off = metric_card("状态", "${data.status.label}", "", "站点状态", None);
-    status_off["visibleOn"] = json!("${data.status.code !== 'running'}");
     // 顶部指标条：状态 / 类型 / HTTPS / 运行环境一眼可扫，明细与操作往下放。
     body.push(json!({
         "type": "grid",
         "props": { "columns": 4, "gap": 12 },
         "content": { "body": [
-            status_on,
-            status_off,
+            status_card,
             metric_card("类型", site.type_label.as_str(), "", "站点类型", None),
             metric_card("HTTPS", site.https.label.as_str(), "", "证书", None),
             metric_card(

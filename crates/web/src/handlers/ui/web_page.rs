@@ -593,29 +593,29 @@ fn build_logs(query: &Value, body: &mut Vec<Value>) -> (Value, Value) {
         json!({
             "type": "text",
             "props": { "text": "正在读取日志…", "size": "small" },
-            "visibleOn": "${!data.loaded}"
+            "visibleOn": "${!loaded}"
         }),
         json!({
             "type": "flex",
             "props": { "gap": 16, "wrap": true },
             "content": { "body": [
-                json!({ "type": "text", "props": { "text": "文件：${data.path || '—'}", "size": "small" } }),
-                json!({ "type": "text", "props": { "text": "本次 ${data.rows.length} 行 · 扫描 ${data.scanned_text}（${data.scanned_lines} 行）· 文件 ${data.file_text}", "size": "small" } })
+                json!({ "type": "text", "props": { "text": "文件：${path || '—'}", "size": "small" } }),
+                json!({ "type": "text", "props": { "text": "本次 ${rows.length} 行 · 扫描 ${scanned_text}（${scanned_lines} 行）· 文件 ${file_text}", "size": "small" } })
             ] }
         }),
         json!({
             "type": "alert",
-            "props": { "type": "warning", "text": "${data.reason}" },
-            "visibleOn": "${!!data.reason}"
+            "props": { "type": "warning", "text": "${reason}" },
+            "visibleOn": "${!!reason}"
         }),
         json!({
             "type": "flex",
             "props": { "gap": 8, "wrap": true },
-            "visibleOn": "${data.status_counts.length > 0}",
+            "visibleOn": "${status_counts.length > 0}",
             "content": { "body": [
                 {
                     "type": "each",
-                    "props": { "items": "${data.status_counts}" },
+                    "props": { "items": "${status_counts}" },
                     "body": [
                         { "type": "chip", "props": { "text": "${item.label} × ${item.count}", "variant": "tonal", "size": "small" } }
                     ]
@@ -625,23 +625,23 @@ fn build_logs(query: &Value, body: &mut Vec<Value>) -> (Value, Value) {
         json!({
             "type": "alert",
             "props": { "type": "info", "text": "本次查询没有日志行" },
-            "visibleOn": "${data.loaded && data.rows.length === 0}"
+            "visibleOn": "${loaded && rows.length === 0}"
         }),
         kit::code_from_text(560),
         json!({
             "type": "text",
-            "props": { "text": "只读取文件尾部 2 MiB；${data.truncated ? '已截断（更早内容未读取）' : '未截断'}", "size": "small" },
-            "visibleOn": "${!data.truncated}"
+            "props": { "text": "只读取文件尾部 2 MiB；${truncated ? '已截断（更早内容未读取）' : '未截断'}", "size": "small" },
+            "visibleOn": "${!truncated}"
         }),
         json!({
             "type": "text",
             "props": { "text": "只读取文件尾部 2 MiB：已截断，更早内容未读取。", "size": "small" },
-            "visibleOn": "${data.truncated}"
+            "visibleOn": "${truncated}"
         }),
     ];
     // 1.9.5 起 `service` 弃用且只承载动态 Schema；取数改由页面根节点 `source`
-    // 完成，响应 `{ data: ... }` 经 `dataPath: "data"` 写入页面数据域，
-    // 日志卡片的子节点（以及各插槽里的表达式）都能直接读 `${data.*}`。
+    // 完成，响应 `{ data: ... }` 经 `dataPath: "data"` 写入页面数据域，字段在作用域
+    // 顶层可见（`${loaded}` / `${text}` 等，不是 `${data.loaded}`）。
     body.push(kit::card("日志", log_body));
     let defaults = json!({
         "loaded": false,
@@ -742,7 +742,7 @@ fn build_modules(data: &Value, body: &mut Vec<Value>) -> (Option<Value>, Option<
     }
     body.push(build_dynamic_modules(&dynamic));
     // 构建进度挂在页面根节点上轮询：无作业时接口返回 `{ data: null }`，
-    // 页面数据域保留空默认值，进度文本以 `${!!data.module}` 显隐。
+    // 页面数据域保留空默认值，进度文本以 `${!!module}` 显隐。
     let source = json!({
         "method": "GET",
         "url": format!("{API_BASE}/web/modules/build"),
@@ -836,10 +836,10 @@ fn build_dynamic_modules(dynamic: &Value) -> Value {
     let progress = json!({
         "type": "text",
         "props": {
-            "text": "构建 ${data.module}：${data.phase_label}（${data.progress}%）${data.error ? ' · ' + data.error : ''}",
+            "text": "构建 ${module}：${phase_label}（${progress}%）${error ? ' · ' + error : ''}",
             "size": "small"
         },
-        "visibleOn": "${!!data.module}"
+        "visibleOn": "${!!module}"
     });
 
     let mut body = rows;
@@ -1136,8 +1136,8 @@ mod tests {
                 .as_array()
                 .expect("日志卡片正文")
                 .iter()
-                .any(|n| n["type"] == "code" && n["props"]["modelValue"] == "${data.text}"),
-            "日志正文必须绑定 source 写入的 data.text"
+                .any(|n| n["type"] == "code" && n["props"]["modelValue"] == "${text}"),
+            "日志正文必须绑定 source 写入数据域顶层的 text"
         );
     }
 
@@ -1233,7 +1233,7 @@ mod tests {
         assert!(
             page["body"]
                 .to_string()
-                .contains("visibleOn\":\"${!!data.module}\""),
+                .contains("visibleOn\":\"${!!module}\""),
             "进度文本必须按页面数据域里的 module 显隐"
         );
         assert!(

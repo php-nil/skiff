@@ -325,16 +325,16 @@ pub fn code_editor(
     })
 }
 
-/// 只读代码查看器，正文取自当前作用域的 `${data.text}`。
+/// 只读代码查看器，正文取自当前页面数据域顶层的 `text`。
 ///
-/// 宿主 `/ui/v1/*` 统一返回 `{ data: ... }` 信封（壳未配 unwrap），`service` 把整份
-/// 响应合入作用域，因此字段要走 `data.*`；`modelValue` 走模板求值，随 service
-/// 数据到达/轮询更新，不会停在首帧。
+/// source 把响应（`/ui/v1/*` 的 `{ data }` 信封经 `dataPath: "data"` 取内层）直接
+/// 写入页面数据域，键名在作用域顶层可见（不是 `data.text`）；`modelValue` 走模板
+/// 求值，随 source 数据到达 / 轮询更新，不会停在首帧。
 pub fn code_from_text(height: i64) -> Value {
     json!({
         "type": "code",
         "props": {
-            "modelValue": "${data.text}",
+            "modelValue": "${text}",
             "language": "plaintext",
             "readonly": true,
             "height": height,
