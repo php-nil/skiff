@@ -1,6 +1,6 @@
 {
   "schema": "skiff.mirror.plugins/v1",
-  "generated_at": "2026-12-09T15:00:00Z",
+  "generated_at": "2026-12-19T00:00:00Z",
   "categories": [
     {
       "id": "系统",
@@ -52,18 +52,18 @@
       "keywords": [],
       "versions": [
         {
-          "version": "0.1.0",
+          "version": "0.1.1",
           "api": "1.3",
           "requires": [
             "identity",
             "interop",
             "scheduler"
           ],
-          "published_at": "2026-12-04T00:00:00Z",
+          "published_at": "2026-12-19T00:00:00Z",
           "yanked": false,
-          "pkg_sha256": "67b65022d3e8602feae494f244882951196ed9ce3bb695ef1a584584b2e576c2",
-          "pkg_url": "blobs/sha256/67b65022d3e8602feae494f244882951196ed9ce3bb695ef1a584584b2e576c2",
-          "size": 404488
+          "pkg_sha256": "0b2af6bcdbc85d5dcd5f4ab7ab4332cc23b1b430761977c3061ebf271a5306fd",
+          "pkg_url": "blobs/sha256/0b2af6bcdbc85d5dcd5f4ab7ab4332cc23b1b430761977c3061ebf271a5306fd",
+          "size": 730911
         }
       ]
     },
@@ -79,17 +79,17 @@
       "keywords": [],
       "versions": [
         {
-          "version": "0.1.0",
+          "version": "0.1.1",
           "api": "1.3",
           "requires": [
             "exec",
             "interop"
           ],
-          "published_at": "2026-12-04T00:00:00Z",
+          "published_at": "2026-12-19T00:00:00Z",
           "yanked": false,
-          "pkg_sha256": "d8cb3d55ec04bcd0be682d8e2c313a2abc0ef9c36b57308a6c2a2ac02db0c8ac",
-          "pkg_url": "blobs/sha256/d8cb3d55ec04bcd0be682d8e2c313a2abc0ef9c36b57308a6c2a2ac02db0c8ac",
-          "size": 389230
+          "pkg_sha256": "3376a86f3017a5fe46c1d9a53a0187c5275fe30ce328c1359a0c429b8574097c",
+          "pkg_url": "blobs/sha256/3376a86f3017a5fe46c1d9a53a0187c5275fe30ce328c1359a0c429b8574097c",
+          "size": 714399
         }
       ]
     },
@@ -105,18 +105,18 @@
       "keywords": [],
       "versions": [
         {
-          "version": "0.1.0",
+          "version": "0.1.1",
           "api": "1.3",
           "requires": [
             "exec",
             "ftp",
             "interop"
           ],
-          "published_at": "2026-12-04T00:00:00Z",
+          "published_at": "2026-12-19T00:00:00Z",
           "yanked": false,
-          "pkg_sha256": "1652d186e7f6b3de54c9a76f11e9248e4ef90fbf34c4fb013c0690eb25d6f4be",
-          "pkg_url": "blobs/sha256/1652d186e7f6b3de54c9a76f11e9248e4ef90fbf34c4fb013c0690eb25d6f4be",
-          "size": 398656
+          "pkg_sha256": "85158dd0ecb2fa7d551beb91cae0a7c969eb23c8e69976d6260e2abe9497f2dd",
+          "pkg_url": "blobs/sha256/85158dd0ecb2fa7d551beb91cae0a7c969eb23c8e69976d6260e2abe9497f2dd",
+          "size": 721914
         }
       ]
     },
@@ -132,18 +132,18 @@
       "keywords": [],
       "versions": [
         {
-          "version": "0.1.0",
+          "version": "0.1.1",
           "api": "1.3",
           "requires": [
             "docker",
             "identity",
             "fs"
           ],
-          "published_at": "2026-12-04T00:00:00Z",
+          "published_at": "2026-12-19T00:00:00Z",
           "yanked": false,
-          "pkg_sha256": "b85ecd1a71efa6e06936315138759e76414047a9b23afe26dcb071ec1bde795f",
-          "pkg_url": "blobs/sha256/b85ecd1a71efa6e06936315138759e76414047a9b23afe26dcb071ec1bde795f",
-          "size": 372062
+          "pkg_sha256": "a67a57add5227ecd8b46812ab4ce0c8cf20224498ecf793fe1cec00cbb287310",
+          "pkg_url": "blobs/sha256/a67a57add5227ecd8b46812ab4ce0c8cf20224498ecf793fe1cec00cbb287310",
+          "size": 686109
         }
       ]
     },
@@ -159,16 +159,16 @@
       "keywords": [],
       "versions": [
         {
-          "version": "0.1.0",
+          "version": "0.1.1",
           "api": "1.3",
           "requires": [
             "fs"
           ],
-          "published_at": "2026-12-04T00:00:00Z",
+          "published_at": "2026-12-19T00:00:00Z",
           "yanked": false,
-          "pkg_sha256": "374fe1456003a879445343694a0bd914797c03a2b224713d23920d3bb2729690",
-          "pkg_url": "blobs/sha256/374fe1456003a879445343694a0bd914797c03a2b224713d23920d3bb2729690",
-          "size": 428180
+          "pkg_sha256": "ec243eb452a53ba86e3ad0e8e7c64a7defd145491d48ec97895b4a782b9eab16",
+          "pkg_url": "blobs/sha256/ec243eb452a53ba86e3ad0e8e7c64a7defd145491d48ec97895b4a782b9eab16",
+          "size": 787205
         }
       ]
     },
@@ -184,14 +184,14 @@
       "keywords": [],
       "versions": [
         {
-          "version": "0.1.0",
+          "version": "0.1.1",
           "api": "1.3",
           "requires": [],
-          "published_at": "2026-12-04T00:00:00Z",
+          "published_at": "2026-12-19T00:00:00Z",
           "yanked": false,
-          "pkg_sha256": "82977da5488199e72cb96c278aac57388854a3e925f0045b72127ccdb9e339cc",
-          "pkg_url": "blobs/sha256/82977da5488199e72cb96c278aac57388854a3e925f0045b72127ccdb9e339cc",
-          "size": 2505194
+          "pkg_sha256": "957743cf32d490a4d019650b68928c1dce8992b9b81ee3108eaee0ad860f415f",
+          "pkg_url": "blobs/sha256/957743cf32d490a4d019650b68928c1dce8992b9b81ee3108eaee0ad860f415f",
+          "size": 4395787
         }
       ]
     },
@@ -207,17 +207,17 @@
       "keywords": [],
       "versions": [
         {
-          "version": "0.1.0",
+          "version": "0.1.1",
           "api": "1.3",
           "requires": [
             "fs",
             "exec"
           ],
-          "published_at": "2026-12-04T00:00:00Z",
+          "published_at": "2026-12-19T00:00:00Z",
           "yanked": false,
-          "pkg_sha256": "ea15c14f9b478b470c098b6adfff0ecaa165f3a8bdbfd3fe1231780e0aa69bdb",
-          "pkg_url": "blobs/sha256/ea15c14f9b478b470c098b6adfff0ecaa165f3a8bdbfd3fe1231780e0aa69bdb",
-          "size": 1310315
+          "pkg_sha256": "4f65fa2f7182dcbff318dfb70d0d3eed813747796c8db53166707856f582a1ae",
+          "pkg_url": "blobs/sha256/4f65fa2f7182dcbff318dfb70d0d3eed813747796c8db53166707856f582a1ae",
+          "size": 2248291
         }
       ]
     },
@@ -232,7 +232,7 @@
       "keywords": [],
       "versions": [
         {
-          "version": "0.1.0",
+          "version": "0.1.1",
           "api": "1.3",
           "requires": [
             "fs",
@@ -240,11 +240,11 @@
             "interop",
             "scheduler"
           ],
-          "published_at": "2026-12-04T00:00:00Z",
+          "published_at": "2026-12-19T00:00:00Z",
           "yanked": false,
-          "pkg_sha256": "c53b006f7926b173d8ee1cf1c3a64e4e5a67d371a35b97be5055d68b28b414a6",
-          "pkg_url": "blobs/sha256/c53b006f7926b173d8ee1cf1c3a64e4e5a67d371a35b97be5055d68b28b414a6",
-          "size": 337688
+          "pkg_sha256": "dff0b98d8cb66539c51b5991ba27907fe6bf6f6c8f55f879c10d90f033a6c0ee",
+          "pkg_url": "blobs/sha256/dff0b98d8cb66539c51b5991ba27907fe6bf6f6c8f55f879c10d90f033a6c0ee",
+          "size": 616276
         }
       ]
     }
