@@ -131,6 +131,7 @@
 - 默认流程：同目录创建 `.<name>.tmp-<random>` → 写入 → `fsync(file)` → `rename(tmp, target)` → `fsync(dir)`。
 - 读方要么看到旧内容，要么看到完整新内容；不会看到半截文件。
 - `append=true` 走 `O_APPEND`，不保证原子替换；审计标记 `atomic=false`，仅管理员与显式授权插件可用。
+- 内核专用 `WriteMode::ReplaceInPlace`（原地截断写、保留 inode、审计 `atomic=false`）：仅用于单文件 bind mount 内的热重载配置（如 PHP `www.conf`），避免原子 rename 换 inode 后容器仍读旧内容；不暴露在 HTTP 写入接口。
 - 失败时清理临时文件；进程崩溃遗留的 `.tmp-*` 由内核启动清理（>24h 且无活动句柄）。
 - 覆盖写前若目标存在且受保护路径，按 §6 可选快照。
 

@@ -127,6 +127,9 @@ pub struct ReadChunk {
 pub enum WriteMode {
     /// 临时文件 + fsync + rename，原子替换。
     Replace,
+    /// 原地截断 + 写入，显式非原子但保留 inode：仅用于单文件 bind mount 内的
+    /// 热重载配置（rename 替换后容器仍盯着旧 inode，看不到新内容）。
+    ReplaceInPlace,
     /// `O_APPEND`，显式非原子。
     Append,
     /// 定位写，显式非原子（契约未单列，见实现说明）。

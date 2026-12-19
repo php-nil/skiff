@@ -285,7 +285,9 @@
 
 - **范围**：仅「PHP 参数」表单 `POST /ui/v1/runtimes/{id}/config`（`save_php_runtime_config`）；
   §13 的配置文件直接编辑与扩展安装/重建仍走整容器重启（php.ini / 扩展加载需更完整重启）。
-- **落地动作**：写 `<runtime>/www.conf`（原子写 + 审计）后，若对应 PHP 容器 `running`，
+- **落地动作**：写 `<runtime>/www.conf`（**原地写、保留 inode** + 审计：该文件是单文件
+  bind mount 进容器的，原子 rename 会换 inode，容器内仍读到旧内容——2026-12-19 测试机实测
+  宿主机已是 320M 而容器内仍是 256M）后，若对应 PHP 容器 `running`，
   通过 Docker 通道 `POST /containers/{id}/kill?signal=SIGUSR2` 向容器 PID1（php-fpm master）
   发 **SIGUSR2** 做优雅重载：master 重读池配置，旧 worker 处理完在途请求后退出，新 worker
   按新 `php_admin_value`/`pm.*` 生效。**不重启容器、不产生 3.2s 503 窗口**。
@@ -293,7 +295,7 @@
   `DockerOperate`，`changes_state=true`），不把自定义信号开放给通用 `containers.kill`。
 - **容器未运行**：已安装但 `state != running` 时跳过热重载（不因保存参数把容器拉起来），
   配置已落盘，下次启动生效。
-- **失败回滚**：容器未安装、Docker 不可达或发送 USR2 失败 → 恢复原 `www.conf` 并返回
-  「配置已回滚：…」；不做自动 restart 兜底（避免用户以为热重载却出现隐性停机）。
+- **失败回滚**：容器未安装、Docker 不可达或发送 USR2 失败 → 原地写回原 `www.conf`（同样
+  保留 inode）并返回「配置已回滚：…」；不做自动 restart 兜底（避免用户以为热重载却出现隐性停机）。
 - **验收口径**：保存期间以 100ms 粒度持续请求同环境站点，全部 200；FPM worker PID 换新；
   新配置值在 worker 生效（如 `memory_limit`）。

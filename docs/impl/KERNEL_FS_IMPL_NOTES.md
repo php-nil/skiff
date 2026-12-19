@@ -137,7 +137,7 @@ impl Fs {
 }
 ```
 
-`WriteMode::{Replace, Append, At(offset)}`：`Replace` 原子；`Append` 显式非原子；`At` 契约未单列，按定位写实现并在审计 `detail` 标注。
+`WriteMode::{Replace, ReplaceInPlace, Append, At(offset)}`：`Replace` 原子；`ReplaceInPlace` 显式非原子、保留 inode（单文件 bind mount 热重载配置，2026-12-19 补，见契约 §3.3）；`Append` 显式非原子；`At` 契约未单列，按定位写实现并在审计 `detail` 标注。
 
 ### 2.4 审计与回收站抽象
 

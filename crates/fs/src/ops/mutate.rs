@@ -96,6 +96,7 @@ impl super::Fs {
                 };
                 match req.mode {
                     WriteMode::Replace => io::atomic_write(&r.path, &req.data, existing.as_ref())?,
+                    WriteMode::ReplaceInPlace => io::replace_in_place(&r.path, &req.data)?,
                     WriteMode::Append => io::append(&r.path, &req.data)?,
                     WriteMode::At(offset) => io::write_at(&r.path, offset, &req.data)?,
                 }
@@ -835,7 +836,7 @@ fn existing_size(r: &ResolvedPath) -> u64 {
 
 fn projected_size(old: u64, req: &WriteRequest) -> u64 {
     match req.mode {
-        WriteMode::Replace => req.data.len() as u64,
+        WriteMode::Replace | WriteMode::ReplaceInPlace => req.data.len() as u64,
         WriteMode::Append => old.saturating_add(req.data.len() as u64),
         WriteMode::At(offset) => old.max(offset.saturating_add(req.data.len() as u64)),
     }

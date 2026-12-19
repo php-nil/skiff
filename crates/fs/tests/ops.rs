@@ -72,6 +72,49 @@ fn write_read_append_and_stat_hash() {
 }
 
 #[test]
+fn replace_in_place_keeps_inode_and_marks_non_atomic() {
+    let h = Harness::new();
+    let p = h.plugin("com.example.demo");
+    let path = h.data_path("pool.conf");
+    h.seed(&path, b"old");
+    #[cfg(unix)]
+    let ino_before = {
+        use std::os::unix::fs::MetadataExt;
+        fs::metadata(&path).unwrap().ino()
+    };
+
+    let out =
+        h.fs.write(
+            &p,
+            &ctx(),
+            &write_req(&path, b"new-longer", WriteMode::ReplaceInPlace),
+        )
+        .unwrap();
+    assert!(!out.atomic, "原地写显式非原子");
+    assert_eq!(read_full(&h, &p, &path), b"new-longer");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        assert_eq!(
+            fs::metadata(&path).unwrap().ino(),
+            ino_before,
+            "原地写必须保留 inode（单文件 bind mount 才能看到新内容）"
+        );
+    }
+
+    // 覆盖更短内容时必须截断干净，不残留旧尾部。
+    let out =
+        h.fs.write(
+            &p,
+            &ctx(),
+            &write_req(&path, b"x", WriteMode::ReplaceInPlace),
+        )
+        .unwrap();
+    assert_eq!(out.size, 1);
+    assert_eq!(read_full(&h, &p, &path), b"x");
+}
+
+#[test]
 fn read_is_paged_and_truncated_flag_is_honest() {
     let h = Harness::with_config(|c| c.max_request_bytes = 8);
     let p = h.plugin("com.example.demo");

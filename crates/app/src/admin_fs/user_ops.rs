@@ -477,6 +477,29 @@ impl AdminFs {
 
     /// 原子替换写。超限只读文件在此再次拒绝，避免「读到一半再保存」把原文件截断。
     pub fn write(&self, user: &str, path: &str, content: &str) -> Result<WriteResult, FsError> {
+        self.write_with_mode(user, path, content, WriteMode::Replace)
+    }
+
+    /// 原地覆盖写（非原子、保留 inode）：仅用于单文件 bind mount 内的热重载配置。
+    ///
+    /// 原子 rename 会把宿主路径换成新 inode，而容器内挂载仍指向旧 inode；要让
+    /// FPM 热重载读到新内容，必须写回同一个 inode。审计 `atomic=false`。
+    pub fn write_in_place(
+        &self,
+        user: &str,
+        path: &str,
+        content: &str,
+    ) -> Result<WriteResult, FsError> {
+        self.write_with_mode(user, path, content, WriteMode::ReplaceInPlace)
+    }
+
+    fn write_with_mode(
+        &self,
+        user: &str,
+        path: &str,
+        content: &str,
+        mode: WriteMode,
+    ) -> Result<WriteResult, FsError> {
         self.guard(path, true, true)?;
         let p = Self::principal(user);
         let ctx = self.ctx();
@@ -503,7 +526,7 @@ impl AdminFs {
             &WriteRequest {
                 path: path.to_string(),
                 data: content.as_bytes().to_vec(),
-                mode: WriteMode::Replace,
+                mode,
             },
         )?;
         Ok(WriteResult {

@@ -95,6 +95,18 @@ pub(crate) fn atomic_write(
     result
 }
 
+/// 显式非原子原地覆盖：保留 inode，供单文件 bind mount 内的热重载配置使用。
+///
+/// 不走临时文件 + rename：rename 会把宿主路径换成新 inode，而容器内的 bind mount
+/// 仍指向旧 inode，FPM 热重载读到的还是旧内容。先截断再写入，写完 fsync。
+pub(crate) fn replace_in_place(path: &Path, data: &[u8]) -> Result<(), FsError> {
+    let mut f = open_write(path, false)?;
+    f.set_len(0).map_err(|e| io_error(path, e))?;
+    f.write_all(data).map_err(|e| io_error(path, e))?;
+    f.flush().map_err(|e| io_error(path, e))?;
+    f.sync_all().map_err(|e| io_error(path, e))
+}
+
 /// 显式非原子追加（契约 §3.3）。
 pub(crate) fn append(path: &Path, data: &[u8]) -> Result<(), FsError> {
     let mut f = open_write(path, true)?;

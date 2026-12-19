@@ -437,9 +437,10 @@ impl AppState {
             .map_err(|e| SiteError::Internal(format!("创建运行目录失败：{e}")))?;
         let pool = s.runtime_pool_conf(&rt.kind, &rt.name);
         let original = std::fs::read(&pool).ok();
-        // 用户可见写操作统一走 skiff-fs：原子替换 + 审计，不在 app 层直接落盘。
+        // 用户可见写操作统一走 skiff-fs。www.conf 是单文件 bind mount 进容器的，
+        // 原子 rename 会换新 inode 导致容器内仍读旧内容，热重载前必须原地写回同 inode。
         self.admin_fs()
-            .write(
+            .write_in_place(
                 actor,
                 &pool.display().to_string(),
                 &render_php_pool_with(cfg, &socket_container),
@@ -451,9 +452,9 @@ impl AppState {
         {
             if let Some(bytes) = &original {
                 if let Ok(text) = std::str::from_utf8(bytes) {
-                    if let Err(we) = self
-                        .admin_fs()
-                        .write(actor, &pool.display().to_string(), text)
+                    if let Err(we) =
+                        self.admin_fs()
+                            .write_in_place(actor, &pool.display().to_string(), text)
                     {
                         tracing::error!(path = %pool.display(), error = %we, "回滚 PHP 池配置写入失败");
                     }
