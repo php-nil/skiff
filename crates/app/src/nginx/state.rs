@@ -54,12 +54,18 @@ impl AppState {
         Ok((c.id.clone(), c.state.clone(), c.status.clone()))
     }
 
-    /// 校验、替换并重启 nginx；返回 `nginx -t` 的告警行（无告警为空）。
+    /// 校验、替换并按 reload 优先激活 nginx；返回 `nginx -t` 的告警行（无告警为空）。
+    ///
+    /// 与站点 vhost 保存同一条激活口径（`activate_nginx_locked`）：运行中优先平滑
+    /// reload 并以 worker PID 换代自证生效，reload 失败或 worker 未换代才回退整容器
+    /// 重启，避免保存一次主配置/性能参数让现网所有站点短暂断连。候选校验、落盘与
+    /// 激活全程持有 `nginx_write_lock`，不与站点 vhost/证书写入交错。
     async fn apply_nginx_main(
         &self,
         s: &SiteSettings,
         content: &str,
     ) -> Result<Vec<String>, SiteError> {
+        let _guard = crate::sites::nginx_write_lock().lock().await;
         let candidate = s.nginx_main_conf().with_extension("conf.candidate");
         self.admin_fs()
             .write_kernel(&candidate, content.as_bytes())
@@ -94,60 +100,60 @@ impl AppState {
         self.admin_fs()
             .write_kernel(&s.nginx_main_conf(), content.as_bytes())
             .map_err(|e| SiteError::Internal(format!("替换主配置失败：{e}")))?;
-        if let Err(e) = self.restart_nginx().await {
-            let restored = match &original {
-                Some(bytes) => match self.admin_fs().write_kernel(&s.nginx_main_conf(), bytes) {
-                    Ok(()) => {
-                        if let Err(re) = self.restart_nginx().await {
-                            tracing::error!(error = %re, "回滚后重载 nginx 失败");
-                        }
-                        true
-                    }
-                    Err(we) => {
-                        tracing::error!(error = %we, "回滚 nginx 主配置写入失败");
-                        false
-                    }
-                },
-                None => false,
-            };
-            return Err(SiteError::Unavailable(rollback_message(
-                restored,
-                original.is_some(),
-                &format!("重载 nginx 失败：{e}"),
-            )));
-        }
-        // Docker restart 返回成功不代表 nginx 仍在运行：配置里的
-        // `worker_rlimit_nofile` 超出容器硬限制等错误会让 master 启动后立即退出。
-        // 短暂启动窗口后核对容器状态，避免「页面提示已保存、实际站点全挂」。
-        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
-        let env = self.site_env_status().await;
-        if env.installed && env.nginx_state != "running" {
-            let restored = match &original {
-                Some(bytes) => match self.admin_fs().write_kernel(&s.nginx_main_conf(), bytes) {
-                    Ok(()) => {
-                        if let Err(re) = self.restart_nginx().await {
-                            tracing::error!(error = %re, "nginx 退出后回滚重启失败");
-                        }
-                        true
-                    }
-                    Err(we) => {
-                        tracing::error!(error = %we, "nginx 退出后回滚主配置写入失败");
-                        false
-                    }
-                },
-                None => false,
-            };
-            return Err(SiteError::Unavailable(rollback_message(
-                restored,
-                original.is_some(),
-                &format!("nginx 未能保持运行（当前状态 {}）", env.nginx_state),
-            )));
+        match self.activate_nginx_locked().await {
+            Ok(NginxActivation::Reloaded) => {}
+            Ok(NginxActivation::Restarted) => {
+                // 回退重启：返回成功不代表 nginx 仍在运行，配置里的
+                // `worker_rlimit_nofile` 超出容器硬限制等错误会让 master 启动后立即退出。
+                // 短暂启动窗口后核对容器状态，避免「页面提示已保存、实际站点全挂」。
+                tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+                let env = self.site_env_status().await;
+                if env.installed && env.nginx_state != "running" {
+                    let restored = self.restore_nginx_main_and_restart(s, &original).await;
+                    return Err(SiteError::Unavailable(rollback_message(
+                        restored,
+                        original.is_some(),
+                        &format!("nginx 未能保持运行（当前状态 {}）", env.nginx_state),
+                    )));
+                }
+            }
+            Err(e) => {
+                let restored = self.restore_nginx_main_and_restart(s, &original).await;
+                return Err(SiteError::Unavailable(rollback_message(
+                    restored,
+                    original.is_some(),
+                    &format!("重载 nginx 失败：{e}"),
+                )));
+            }
         }
         let stamp = chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
         if let Err(e) = self.db().set_setting(NGINX_LAST_RELOAD_KEY, &stamp) {
             tracing::warn!(error = %e, "记录 nginx 最近重载时间失败");
         }
         Ok(test_warnings(&out))
+    }
+
+    /// 激活失败后的回滚：写回原主配置并尽力重启拉起；返回是否成功恢复。
+    async fn restore_nginx_main_and_restart(
+        &self,
+        s: &SiteSettings,
+        original: &Option<Vec<u8>>,
+    ) -> bool {
+        let Some(bytes) = original else {
+            return false;
+        };
+        match self.admin_fs().write_kernel(&s.nginx_main_conf(), bytes) {
+            Ok(()) => {
+                if let Err(re) = self.restart_nginx_locked().await {
+                    tracing::error!(error = %re, "回滚后重启 nginx 失败");
+                }
+                true
+            }
+            Err(we) => {
+                tracing::error!(error = %we, "回滚 nginx 主配置写入失败");
+                false
+            }
+        }
     }
 
     pub async fn nginx_status(&self) -> NginxStatusView {

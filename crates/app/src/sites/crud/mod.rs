@@ -34,7 +34,5 @@ pub mod vhost;
 use cert::{remove_quietly, restore_conf_snapshot};
 pub(crate) use cert::{replace_cert_pair, CertPairError};
 use nginx::DockerNginx;
-pub(crate) use nginx::{
-    activate_with, is_nginx_comm, parse_worker_probe, reload_nginx_locked, NginxActivation,
-    NginxControl,
-};
+pub(crate) use nginx::{activate_with, is_nginx_comm, parse_worker_probe, reload_nginx_locked};
+pub(crate) use nginx::{NginxActivation, NginxControl};

@@ -14,7 +14,7 @@ use std::time::Duration;
 use skiff_store::Db;
 
 use crate::admin_fs::AdminFs;
-use crate::sites::{LogKind, SiteError, SiteSettings, NGINX_CONTAINER};
+use crate::sites::{LogKind, NginxActivation, SiteError, SiteSettings, NGINX_CONTAINER};
 use crate::AppState;
 
 /// 性能参数在 `settings` 表里的键。

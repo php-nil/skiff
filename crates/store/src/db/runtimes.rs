@@ -261,15 +261,25 @@ impl Db {
     }
 
     /// 写回探测结果与期望状态；`last_status` 只作缓存，不参与业务判定。
+    ///
+    /// 状态未变化时不写库：运行环境列表/详情每次读取都会回写探测结果，无条件
+    /// `UPDATE` 会白白制造 WAL 写入并把 `updated_at` 刷成当前时间。
     pub fn set_runtime_status(&self, id: &str, desired: &str, last: &str) -> Result<()> {
         let conn = self.conn();
         let n = conn.execute(
             "UPDATE site_runtimes SET desired_state = ?2, last_status = ?3, updated_at = ?4
-             WHERE id = ?1",
+             WHERE id = ?1 AND (desired_state <> ?2 OR last_status <> ?3)",
             params![id, desired, last, now()],
         )?;
         if n == 0 {
-            return Err(StoreError::NotFound(id.to_string()));
+            let exists: i64 = conn.query_row(
+                "SELECT EXISTS(SELECT 1 FROM site_runtimes WHERE id = ?1)",
+                params![id],
+                |r| r.get(0),
+            )?;
+            if exists == 0 {
+                return Err(StoreError::NotFound(id.to_string()));
+            }
         }
         Ok(())
     }
@@ -579,5 +589,15 @@ mod tests {
             db.runtime_by_id("php-8.5").unwrap().unwrap().config_json,
             r#"{"memory_limit":"256M"}"#
         );
+    }
+
+    #[test]
+    fn runtime_status_unknown_id_still_reports_not_found() {
+        let db = Db::open_in_memory().unwrap();
+        // 幂等 UPDATE 命中 0 行时要区分「状态未变」与「记录不存在」。
+        assert!(matches!(
+            db.set_runtime_status("no-such-runtime", "running", "running"),
+            Err(StoreError::NotFound(_))
+        ));
     }
 }

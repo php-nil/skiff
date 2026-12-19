@@ -53,6 +53,7 @@ pub mod runtime_catalog;
 mod spec;
 mod vhost;
 pub use backup::*;
+pub(crate) use crud::NginxActivation;
 pub use guard::*;
 pub use health::*;
 pub use install::{InstallLock, InstallLocks, InstallProgress, InstallStep, SiteEnvStatus};

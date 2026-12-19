@@ -53,7 +53,7 @@ impl AppState {
             if let Err(e) = self.validate_nginx().await {
                 tracing::warn!(runtime = id, error = %e, "改端口后 nginx 配置校验失败");
             }
-            if let Err(e) = self.restart_nginx().await {
+            if let Err(e) = self.activate_nginx().await {
                 tracing::warn!(runtime = id, error = %e, "改端口后重载 nginx 失败");
             }
         }
