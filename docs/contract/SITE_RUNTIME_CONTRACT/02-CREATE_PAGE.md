@@ -76,7 +76,7 @@
 | 基础信息 | 版本、镜像与 digest、socket 路径/权限、默认版本、启动时间、最近健康检查、绑定站点数 | 可读 |
 | 扩展开关 | 基线全集按分类展示（数据库 / 图片 / 加密 / 缓存 / 其他），按 `(version, base_image)` 过滤；支持搜索、PECL 按名字安装 | P1 可增删：安装阶段装入，安装后在详情页「扩展」子视图开关并重建/重载（见 §11.4） |
 | 安装任务 | 状态（排队/拉镜像/创建容器/启动/失败）、进度百分比、实时日志、失败原因与「重试安装」 | P1 异步执行，列表与详情页轮询刷新 |
-| ini | `memory_limit`、`upload_max_filesize`、`post_max_size`、`max_execution_time` | P1 可改，保存后平滑 reload |
+| ini | `memory_limit`、`upload_max_filesize`、`post_max_size`、`max_execution_time` | P1 可改，保存后发 SIGUSR2 热重载 FPM（不重启容器；见 §14） |
 | FPM 进程池 | `pm`（dynamic/static）、`max_children`、`start_servers`、`min_spare_servers`、`max_spare_servers`、`max_requests` | P1 可改 |
 | socket | 路径（只读）、权限 `0660`、属组 `65534`；不允许世界可写 | 只读 |
 | 关联站点 | 域名、类型、状态、容器端口/socket；点击进站点详情 | 可读 |

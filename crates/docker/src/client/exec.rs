@@ -103,6 +103,10 @@ impl DockerService {
                 self.restart_container(&id()?).await?;
                 Ok(serde_json::Value::Null)
             }
+            Verb::Reload => {
+                self.reload_container(&id()?).await?;
+                Ok(serde_json::Value::Null)
+            }
             Verb::Kill => {
                 self.kill_container(&id()?).await?;
                 Ok(serde_json::Value::Null)

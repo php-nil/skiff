@@ -446,7 +446,7 @@ impl AppState {
             )
             .map_err(|e| SiteError::Internal(format!("写入 PHP-FPM 配置失败：{e}")))?;
         if let Err(e) = self
-            .docker_runtime_action(&runtime_container_name(&rt.kind, &rt.name), Verb::Restart)
+            .docker_runtime_reload(&runtime_container_name(&rt.kind, &rt.name))
             .await
         {
             if let Some(bytes) = &original {
@@ -459,9 +459,7 @@ impl AppState {
                     }
                 }
             }
-            return Err(SiteError::Unavailable(format!(
-                "配置已回滚：重启 PHP 容器失败：{e}"
-            )));
+            return Err(SiteError::Unavailable(format!("配置已回滚：{e}")));
         }
         self.db()
             .set_runtime_config(id, &cfg.to_json())

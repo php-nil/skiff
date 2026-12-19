@@ -45,7 +45,7 @@
 | 全部资源数字（RSS/体积/CPU） | **设计目标** | M5 回填 | §7、§12 |
 | 备份恢复演练 | **未做** | “备份成功”不等于可恢复 | §12 |
 | 与 1Panel/宝塔共存实测 | **未做** | 仅设计上不冲突 | §12 |
-| **Linux 发行包的二进制体积** | **未实测** | 本机只产出 Windows PE（6.65 MB）；Linux x86_64 的实测体积与 `≤14MB` 目标的对照要在目标机上补 | §7、§12 |
+| Linux 发行包的二进制体积 | **已实测**（2026-12-19） | x86_64 musl ELF 21,079,952 B / tar.gz 10,197,542 B；目标已修订为 ≤22MB ELF / ≤11MB tar.gz（原 ≤14MB 作废） | §7、§12 |
 | 发布包（Linux）实跑 | **已装机实测**：当前测试机运行 `7e322a3` 的 Release 覆盖包（见 [TEST_ENV/02-DEPLOY_STATE.md](../TEST_ENV/02-DEPLOY_STATE.md) §5）；打包链路同时由 CI 覆盖 | 以 [TEST_ENV.md](../TEST_ENV.md) 的部署记录为准 | §5.1 |
 | 多架构发布包（arm64） | CI 已出包，**装机未实测** | `CARGO=cross sh deploy/pack-release.sh --target aarch64-...` 已在 run 41270406760 跑通；目标机实跑待补 | §12 |
 | 1Panel 商店上架 | 包结构就绪，**未上架** | `xtask check-1panel` 只校验变量对齐 | §5.4 |

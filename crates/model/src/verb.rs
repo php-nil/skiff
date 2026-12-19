@@ -45,6 +45,8 @@ pub enum Verb {
     Start,
     Stop,
     Restart,
+    /// 固定向容器 PID1 发 SIGUSR2（目前仅 PHP-FPM 池配置热重载用；不是通用信号通道）
+    Reload,
     Kill,
     Exec,
     ExecStart,
@@ -91,6 +93,7 @@ impl Verb {
             Start,
             Stop,
             Restart,
+            Reload,
             Kill,
             Exec,
             ExecStart,
@@ -125,6 +128,7 @@ impl Verb {
             Start => "containers.start",
             Stop => "containers.stop",
             Restart => "containers.restart",
+            Reload => "containers.reload",
             Kill => "containers.kill",
             Exec => "containers.exec",
             ExecStart => "exec.start",
@@ -168,6 +172,7 @@ impl Verb {
             Start => "POST /containers/{id}/start",
             Stop => "POST /containers/{id}/stop",
             Restart => "POST /containers/{id}/restart",
+            Reload => "POST /containers/{id}/kill?signal=SIGUSR2",
             Kill => "POST /containers/{id}/kill",
             Exec => "POST /containers/{id}/exec",
             ExecStart => "POST /exec/{id}/start",
@@ -190,8 +195,8 @@ impl Verb {
         use Verb::*;
         match self {
             ContainersList | ContainerInspect | ContainerLogs | ContainerStats | ImagesList
-            | NetworksList | VolumesList | Info | Version | Start | Stop | Restart | Kill
-            | Exec | ExecStart | ExecInspect => true,
+            | NetworksList | VolumesList | Info | Version | Start | Stop | Restart | Reload
+            | Kill | Exec | ExecStart | ExecInspect => true,
             ContainerCreate | ContainerUpdate | ContainerRemove | ImagePull | ImageRemove
             | NetworkCreate | NetworkRemove | VolumeCreate | VolumeRemove | ComposeUp
             | ComposeDown => tier == Tier::Lifecycle,
@@ -243,7 +248,11 @@ impl Verb {
     /// 资源」不算 destruct；但对 `io.skiff.protected=true` 的对象（含 Skiff 自身容器）
     /// **停一下就等于自断管理面**，必须一起拦下。
     pub fn changes_state(self) -> bool {
-        self.is_destructive() || matches!(self, Verb::Start | Verb::Stop | Verb::Restart)
+        self.is_destructive()
+            || matches!(
+                self,
+                Verb::Start | Verb::Stop | Verb::Restart | Verb::Reload
+            )
     }
 
     /// 这个动词需要哪条权限。
@@ -256,7 +265,7 @@ impl Verb {
         match self {
             ContainersList | ContainerInspect | ContainerLogs | ContainerStats | ImagesList
             | NetworksList | VolumesList | Info | Version | ExecInspect => Permission::DockerRead,
-            Start | Stop | Restart | Kill => Permission::DockerOperate,
+            Start | Stop | Restart | Reload | Kill => Permission::DockerOperate,
             Exec | ExecStart => Permission::DockerExec,
             ContainerCreate | ContainerUpdate | ContainerRemove | ImagePull | ImageRemove
             | NetworkCreate | NetworkRemove | VolumeCreate | VolumeRemove | ComposeUp
@@ -308,5 +317,7 @@ mod tests {
         assert!(!Role::Operator.can(Verb::ContainerCreate.permission()));
         assert!(Role::Admin.can(Verb::Exec.permission()));
         assert!(Role::Admin.can(Verb::ContainerCreate.permission()));
+        assert!(Role::Operator.can(Verb::Reload.permission()));
+        assert!(Verb::Reload.changes_state());
     }
 }

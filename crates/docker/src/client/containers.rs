@@ -135,10 +135,26 @@ impl DockerService {
             .map_err(api_err)
     }
 
-    /// 默认信号（SIGKILL）。自定义信号不在 MVP 白名单里，避免「用 SIGUSR 干别的」。
+    /// 默认信号（SIGKILL）。自定义信号不在通用 kill 通道里，避免「用 SIGUSR 干别的」。
     pub async fn kill_container(&self, id: &str) -> Result<(), DockerError> {
         self.client()?
             .kill_container(id, Some(qp::KillContainerOptions::default()))
+            .await
+            .map_err(api_err)
+    }
+
+    /// 向容器 PID1 发固定 SIGUSR2：仅 PHP-FPM 池配置热重载使用，不暴露任意信号。
+    ///
+    /// 与 `kill_container` 分开命名，避免把「可指定信号」误当成通用能力；
+    /// 容器未运行时 Engine 返回 409，由调用方决定是跳过还是报错。
+    pub async fn reload_container(&self, id: &str) -> Result<(), DockerError> {
+        self.client()?
+            .kill_container(
+                id,
+                Some(qp::KillContainerOptions {
+                    signal: "SIGUSR2".to_string(),
+                }),
+            )
             .await
             .map_err(api_err)
     }

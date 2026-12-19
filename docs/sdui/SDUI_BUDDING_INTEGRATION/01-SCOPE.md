@@ -94,7 +94,7 @@ D7 定案为**一次性切换**：所有内核页面同批交付，不存在「�
 - `RustEmbed` 在编译期把目录打进二进制，对外路径 `/{p}/static/budding/<file>`。
 - `crates/web/build.rs` 会为每个文件生成 `.gz` 变体，`assets.rs` 按 `Accept-Encoding` 协商；新增产物自动获得 gzip 能力，**不需要改部署脚本**。
 - 现有测试 `every_static_asset_has_gzip_variant` 会覆盖新文件，构建期自动校验。
-- 体积影响（`1.9.6` 实测）：budding 三件（JS/CSS/启动脚本）raw 约 1.86 MB；实际 gzip 以 `build.rs` 的 flate2 产物为准，与设计目标「单二进制 ≤ 14MB」的张力见 §7。
+- 体积影响（`1.9.6` 实测）：budding 三件（JS/CSS/启动脚本）raw 约 1.86 MB；实际 gzip 以 `build.rs` 的 flate2 产物为准；单二进制目标已按 2026-12-19 实测修订为 ELF ≤22MB / tar.gz ≤11MB（见 §7）。
 
 ### 2.3 壳页形态
 

@@ -128,7 +128,7 @@ CI 出的包与手工出包**是同一份脚本、同一套布局**（CI 只是�
 | 内核 | 无硬性下限（建议 ≥ 5.4） | MVP 的路径校验是 `canonicalize` 后比对授权根，**不依赖 `openat2`**；逐段 `O_NOFOLLOW` 打开的实现（`open_dir_nofollow`）已写好但**未接入**判定链，检查与挂载之间仍有窗口（§8）。landlock（≥ 5.13）与 cgroups v2 未实现 |
 | Docker Engine | ≥ 24 | 通过 bollard 0.21 走 Unix socket；无 Docker 时面板可启动，容器功能显示“不可用” |
 | 内存 | ≥ 512MB 可用 | 闲置 RSS 目标 ≤25MB 属设计目标（§7），待 M5 回填 |
-| 磁盘 | 二进制 + 数据目录 | release 实测 **6.65 MB**（Windows PE；Linux 产物体积待测，目标 ≤14MB）。数据目录随容器镜像/插件增长，无硬下限 |
+| 磁盘 | 二进制 + 数据目录 | Linux x86_64 实测 **21,079,952 B**（ELF）/ **10,197,542 B**（tar.gz），目标 ≤22MB / ≤11MB；Windows PE 6.65 MB。数据目录随容器镜像/插件增长，无硬下限 |
 | 端口 | 默认 18080 | 避开 1Panel 10086 / 宝塔 8888 |
 | 运行身份 | root | 主形态固定 root（§5.1）：需建插件 UID/GID、读 docker.sock、后续 nftables |
 | 时钟 | 与真实时间偏差 < 30s | TOTP 依赖；容器形态注意 `TZ` 与宿主一致 |

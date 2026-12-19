@@ -4,7 +4,7 @@
 
 - 1Panel 渲染 compose 对空变量 / `${VAR:-default}` 的处理（仅可选 Docker 形态）。
 - 商店对镜像源 / digest 的校验；本地商店上传 zip 的内部层级要求（仅可选 Docker 形态）。
-- 全部内存/CPU/体积目标值（含镜像 ≈23MB 估算）。
+- 内存/CPU 目标值与镜像体积估算（不含二进制体积：已按 2026-12-19 实测口径修订为 ELF ≤22MB / tar.gz ≤11MB，见 §7）。
 - 插件 API N-1 兼容承诺、跨实现签名字节与两遍安全解包链路实测；恶意 tar/重复路径/链接/解压炸弹用例（M4）。
 - Docker 对象 grant、Skiff 自保护、HostConfig 未列字段拒绝，以及 named volume `o=bind`/`type=none` 变形拦截（M2/M3）。
 - 可选 Docker 形态所有宿主 bind 与 bind 语义 volume 均拒绝，named volume 正常路径可用（M3/M5）。

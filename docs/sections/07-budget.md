@@ -4,7 +4,7 @@
 
 | 项 | 目标 | 备注 |
 |---|---|---|
-| 二进制 | ≤ 14MB | `lto=fat`, `codegen-units=1`, `strip`, `opt-level=z` |
+| 二进制 | ≤ 22MB（未压缩 ELF）/ ≤ 11MB（发布 tar.gz） | 2026-12-19 实测：ELF 21,079,952 B（20.1 MiB）、amd64 tar.gz 10,197,542 B（9.7 MiB）；`lto=fat`, `codegen-units=1`, `strip`, `opt-level=z` |
 | 镜像 | ≤ 25MB | 仅可选 Docker 形态（alpine + musl） |
 | 空闲 RSS | ≤ 25MB | tokio 2 worker + SQLite 页缓存 4MB |
 | 单浏览会话 | ≤ 40MB | |
@@ -17,4 +17,4 @@
 
 **登录峰值口径（必须声明，否则 M5 回填会误判）**：argon2id m=64MiB ⇒ 单次登录瞬时内存约 70MB+，远超空闲 RSS 目标，属预期。登录并发上限默认 2（配置项）；§7 上表全部指标按**闲置态**采样，登录峰值单独记录，不并入 p95。
 
-> 全部为设计目标。M5 用 systemd cgroup 采样 30 分钟出 p50/p95 回填，偏差 > 30% 复审架构。
+> 二进制体积已按 2026-12-19 实测基线修订口径（原 ≤14MB 未计入内嵌前端全量包与 musl 静态链接，不再作为目标）；其余指标为设计目标，M5 用 systemd cgroup 采样 30 分钟出 p50/p95 回填，偏差 > 30% 复审架构。

@@ -280,3 +280,20 @@
 | 存量实例重建 | 缺 `.config-mounted` 的容器 → 配置页签出现「编辑不生效」提示与直达重建入口 |
 | 重启失败回滚 | 模拟重启失败 → 文件恢复原内容并再次重载，页面提示已回滚 |
 | 生效值来源 | `php.ini` 设 `memory_limit=256M` 而表单设 512M → 生效值 512M、来源标为 FPM 池覆盖 |
+
+## 14. PHP 运行参数热重载（2026-12-19）
+
+- **范围**：仅「PHP 参数」表单 `POST /ui/v1/runtimes/{id}/config`（`save_php_runtime_config`）；
+  §13 的配置文件直接编辑与扩展安装/重建仍走整容器重启（php.ini / 扩展加载需更完整重启）。
+- **落地动作**：写 `<runtime>/www.conf`（原子写 + 审计）后，若对应 PHP 容器 `running`，
+  通过 Docker 通道 `POST /containers/{id}/kill?signal=SIGUSR2` 向容器 PID1（php-fpm master）
+  发 **SIGUSR2** 做优雅重载：master 重读池配置，旧 worker 处理完在途请求后退出，新 worker
+  按新 `php_admin_value`/`pm.*` 生效。**不重启容器、不产生 3.2s 503 窗口**。
+- **通道约束**：新增动词 `containers.reload`（`Verb::Reload`，固定 SIGUSR2，权限
+  `DockerOperate`，`changes_state=true`），不把自定义信号开放给通用 `containers.kill`。
+- **容器未运行**：已安装但 `state != running` 时跳过热重载（不因保存参数把容器拉起来），
+  配置已落盘，下次启动生效。
+- **失败回滚**：容器未安装、Docker 不可达或发送 USR2 失败 → 恢复原 `www.conf` 并返回
+  「配置已回滚：…」；不做自动 restart 兜底（避免用户以为热重载却出现隐性停机）。
+- **验收口径**：保存期间以 100ms 粒度持续请求同环境站点，全部 200；FPM worker PID 换新；
+  新配置值在 worker 生效（如 `memory_limit`）。

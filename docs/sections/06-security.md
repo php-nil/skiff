@@ -26,7 +26,7 @@ argon2id(m=64MiB,t=3,p=4)；会话与 API Token 均为 32 字节随机、服务�
 
 其余操作一律 403 + 审计。按里程碑放开：
 
-- **基础档（M2 起）**：`GET /containers/json`、`GET /containers/{id}/json`、`GET /containers/{id}/logs`、`GET /containers/{id}/stats`；`GET /images/json`、`GET /networks`、`GET /volumes`、`GET /info`、`GET /version`；`POST /containers/{id}/start`、`POST /containers/{id}/stop`、`POST /containers/{id}/restart`、`POST /containers/{id}/kill`；`POST /containers/{id}/exec` + `POST /exec/{id}/start`（hijack 流，容器终端必需）+ `GET /exec/{id}/json`。
+- **基础档（M2 起）**：`GET /containers/json`、`GET /containers/{id}/json`、`GET /containers/{id}/logs`、`GET /containers/{id}/stats`；`GET /images/json`、`GET /networks`、`GET /volumes`、`GET /info`、`GET /version`；`POST /containers/{id}/start`、`POST /containers/{id}/stop`、`POST /containers/{id}/restart`、`POST /containers/{id}/kill`；`POST /containers/{id}/kill?signal=SIGUSR2`（对应 `containers.reload`，**固定信号**，仅内核 PHP-FPM 池配置热重载使用，通用 kill 通道仍不开放任意信号）；`POST /containers/{id}/exec` + `POST /exec/{id}/start`（hijack 流，容器终端必需）+ `GET /exec/{id}/json`。
 - **生命周期档（M3，Compose 所需）**：`POST /containers/create`、`POST /containers/{id}/update`（仅资源限制）、`POST /images/create`（仅 `fromImage` 拉取）、`POST /networks/create`、`POST /volumes/create`；`DELETE /containers/{id}`、`DELETE /images/{id}`、`DELETE /networks/{id}`、`DELETE /volumes/{id}`。
 - 容器创建与资源限制同属 `containers.create` / `containers.update`，在 `Tier::Basic`（1Panel Docker 受限形态）下整体关闭，只有宿主机直装的生命周期档可用。`containers.update` 只接受资源限制字段（CPU 份额/周期/配额、内存、内存+交换、`pids`），不开放镜像/命令/挂载等结构变更——那些必须重建。
 

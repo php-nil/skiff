@@ -254,6 +254,33 @@ impl AppState {
             .map_err(|e| SiteError::Unavailable(format!("容器 {name} 操作失败：{e}")))
     }
 
+    /// 运行环境热重载：只向运行中的容器 PID1 发固定 SIGUSR2（PHP-FPM 优雅重载，
+    /// worker 按新配置重建，容器不重启）。容器已安装但未运行时跳过——新配置已落盘，
+    /// 留待下次启动生效，不因保存参数把容器拉起来。
+    pub(super) async fn docker_runtime_reload(&self, name: &str) -> Result<(), SiteError> {
+        let rows = self
+            .docker()
+            .list_containers()
+            .await
+            .map_err(|e| SiteError::Unavailable(format!("读取容器列表失败：{e}")))?;
+        let c = rows.iter().find(|c| c.name == name).ok_or_else(|| {
+            SiteError::Unavailable(format!("容器 {name} 未安装，请先安装运行环境"))
+        })?;
+        if c.state != "running" {
+            tracing::info!(container = name, state = %c.state, "PHP 容器未运行，配置留待下次启动生效");
+            return Ok(());
+        }
+        let obj = skiff_docker::ObjectRef {
+            id: c.id.clone(),
+            name: c.name.clone(),
+            labels: c.labels.clone(),
+        };
+        self.kernel_execute(Verb::Reload, Some(&obj), DockerParams::None)
+            .await
+            .map(|_| ())
+            .map_err(|e| SiteError::Unavailable(format!("容器 {name} 热重载失败：{e}")))
+    }
+
     pub async fn runtime_action(
         self: &Arc<Self>,
         id: &str,

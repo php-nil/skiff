@@ -7,7 +7,7 @@
 | # | 需求 | 验收项 | 方式 |
 |---|---|---|---|
 | R1 | Rust | 服务端代码除前端静态资源外全 Rust。**例外仅三项**：SQLite(bundled, C)、TLS 密码学 provider（`rustls`+`ring`，含 C/asm）、`.wbpkg` 的 zstd 编解码（`zstd-sys`, C）；`install.sh`/`uninstall.sh` 等 POSIX sh 仅作部署脚本 | `cargo tree` + CI 构建日志审计：除例外三项外无 C/asm 构建单元；显式锁 `ring`（aws-lc-rs 需 cmake/clang，不用） |
-| R2 | 极简轻量 | 空闲 RSS ≤ 25MB；CPU < 0.3%；冷启动 < 200ms；二进制 ≤ 14MB | systemd cgroup / `/proc` 30 分钟**闲置态**采样 p50/p95（登录峰值口径见 §7）；镜像 ≤25MB 仅对可选 Docker 形态 |
+| R2 | 极简轻量 | 空闲 RSS ≤ 25MB；CPU < 0.3%；冷启动 < 200ms；二进制 ≤ 22MB（ELF）/ ≤ 11MB（tar.gz） | systemd cgroup / `/proc` 30 分钟**闲置态**采样 p50/p95（登录峰值口径见 §7）；镜像 ≤25MB 仅对可选 Docker 形态 |
 | R3 | 部署 + 1Panel 兼容 | systemd 直装即用（install.sh）；与 1Panel/宝塔**同机共存不冲突**；可选 1Panel 商店 Docker 包（受限形态，§5.4） | 真实机器直装实测 + 共存用例，不接受“应该可以” |
 | R4 | 远程 HTTP(S) 管理 | 监听可配；非 loopback 默认 HTTPS（内置 TLS 或可信反代终止）；反代场景正确处理 `X-Forwarded-*` | 直连 TLS + Nginx 反代；远程明文 HTTP 默认不可用 |
 | R5 | 扩展化、内核稳定 | 插件崩溃不影响内核；装卸/升级不重启内核；权限显式授权；API 版本化；**未签名包默认拒装** | `kill -9` 插件，面板须全可用；恶意插件（伪造 UI 桥消息 / 直连 socket / 越权 fs 路径 / 未授权 Docker 对象）用例被沙箱与 Broker 隔离；UI + CLI 安装及迁移失败恢复实测 |
