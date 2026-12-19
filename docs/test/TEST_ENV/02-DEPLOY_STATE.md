@@ -6,7 +6,35 @@
 
 ## 5. 当前部署
 
-> **2026-12-19 21:50 就地升级：插件熔断半开恢复 + 官方插件 0.1.1 刷新（当前；包 head `23b40d5`）**
+> **2026-12-19 23:12 就地升级：PHP 参数保存热重载 + 单文件 bind mount 原地写修复（当前；包 head `3f1469c`）**
+> - **包**：首轮 `d91055a`（热重载 + 体积目标修订）CI `50497566874` 全绿、Release
+>   `50498325772` success，amd64 `10,199,915 B`、`sha256=4a7d1616…65ac`；上机实测发现
+>   单文件 bind mount 旧 inode 问题（host 320M、容器内仍 256M）后补修 `3f1469c`
+>   （`WriteMode::ReplaceInPlace`），CI `50501208452` 全绿、Release `50501819548`
+>   （`ref=main`、`publish=true`、`release_tag=v0.1.0`、`skip_plugins=false`，success）；
+>   终包 amd64 `10,199,571 B`、
+>   `sha256=f8b4a557bddf6c076c0de344c72de781af810a0d7b3c03a02b5ccdcf2724a998`
+>   （测试机直连 Release 下载，`sha256sum` 一致，速度明显快于开发机代理）。
+> - **安装**：就地升级 `sh install.sh` exit 0；前缀仍 **`664qh94g`**；二进制 `21,092,240 B`
+>   （2026-12-19 23:12:27 +0800）、active、`/healthz` 200；`accept.sh --group all
+>   --pkg-dir … --install-exit 0 --password … --now …` → **49 PASS / 0 FAIL / 3 SKIP**。
+>   测试机为清掉 r5 测试遗留的错位挂载，将 `skiff-php-php-8.5.13` 重启过一次（重新解析
+>   宿主 inode）。
+> - **本轮改动**：① PHP 参数保存从整容器 `docker restart` 改为
+>   `POST /containers/{id}/kill?signal=SIGUSR2`（新增 `Verb::Reload` / `containers.reload`，
+>   固定信号、仅 PHP-FPM 热重载）；② 修复热重载不生效：`www.conf` 是单文件 bind mount，
+>   原子 rename 换 inode 后容器仍指向旧 inode，`skiff-fs` 新增
+>   `WriteMode::ReplaceInPlace`、`AdminFs::write_in_place`，保存与回滚均原地写；
+>   ③ 二进制体积目标按实测修订为 ≤22MB ELF / ≤11MB tar.gz。详见 `docs/changes/2026-12-19.md`。
+> - **实机验证**：PHP 站点 `php-hotreload.test` 将 `memory_limit` 从 `256M` 保存为 `320M`：
+>   保存 0.112s 返回「PHP 配置已保存并热重载生效」，101 次采样全 200（256M×13 → 320M×88），
+>   容器 `StartedAt=2026-12-19T15:12:31.283822822Z`、PID1 22236 不变，worker 22281-22283 →
+>   22417-22419 轮换；宿主与 `docker exec` 容器内 `www.conf` 同为 320M。还原 `256M` 后双端
+>   均 256M，宿主 inode 保持 `4325521`；测试站点已删除、`/www/sites` 为空。
+> - **浏览器**：本轮未重跑（平台 Browser guest 未就绪），以实机 HTTP / 容器 / 进程断言补证。
+> - **访问**：`http://10.10.15.4:18080/664qh94g/login`，用户 `admin`，口令见测试机 `/root/iter/admin-pw.txt`。
+>
+> **2026-12-19 21:50 就地升级：插件熔断半开恢复 + 官方插件 0.1.1 刷新（前一轮；包 head `23b40d5`）**
 > - **包**：CI `50491861242` 全绿，Release `50492699311`（`ref=main`、`publish=true`、
 >   `release_tag=v0.1.0`、`skip_plugins=false`，success）；amd64 `10,197,542 B`、
 >   `sha256=362c25db0afd9f699c43969818896aaf3a6a1eb95e66eca8ac41fec52dae22ac`
@@ -95,16 +123,16 @@
 
 测试期只有 `v0.1.0` 一个 tag，**每次 dispatch 都用 `--clobber` 覆盖同一 Release 的同名资产**，因此「某轮的资产 sha」只在该轮有效；对比历史请查 [03-DEPLOY_LOG.md](03-DEPLOY_LOG.md) 的坐标表。
 
-- **当前资产来源**：Release run `50327125890`（dispatch `ref=main`，head `c06bc5a`，`publish=true`、`release_tag=v0.1.0`），success；资产覆盖于 2026-12-18T15:3x（UTC）。
-- **tag 与资产不同源**：tag `v0.1.0` 仍指向上古提交，与资产构建提交（`c06bc5a`）不同——这是「不移动 tag + dispatch 覆盖资产」的约定结果。
+- **当前资产来源**：Release run `50501819548`（dispatch `ref=main`，head `3f1469c`，`publish=true`、`release_tag=v0.1.0`），success；资产覆盖于 2026-12-19T15:12Z 前。
+- **tag 与资产不同源**：tag `v0.1.0` 仍指向上古提交，与资产构建提交（`3f1469c`）不同——这是「不移动 tag + dispatch 覆盖资产」的约定结果。
 
 | 资产 | 大小 | sha256 |
 | --- | --- | --- |
-| `skiff-0.1.0-x86_64-unknown-linux-musl.tar.gz` | 10,197,523 B | `8429f8f43d3999c06cd7d3b959054eea6d279c825a2c450045599ade72c228e0`（head `c06bc5a`） |
+| `skiff-0.1.0-x86_64-unknown-linux-musl.tar.gz` | 10,199,571 B | `f8b4a557bddf6c076c0de344c72de781af810a0d7b3c03a02b5ccdcf2724a998`（head `3f1469c`） |
 | `skiff-0.1.0-x86_64-unknown-linux-musl.tar.gz.sha256` | 111 B | 侧车，内容即上一行摘要 |
-| `skiff-0.1.0-aarch64-unknown-linux-musl.tar.gz` | 本轮已构建并覆盖资产，未下载实测（见 Release `checksums.txt`） |
+| `skiff-0.1.0-aarch64-unknown-linux-musl.tar.gz` | 9,767,114 B | 本轮同 Release 构建，未下载实测（见 Release `checksums.txt`） |
 
-- **取包口径**：开发机曾直连/代理抖动，本轮开发机经 `10.66.10.22:1010` 代理从 `api.github.com/repos/php-nil/skiff/releases/assets/<id>`（`Accept: application/octet-stream`）下载，`scp` 到测试机后 `sha256sum -c` 校验；`checksums.txt` 里的其它三个资产名在 tar 包内不存在，校验只认本 tar 行。
+- **取包口径**：本轮测试机直连 `https://github.com/php-nil/skiff/releases/download/v0.1.0/skiff-0.1.0-x86_64-unknown-linux-musl.tar.gz` 下载并 `sha256sum` 校验（比开发机资产端点快得多）；`checksums.txt` 里的其它资产名在 tar 包内不存在，校验只认本 tar 行。
 
 ### 6.1 镜像侧产物（仓库 `deploy/mirror/`，v2，2026-12-09 更新）
 

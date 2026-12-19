@@ -4,9 +4,38 @@
 
 ---
 
-## 8. 最近一次验收结论（截至 2026-12-19 22:00：插件熔断半开恢复 + 官方插件 0.1.1 刷新）
+## 8. 最近一次验收结论（截至 2026-12-19 23:15：PHP 参数保存热重载 + 单文件 bind mount 原地写修复）
 
-**2026-12-19 21:50 就地升级（当前包 head `23b40d5`）：插件熔断半开恢复 + 官方插件 0.1.1 刷新 PASS**
+**2026-12-19 23:12 就地升级（当前包 head `3f1469c`）：PHP 参数保存 SIGUSR2 热重载 + 单文件 bind mount 原地写修复 PASS**
+
+- **CI/Release（通过）**：首轮 `d91055a`（热重载 + 体积目标修订）CI `50497566874` 全绿、
+  Release `50498325772` success（amd64 `10,199,915 B` / `4a7d1616…65ac`）；上机实测发现
+  `www.conf` 单文件 bind mount 在原子 rename 后仍指向旧 inode（宿主 320M、容器内 256M），
+  补修 `3f1469c` 后终轮 CI `50501208452` 全绿、Release `50501819548`（head `3f1469c`，
+  `publish=true`）success；amd64 `10,199,571 B` /
+  `f8b4a557bddf6c076c0de344c72de781af810a0d7b3c03a02b5ccdcf2724a998`，测试机直连下载
+  `sha256sum` 一致。
+- **部署（通过）**：就地升级 `sh install.sh` exit 0，前缀仍 `664qh94g`，二进制
+  `21,092,240 B`（2026-12-19 23:12:27 +0800）、active、`/healthz` 200；
+  `accept.sh --group all --pkg-dir … --password … --install-exit 0 --now …` →
+  **49 PASS / 0 FAIL / 3 SKIP**。测试机为清掉 r5 热重载测试遗留的错位挂载重启过一次
+  PHP 容器（重新解析宿主 inode）。
+- **热重载与参数生效（通过）**：新建 `php-hotreload.test`（site_type runtime，PHP 8.5.13），
+  初始探针 `200 / 256M pid=14`。保存 `memory_limit=320M`：接口 0.112s 返回 200
+  「PHP 配置已保存并热重载生效」；100ms 采样 101 次全部 200，正文内存值 `256M×13` →
+  `320M×88`（首/末 `256M pid=15` → `320M pid=17`）；容器
+  `StartedAt=2026-12-19T15:12:31.283822822Z` 与 PID1 `22236` 前后不变；worker
+  `22281,22282,22283` → `22417,22418,22419` 轮换；宿主与 `docker exec` 容器内
+  `www.conf` 均显示 `php_admin_value[memory_limit] = 320M`。还原 `256M` 保存 0.036s，
+  宿主与容器内均回到 256M（宿主 inode 稳定 `4325521`）；测试站点已删除、`/www/sites` 为空。
+- **首轮问题记录（已闭环）**：r5（`d91055a`）上机时保存 320M 已无 503、worker 已换新且
+  PID1 不变，但请求仍返回 256M、容器内 `www.conf` 仍 256M——根因是原子写换 inode，
+  单文件 bind mount 在容器内仍指旧 inode；`skiff-fs` 新增 `WriteMode::ReplaceInPlace`
+  + `AdminFs::write_in_place`，保存与失败回滚均原地写后复验通过。
+- **浏览器**：本轮未重跑（平台 Browser guest 未就绪），以实机 HTTP / 容器 / 进程断言补证。
+- **访问**：`http://10.10.15.4:18080/664qh94g/login`，用户 `admin`，口令见 `/root/iter/admin-pw.txt`。
+
+**2026-12-19 21:50 就地升级（前一包 head `23b40d5`）：插件熔断半开恢复 + 官方插件 0.1.1 刷新 PASS**
 
 - **CI/Release（通过）**：CI `50491861242` 全绿（首轮 `a63203e` 单测红：`crates/web/tests/main_flow/plugins.rs`
   硬编码 testkit `0.1.0` 断言 → `23b40d5` 同步 `0.1.1`）；Release `50492699311`（head `23b40d5`，
@@ -52,32 +81,8 @@
   断言补证。
 - **访问**：`http://10.10.15.4:18080/664qh94g/login`，用户 `admin`，口令见 `/root/iter/admin-pw.txt`。
 
-**2026-12-18 22:55 还原后干净首装 + 三次出包修复闭环（前一包 head `09d69d3`）：budding 1.9.6 PASS（终态浏览器复测受平台阻塞）**
-
-- **CI/Release（通过）**：三轮 CI 均全绿（`50309620491` / `50314619086` / **`50318865852`**）；
-  终轮 Release `50318863494`（head `09d69d3`，`publish=true`）双架构 + publish success；
-  amd64 `10,191,965 B` / `35f4d91a…83cc`，测试机 `sha256sum -c` OK。
-- **安装（通过）**：还原空机 `sh install.sh --listen 0.0.0.0:18080 --tls off --no-start` exit 0，
-  配置补 `allow_insecure_http` / `allow_reduced_sandbox` 后启动；前缀 `664qh94g`；
-  后两轮就地升级 `sh install.sh` exit 0、`config.toml` 逐字节保留
-  （`81c5ea95…ef490`）；终轮二进制 `21,067,664 B`、active、`/healthz` 200。
-- **部署级（通过）**：`accept.sh --group all --install-exit 0 --password … --now …` →
-  **49 PASS / 0 FAIL / 3 SKIP**（SKIP：装后端口占用、`initial-admin.txt` 已删、未开登录限流）。
-- **资源与页面（通过）**：budding 1.9.6 主包、6 个 Pack（含新增 `markdown`）、图标 CSS/woff2
-  均 200；45 个 `skiff:page` 路由的 Schema 端点 200；`/ui/v1/web/logs` 200
-  （`loaded=true`、`reason=nginx 运行环境未安装`）、`/ui/v1/web/modules/build` 200；
-  8 个官方插件经商店 API 安装成功（guard/monitor running；realm 缺配置启动失败属预期）。
-- **浏览器（部分通过 + 平台阻塞）**：登录 + 概览 PASS（截图 `skiff-overview.jpg`，6 组菜单、
-  4 张统计卡、0 console error）；插件市场表格 8 行 PASS（`source` 渲染正常）；Web 日志页
-  首测 FAIL（截图 `skiff-web-logs.jpg`：占位符不消失/统计为空）→ 修复 `service`→页面根
-  `source` 与表达式 `${data.*}`→顶层键两处根因并两次重发；终态复测被平台
-  **Browser guest is not ready / viewport not ready** 阻塞（非页面问题，后续补点按）。
-- **本轮缺陷闭环**：① 1.9.4 `Service` 组件不消费 `props.api` → 日志/模块取数失效；
-  ② 1.9.5+ 数据域键为顶层（`${loaded}`/`${text}`/`${module}`），旧 `${data.*}` 恒空；
-  同步修 `schema_kit::code_from_text` 与 `site_page/overview.rs` 状态卡。
-- **未决观察**：`deploy/mirror/` 仍为 2026-12-09 产物，realm 商店包仍是旧 `ui/main.html`
-  （无 `schema/main.json`，插件视图 404），需重建镜像刷新；与本次 budding 改动无关。
-- **访问**：`http://10.10.15.4:18080/664qh94g/login`，用户 `admin`，口令见 `/root/iter/admin-pw.txt`。
+> 中间一轮（2026-12-18 22:55，head `09d69d3`：还原后干净首装 + budding 1.9.6，49/0/3）的
+> 完整结论已归档，坐标见 [03-DEPLOY_LOG.md](03-DEPLOY_LOG.md) 与 `docs/changes/2026-12-18.md`。
 
 **2026-12-14 就地升级（head `ab80dea`）：升级下载 504 / prepare 假进度 PASS**
 
