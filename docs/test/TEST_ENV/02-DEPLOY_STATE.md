@@ -6,7 +6,30 @@
 
 ## 5. 当前部署
 
-> **2026-12-18 23:45 就地升级：Web 安装进度页修复「接口不存在」+ 安装态 UX 优化（当前；包 head `c06bc5a`）**
+> **2026-12-19 21:50 就地升级：插件熔断半开恢复 + 官方插件 0.1.1 刷新（当前；包 head `23b40d5`）**
+> - **包**：CI `50491861242` 全绿，Release `50492699311`（`ref=main`、`publish=true`、
+>   `release_tag=v0.1.0`、`skip_plugins=false`，success）；amd64 `10,197,542 B`、
+>   `sha256=362c25db0afd9f699c43969818896aaf3a6a1eb95e66eca8ac41fec52dae22ac`
+>   （侧车一致，测试机校验同值）。
+> - **安装**：就地升级 `sh install.sh` exit 0；`config.toml` 保留
+>   `sha256=81c5ea95…ef490`；前缀仍 **`664qh94g`**；二进制 `21,079,952 B`
+>   （2026-12-19 21:50:18 +0800）、active、`/healthz` 200；`accept.sh --group all
+>   --install-exit 0` → **49 PASS / 0 FAIL / 3 SKIP**。
+> - **本轮改动**：① 熔断 60s 冷却后放行半开试探（失败重新计时、成功清零；配置漂移 /
+>   重新启用仍立即清零）；② 官方插件 0.1.0→0.1.1（realm 随包 schema + 未配置空闲；
+>   新包同时带 amd64/arm64 载荷），catalog seq 5 与 `deploy/mirror/` 已刷新。
+>   详见 `docs/changes/2026-12-19.md`。
+> - **实机验证**：商店 `refresh=1` → `fresh / seq=5 / total=8`，8 条均显示
+>   `0.1.0 → 0.1.1 升级`；经商店 API prepare→confirm 升级 realm 成功，
+>   `/664qh94g/plugins/com.skiff.realm/schema/main` 200（1922 B）；随后其余 7 个同链路
+>   升级完成，最终 8 个官方插件均为 `0.1.1`；`skiff plugin disable com.skiff.realm` 7s 内
+>   进程停止、重新启用 running；熔断实测：占住 10033 写入转发配置 13.6s 进 error，释放端口
+>   不改配置 66.3s 后自动 running 并回 `SSH-2.0-OpenSSH`（收尾已还原 `endpoints=[]` 空闲）。
+> - **浏览器**：本轮未重跑（平台 Browser guest 未就绪），以实机 Schema / 作业 / CLI 断言补证。
+> - **访问**：`http://10.10.15.4:18080/664qh94g/login`，用户 `admin`，口令见测试机
+>   `/root/iter/admin-pw.txt`。
+>
+> **2026-12-18 23:45 就地升级：Web 安装进度页修复「接口不存在」+ 安装态 UX 优化（前一包 head `c06bc5a`）**
 > - **包**：首轮 `314a2f6` CI `50325460317` 单测红（`budding.rs` 旧静态签名断言）→ 提交 `c06bc5a` 修断言；
 >   终轮 **CI `50327125732` 全绿**，**Release `50327125890`**（`ref=main`、`publish=true`、
 >   `release_tag=v0.1.0`、`skip_plugins=false`，success）；amd64 `10,197,523 B`、

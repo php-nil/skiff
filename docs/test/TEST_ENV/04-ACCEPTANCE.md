@@ -4,9 +4,32 @@
 
 ---
 
-## 8. 最近一次验收结论（截至 2026-12-18 23:50：Web 安装进度页修复 + 安装态 UX 优化）
+## 8. 最近一次验收结论（截至 2026-12-19 22:00：插件熔断半开恢复 + 官方插件 0.1.1 刷新）
 
-**2026-12-18 23:45 就地升级（当前包 head `c06bc5a`）：Web 安装进度页「接口不存在」修复 + 安装态体验优化 PASS**
+**2026-12-19 21:50 就地升级（当前包 head `23b40d5`）：插件熔断半开恢复 + 官方插件 0.1.1 刷新 PASS**
+
+- **CI/Release（通过）**：CI `50491861242` 全绿（首轮 `a63203e` 单测红：`crates/web/tests/main_flow/plugins.rs`
+  硬编码 testkit `0.1.0` 断言 → `23b40d5` 同步 `0.1.1`）；Release `50492699311`（head `23b40d5`，
+  `publish=true`）success；amd64 `10,197,542 B` /
+  `362c25db0afd9f699c43969818896aaf3a6a1eb95e66eca8ac41fec52dae22ac`，测试机 `sha256sum` 一致。
+- **部署（通过）**：就地升级 `sh install.sh` exit 0，`config.toml` 保留（`81c5ea95…ef490`）、
+  前缀仍 `664qh94g`，二进制 `21,079,952 B`、active、`/healthz` 200；
+  `accept.sh --group all --install-exit 0` → **49 PASS / 0 FAIL / 3 SKIP**。
+- **商店与插件包（通过）**：镜像刷新 `seq=5`、`generated_at=2026-12-19T00:00:00Z`，8 官方插件
+  0.1.1（双架构载荷，key_id `ed73de3e…cd47`）；测试机 `GET /ui/v1/store?scope=plugins&refresh=1`
+  → `fresh / seq=5 / total=8`，8 条均 `action=升级`（`0.1.0 → 0.1.1`）；经商店 API
+  prepare→confirm 升级 `com.skiff.realm` 成功，`/664qh94g/plugins/com.skiff.realm/schema/main`
+  200（1922 B）；其余 7 个同链路升级完成，最终 8 个插件均为 `0.1.1`（为防单源慢，sources 首次
+  prepare 超过单轮 60s 等待后在重试轮完成，非功能失败）。
+- **熔断与 disable 复验（通过）**：占住 127.0.0.1:10033 写入 realm 转发配置，看门狗 13.6s 连续
+  3 次拉起失败进 `error`；释放端口且不改配置，66.3s（60s 冷却 + tick）后自动半开试探恢复
+  `running`，转发返回 `SSH-2.0-OpenSSH_…`；收尾还原 `endpoints=[]` 空闲。`skiff plugin disable
+  com.skiff.realm` 后 7s 内插件进程消失（`ps` 无残留）、列表 `enabled=false/installed`，
+  `enable` 后恢复 `running`。
+- **浏览器**：本轮未重跑（平台 Browser guest 未就绪），以实机 Schema / 作业 / CLI 断言补证。
+- **访问**：`http://10.10.15.4:18080/664qh94g/login`，用户 `admin`，口令见 `/root/iter/admin-pw.txt`。
+
+**2026-12-18 23:45 就地升级（前一包 head `c06bc5a`）：Web 安装进度页「接口不存在」修复 + 安装态体验优化 PASS**
 
 - **CI/Release（通过）**：首轮 `314a2f6` CI `50325460317` 单测红（`budding.rs` 旧静态入口断言
   仍期望 `install_steps_table(auto_refresh)` 与表格 `source.autoRefresh`）→ 同步断言后提交

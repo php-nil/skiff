@@ -44,8 +44,8 @@
 | 项 | 值 |
 | --- | --- |
 | 根地址 | `https://raw.githubusercontent.com/php-nil/skiff/main/deploy/mirror/skiff.json`（**`[catalog].mirrors` 当前值**） |
-| 产物 | 仓库 `deploy/mirror/`：根文档 + `.sig` + 四组件（`plugins` / `docker-apps` / `runtime-images` / `kernel-upgrades`）+ `blobs/sha256/*`；`seq=2`、`channel=stable`、`generated_at=2026-12-04T00:00:00Z` |
-| 条目 | 插件 9（8 官方 + 1 示例占位）/ 应用 1 / 运行环境 23 / 升级 1；11 个 blob |
+| 产物 | 仓库 `deploy/mirror/`：根文档 + `.sig` + 四组件（`plugins` / `docker-apps` / `runtime-images` / `kernel-upgrades`）+ `blobs/sha256/*`；`seq=5`、`channel=stable`、`generated_at=2026-12-19T00:00:00Z` |
+| 条目 | 插件 9（8 官方 `0.1.1` + 1 示例占位）/ 应用 1 / 运行环境 23 / 升级 1；14 个 blob（8 个官方包均双架构 amd64+arm64） |
 | 发布公钥 | `638ea221b2c29b8b470d36a64d977987d54eb882b26e6ce62b799e060fcd5cb4`（`key_id=aff5b80a…6243`） |
 | 签名私钥 | 测试期临时 Ed25519，仅开发机仓库外 `%USERPROFILE%\.skiff-secrets\catalog-signing.pem`；仓库与文档不保存 |
 | 再生成 | 改 `deploy/skiff-server/catalog/**` 后递增 `channel.json.seq` → `skiff-server mirror --catalog deploy/skiff-server/catalog --schema deploy/skiff-server/schema --out <dist>` → 复制到 `deploy/mirror/` → push |
