@@ -649,7 +649,7 @@ async fn testkit_plugin_covers_multi_view_single_view_and_slot() {
     let manifest = include_str!("../../../../plugins/testkit/manifest.toml").to_string();
     let m = skiff_pkgfmt::Manifest::parse(&manifest).expect("testkit manifest 必须可解析");
     assert_eq!(m.id, "com.skiff.testkit");
-    assert_eq!(m.version, "0.1.0");
+    assert_eq!(m.version, "0.1.1");
     // 功能页走随包 schema 需要 api 1.3：测试台必须跟新壳一起演进，否则它验证的是
     // 一套面板里已经看不到的旧界面。
     assert_eq!(m.api, "1.3");
