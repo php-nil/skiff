@@ -7,7 +7,7 @@
 # 写操作（install / 账号增删改 / service.configure）全部迁到插件侧 exec 编排。
 id = "com.skiff.ftp"
 name = "FTP 管理"
-version = "0.1.0"
+version = "0.1.1"
 # 占位：打包时由 `skiff-plugin stamp --key <发布私钥>` 回填。
 key_id = "0000000000000000000000000000000000000000000000000000000000000000"
 api = "1.3"
