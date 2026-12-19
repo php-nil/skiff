@@ -6,7 +6,30 @@
 
 ## 5. 当前部署
 
-> **2026-12-19 23:12 就地升级：PHP 参数保存热重载 + 单文件 bind mount 原地写修复（当前；包 head `3f1469c`）**
+> **2026-12-20 00:08 就地升级：nginx 主配置/性能参数保存改 reload 优先 + 运行环境状态写回幂等（当前；包 head `c1b841e`）**
+> - **包**：CI `50506799671` 全绿，Release `50507709351`（`ref=main`、`publish=true`、
+>   `release_tag=v0.1.0`、`skip_plugins=false`，success）；amd64 `10,199,849 B`、
+>   `sha256=3b7ad85dd70b46c9f486b8ec505bc09f476376fe30a2cb625aa8de1a228dd2a9`
+>   （测试机直连 Release 下载，`sha256sum -c` OK）。
+> - **安装**：就地升级 `sh install.sh` exit 0；前缀仍 **`664qh94g`**；二进制 `21,092,240 B`
+>   （2026-12-20 00:07:54 +0800）、active、`/healthz` 200；`accept.sh --group all
+>   --pkg-dir … --install-exit 0 --password … --now …` → **49 PASS / 0 FAIL / 3 SKIP**。
+> - **本轮改动**：① `apply_nginx_main`（Web 主配置与性能参数保存）由整容器 restart 改为
+>   reload 优先（worker PID 换代自证，失败/未换代才回退重启，失败回滚原主配置），
+>   候选校验/落盘/激活全程持有 `nginx_write_lock`；② 改运行环境端口重写 vhost 改走
+>   `activate_nginx()`；③ `set_runtime_status` 状态未变化时不写库，不再每次读页面刷新
+>   `updated_at`。详见 `docs/changes/2026-12-19.md`。
+> - **实机验证**：静态站点 `nginx-hotreload.test`（集群 host 网络 80）依次保存性能参数
+>   （keepalive_timeout 65→66）、主配置原样保存、恢复性能参数：三次接口均在 0.176–0.194s
+>   返回 200 并提示「已保存并通过 nginx -t，随后重载」/「主配置已通过 nginx -t 并重载」；
+>   100ms 采样 11 次全 200；容器 `StartedAt=2026-12-18T15:39:56.867953395Z`、PID1 13230
+>   前后不变，worker `603 604 605 606` → `705 706 707 708` 换代；连续两次
+>   `GET /ui/v1/runtimes` 的 `updated_at` 均为 `2026-12-19T15:40:19Z`（未漂移）；
+>   测试站点已删除、`sites` 表 0 行。
+> - **浏览器**：本轮未重跑（平台 Browser guest 未就绪），以实机 HTTP / 容器 / 进程断言补证。
+> - **访问**：`http://10.10.15.4:18080/664qh94g/login`，用户 `admin`，口令见测试机 `/root/iter/admin-pw.txt`。
+>
+> **2026-12-19 23:12 就地升级：PHP 参数保存热重载 + 单文件 bind mount 原地写修复（前一轮；包 head `3f1469c`）**
 > - **包**：首轮 `d91055a`（热重载 + 体积目标修订）CI `50497566874` 全绿、Release
 >   `50498325772` success，amd64 `10,199,915 B`、`sha256=4a7d1616…65ac`；上机实测发现
 >   单文件 bind mount 旧 inode 问题（host 320M、容器内仍 256M）后补修 `3f1469c`
@@ -123,14 +146,14 @@
 
 测试期只有 `v0.1.0` 一个 tag，**每次 dispatch 都用 `--clobber` 覆盖同一 Release 的同名资产**，因此「某轮的资产 sha」只在该轮有效；对比历史请查 [03-DEPLOY_LOG.md](03-DEPLOY_LOG.md) 的坐标表。
 
-- **当前资产来源**：Release run `50501819548`（dispatch `ref=main`，head `3f1469c`，`publish=true`、`release_tag=v0.1.0`），success；资产覆盖于 2026-12-19T15:12Z 前。
-- **tag 与资产不同源**：tag `v0.1.0` 仍指向上古提交，与资产构建提交（`3f1469c`）不同——这是「不移动 tag + dispatch 覆盖资产」的约定结果。
+- **当前资产来源**：Release run `50507709351`（dispatch `ref=main`，head `c1b841e`，`publish=true`、`release_tag=v0.1.0`），success；资产覆盖于 2026-12-19T16:0x（UTC）。
+- **tag 与资产不同源**：tag `v0.1.0` 仍指向上古提交，与资产构建提交（`c1b841e`）不同——这是「不移动 tag + dispatch 覆盖资产」的约定结果。
 
 | 资产 | 大小 | sha256 |
 | --- | --- | --- |
-| `skiff-0.1.0-x86_64-unknown-linux-musl.tar.gz` | 10,199,571 B | `f8b4a557bddf6c076c0de344c72de781af810a0d7b3c03a02b5ccdcf2724a998`（head `3f1469c`） |
+| `skiff-0.1.0-x86_64-unknown-linux-musl.tar.gz` | 10,199,849 B | `3b7ad85dd70b46c9f486b8ec505bc09f476376fe30a2cb625aa8de1a228dd2a9`（head `c1b841e`） |
 | `skiff-0.1.0-x86_64-unknown-linux-musl.tar.gz.sha256` | 111 B | 侧车，内容即上一行摘要 |
-| `skiff-0.1.0-aarch64-unknown-linux-musl.tar.gz` | 9,767,114 B | 本轮同 Release 构建，未下载实测（见 Release `checksums.txt`） |
+| `skiff-0.1.0-aarch64-unknown-linux-musl.tar.gz` | 9,765,497 B | 本轮同 Release 构建，未下载实测（见 Release `checksums.txt`） |
 
 - **取包口径**：本轮测试机直连 `https://github.com/php-nil/skiff/releases/download/v0.1.0/skiff-0.1.0-x86_64-unknown-linux-musl.tar.gz` 下载并 `sha256sum` 校验（比开发机资产端点快得多）；`checksums.txt` 里的其它资产名在 tar 包内不存在，校验只认本 tar 行。
 

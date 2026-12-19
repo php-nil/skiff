@@ -4,9 +4,30 @@
 
 ---
 
-## 8. 最近一次验收结论（截至 2026-12-19 23:15：PHP 参数保存热重载 + 单文件 bind mount 原地写修复）
+## 8. 最近一次验收结论（截至 2026-12-20 00:10：nginx 主配置/性能参数保存改 reload 优先）
 
-**2026-12-19 23:12 就地升级（当前包 head `3f1469c`）：PHP 参数保存 SIGUSR2 热重载 + 单文件 bind mount 原地写修复 PASS**
+**2026-12-20 00:08 就地升级（当前包 head `c1b841e`）：nginx 主配置/性能参数保存改 reload 优先 + 运行环境状态写回幂等 PASS**
+
+- **CI/Release（通过）**：CI `50506799671` 全绿、Release `50507709351`（head `c1b841e`，
+  `publish=true`）success；amd64 `10,199,849 B` /
+  `3b7ad85dd70b46c9f486b8ec505bc09f476376fe30a2cb625aa8de1a228dd2a9`，测试机直连下载
+  `sha256sum -c` OK。
+- **部署（通过）**：就地升级 `sh install.sh` exit 0，前缀仍 `664qh94g`，二进制
+  `21,092,240 B`（2026-12-20 00:07:54 +0800）、active、`/healthz` 200；
+  `accept.sh --group all --pkg-dir … --password … --install-exit 0 --now …` →
+  **49 PASS / 0 FAIL / 3 SKIP**。
+- **零中断 reload 与状态写回（通过）**：静态站点 `nginx-hotreload.test` 就绪后，按顺序
+  保存性能参数（`keepalive_timeout` 65→66）、原样保存主配置、恢复原性能参数：
+  三次保存分别 0.176s / 0.184s / 0.194s 返回 200，提示「性能参数已保存并通过 nginx -t，
+  随后重载」与「主配置已通过 nginx -t 并重载」；100ms 采样 11 次全 200；容器
+  `StartedAt=2026-12-18T15:39:56.867953395Z`、PID1 `13230` 前后不变，nginx worker
+  `603 604 605 606` → `705 706 707 708` 换代（确为平滑 reload 而非整容器重启）；
+  连续两次 `GET /ui/v1/runtimes` 的 `updated_at` 均为 `2026-12-19T15:40:19Z`，读页面不再
+  刷新时间戳；测试站点已删除、`sites` 表 0 行。
+- **浏览器**：本轮未重跑（平台 Browser guest 未就绪），以实机 HTTP / 容器 / 进程断言补证。
+- **访问**：`http://10.10.15.4:18080/664qh94g/login`，用户 `admin`，口令见 `/root/iter/admin-pw.txt`。
+
+**2026-12-19 23:12 就地升级（前一包 head `3f1469c`）：PHP 参数保存 SIGUSR2 热重载 + 单文件 bind mount 原地写修复 PASS**
 
 - **CI/Release（通过）**：首轮 `d91055a`（热重载 + 体积目标修订）CI `50497566874` 全绿、
   Release `50498325772` success（amd64 `10,199,915 B` / `4a7d1616…65ac`）；上机实测发现
