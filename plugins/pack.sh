@@ -103,6 +103,7 @@ trap 'rm -rf "$STAGE"' EXIT INT TERM
 PLUGINS="guard monitor cron ftp firewall sources testkit realm"
 BUILT=0
 PUBKEY=""
+
 for name in $PLUGINS; do
     dir="plugins/$name"
     [ -f "$dir/manifest.toml" ] || die "缺少 $dir/manifest.toml"
@@ -115,8 +116,22 @@ for name in $PLUGINS; do
     if [ -d "$dir/migrations" ]; then
         cp -R "$dir/migrations" "$work/"
     fi
+done
 
-    for t in $BUILD_TARGETS; do
+# 先按构建目标把各插件载荷编出来，再统一打包：
+# - 同一目标的宿主依赖（build script / proc-macro）只编一次；
+# - 切换交叉目标前清掉 plugins/target/release（宿主共享产物），
+#   否则前一个镜像编译出的 build-script 会被另一个镜像复用，glibc 版本对不上
+#   （cross aarch64 镜像跑 x86_64 构建脚本时报 GLIBC_2.28 not found）。
+BUILT_ANY=0
+for t in $BUILD_TARGETS; do
+    if [ "$t" != "host" ] && [ "$BUILT_ANY" = 1 ]; then
+        rm -rf plugins/target/release
+    fi
+    BUILT_ANY=1
+    for name in $PLUGINS; do
+        dir="plugins/$name"
+        work="$STAGE/$name"
         log "构建 skiff-plugin-$name（$t）"
         # 必须在**仓库根**用 --manifest-path 调，不能 `cd plugins` 再 build：
         # cross 按 cwd 判定要把哪个 cargo 项目挂进容器，cwd 进到 plugins 后它只挂子
@@ -149,7 +164,11 @@ for name in $PLUGINS; do
             done
         fi
     done
+done
 
+for name in $PLUGINS; do
+    dir="plugins/$name"
+    work="$STAGE/$name"
     version=$(sed -n 's/^version = "\(.*\)"/\1/p' "$dir/manifest.toml" | head -1)
     [ -n "$version" ] || die "$dir/manifest.toml 缺少 version"
 
