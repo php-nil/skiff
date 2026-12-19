@@ -219,7 +219,7 @@ skiff plugin config com.skiff.realm endpoints '[{"listen":"0.0.0.0:10022","remot
   → 壳读 config.json → 渲染 realm.toml → exec realm
 ```
 
-**实测（2026-12-01 测试机）**：config set → 新 pid 起来全程 **5.08s**（5s tick + 拉起），`config.json` 新值落盘，10022→22 吐出 sshd banner。**未配置/熔断恢复（2026-12-09 修复）**：首次安装未配置时，壳不再退出，而是空闲常驻；写入 `endpoints` 后看门狗检测配置漂移 → 清空失败计数 → stop/ensure → 壳 exec realm。非法配置仍立即退出；连续失败进入 error 后，修正配置（漂移）或在 Web 端重新启用都会重置熔断，无需重启内核。
+**实测（2026-12-01 测试机）**：config set → 新 pid 起来全程 **5.08s**（5s tick + 拉起），`config.json` 新值落盘，10022→22 吐出 sshd banner。**未配置/熔断恢复（2026-12-09 修复）**：首次安装未配置时，壳不再退出，而是空闲常驻；写入 `endpoints` 后看门狗检测配置漂移 → 清空失败计数 → stop/ensure → 壳 exec realm。非法配置仍立即退出；连续失败进入 error 后，修正配置（漂移）或在 Web 端重新启用都会立即重置熔断；未发生配置变更时，熔断冷却 60s 后放行一次半开试探，失败重新计时、成功即清零（2026-12-19 补），无需重启内核。
 
 **壳可省**：如果目标二进制能直接读 JSON 配置、或壳能把 config.json 转成启动参数（`realm -l listen -r remote`），壳逻辑可以内联到最小，极端情况下 `plugin` 直接就是转发 wrapper。
 
@@ -231,7 +231,7 @@ skiff plugin config com.skiff.realm endpoints '[{"listen":"0.0.0.0:10022","remot
 | 进程启动 | pre_exec 多 capset + prctl 两个 syscall（微秒级）+ 壳一次（毫秒级）；看门狗拉起实测：内核重启后 **0.21s** 进程就位 |
 | 常驻内存 | **零额外**（壳 exec 替换成 realm，无壳常驻；真机 ps 确认 supervisor 跟踪的 PID 即 realm 本体，uid=独立插件 UID 200897）|
 | 配变延迟 | 实测 **5.08s**（5s tick + stop/ensure + 壳 + exec）；中断窗口即 realm 重启间隙，TCP 由客户端自动重连 |
-| 恢复 | 看门狗自动拉起（崩溃自愈实测）+ 熔断机制（负面路径实测：缺配置 15s 内熔断；恢复通道缺口见 §4.3）|
+| 恢复 | 看门狗自动拉起（崩溃自愈实测）+ 熔断机制（负面路径实测：缺配置 15s 内熔断；60s 冷却后半开试探自动恢复，或配置漂移/重新启用立即清零，见 §4.3）|
 
 ### 4.5 生命周期
 
@@ -248,8 +248,9 @@ skiff plugin config com.skiff.realm endpoints '[{"listen":"0.0.0.0:10022","remot
 
 崩溃自愈：
   → realm 退出 → 看门狗（5s tick）发现 resident 不在跑 → ensure
-  → 连续失败 3 次进熔断（error 态），看门狗不绕过
-  → ⚠ 熔断后无恢复通道（failures 仅 spawn 成功清零），恢复语义待决策（§4.3）
+  → 连续失败 3 次进熔断（error 态），冷却窗口内看门狗不绕过
+  → 冷却 60s 到期后放行一次半开试探：成功清零恢复，失败重新计时（§4.3）
+  → 配置漂移 / Web 端重新启用立即清零失败计数
 
 禁用：
   → CLI 只写库（enabled=false）；看门狗（5s tick）发现 disabled 且仍在跑 → stop（2026-12-01 补）

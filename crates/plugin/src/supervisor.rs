@@ -163,6 +163,11 @@ struct Failure {
     blocked_until: Option<Instant>,
 }
 
+/// 连续失败达到该次数进入熔断（插件状态标 `error`）。
+const CIRCUIT_THRESHOLD: u32 = 3;
+/// 熔断冷却时间：到期后放行一次试探（半开），试探失败重新计时。
+const CIRCUIT_COOLDOWN: Duration = Duration::from_secs(60);
+
 /// 内核代管配置的漂移指纹：spawn 应用成功时记录，看门狗据此发现另一进程
 /// （CLI `plugin config set`）改了配置。只对 `exec_replace` 插件生效。
 fn config_hash(entries: &[(String, String, bool)]) -> u64 {
@@ -315,15 +320,14 @@ impl Supervisor {
         }
 
         {
+            // 冷却窗口内直接拒绝；窗口到期后放行一次试探（半开），
+            // 由下方 spawn 结果决定恢复还是重新计时——不能永久锁死。
             let failures = self.failures.lock().await;
             if let Some(f) = failures.get(&rec.id) {
                 if let Some(until) = f.blocked_until {
                     if Instant::now() < until {
                         return Err(SupervisorError::CircuitOpen(f.count));
                     }
-                }
-                if f.count >= 3 {
-                    return Err(SupervisorError::CircuitOpen(f.count));
                 }
             }
         }
@@ -353,14 +357,18 @@ impl Supervisor {
                 let backoff = match f.count {
                     1 => Duration::from_millis(500),
                     2 => Duration::from_secs(2),
-                    _ => Duration::from_secs(8),
+                    _ => CIRCUIT_COOLDOWN,
                 };
                 f.blocked_until = Some(Instant::now() + backoff);
                 let count = f.count;
                 drop(failures);
                 self.remember_config(&rec.id).await;
                 let detail = format!("拉起失败（第 {count} 次）：{e}");
-                let status = if count >= 3 { "error" } else { "degraded" };
+                let status = if count >= CIRCUIT_THRESHOLD {
+                    "error"
+                } else {
+                    "degraded"
+                };
                 let _ = self.db.set_plugin_status(&rec.id, status, &detail);
                 let _ = self
                     .db
@@ -1102,6 +1110,70 @@ mod tests {
             "成功拉起后失败计数应清零"
         );
         sup.stop(id).await;
+    }
+
+    /// 熔断冷却到期后必须放行一次试探（半开）：成功即清零恢复，
+    /// 不能在 `count >= 3` 后永久返回 CircuitOpen（此前只能重启内核解锁）。
+    #[tokio::test]
+    async fn half_open_circuit_probes_after_cooldown() {
+        let dir = tempfile::tempdir().unwrap();
+        let sup = supervisor(dir.path());
+        let r = rec("com.skiff.halfopen");
+        let attempts = Arc::new(AtomicUsize::new(0));
+
+        // 冷却窗口内：拒绝拉起，不调用 spawn。
+        sup.failures.lock().await.insert(
+            r.id.clone(),
+            Failure {
+                count: CIRCUIT_THRESHOLD,
+                blocked_until: Some(Instant::now() + Duration::from_secs(60)),
+            },
+        );
+        let probe = attempts.clone();
+        let err = sup
+            .ensure_spawned(&r, || {
+                probe.fetch_add(1, Ordering::SeqCst);
+                async { Err(SupervisorError::Spawn("不应被调用".into())) }
+            })
+            .await
+            .unwrap_err();
+        assert!(matches!(
+            err,
+            SupervisorError::CircuitOpen(CIRCUIT_THRESHOLD)
+        ));
+        assert_eq!(attempts.load(Ordering::SeqCst), 0, "冷却期内不得尝试拉起");
+
+        // 窗口到期：放行一次试探，成功后清掉失败计数。
+        sup.failures.lock().await.insert(
+            r.id.clone(),
+            Failure {
+                count: CIRCUIT_THRESHOLD,
+                blocked_until: Some(Instant::now() - Duration::from_secs(1)),
+            },
+        );
+        let probe = attempts.clone();
+        let socket = sup
+            .ensure_spawned(&r, || {
+                probe.fetch_add(1, Ordering::SeqCst);
+                async {
+                    Ok(Running::new(
+                        live_child(),
+                        sup.socket_path(&r.id),
+                        "probe".into(),
+                        Arc::new(PluginOutput::default()),
+                        Vec::new(),
+                    ))
+                }
+            })
+            .await
+            .unwrap();
+        assert_eq!(attempts.load(Ordering::SeqCst), 1, "冷却到期应放行一次试探");
+        assert_eq!(socket, sup.socket_path(&r.id));
+        assert!(
+            sup.failures.lock().await.get(&r.id).is_none(),
+            "试探成功后应清零失败计数"
+        );
+        sup.stop(&r.id).await;
     }
 
     /// 看门狗对 disabled 的常驻插件做对称收敛：disable 只写库（独立 CLI 进程

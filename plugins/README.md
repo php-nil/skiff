@@ -156,12 +156,16 @@ cargo test   --manifest-path plugins/Cargo.toml --locked
 ```sh
 # 发布私钥：离线保存，0600；CI 用 secrets.PLUGIN_SIGNING_KEY 落到临时文件
 sh plugins/pack.sh --key /path/to/skiff-signing.key \
-    [--target x86_64-unknown-linux-musl|aarch64-unknown-linux-musl] \
+    [--target x86_64-unknown-linux-musl] [--target aarch64-unknown-linux-musl] \
     [--out plugins/official]
 
 # 只要公共参数里的公钥（发布包 official/public-key.txt），不构建任何插件
 sh plugins/pack.sh --key /path/to/skiff-signing.key --pubkey-only --out <目录>
 ```
+
+`--target` 可重复：给多个交叉目标时产物会把各架构的 `bin/<arch>/plugin` 打进同一个包；
+dev 机没有正式私钥时，用 `.github/workflows/plugins-pack.yml`（`workflow_dispatch`）按
+`secrets.PLUGIN_SIGNING_KEY` 双架构出包并上传 artifact。
 
 产物在 `plugins/official/com.skiff.<x>-<ver>.wbpkg`，每个包都做过一次 `verify` 自检。
 把新包与对应源条目放进 `deploy/skiff-server/catalog/assets/official/` 与

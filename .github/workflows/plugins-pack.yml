@@ -1,0 +1,68 @@
+# 手动出包：用正式发布私钥把官方插件打成 .wbpkg（amd64 + arm64）并上传 artifact。
+#
+# 仅 workflow_dispatch。私钥只来自 secrets.PLUGIN_SIGNING_KEY，落 runner 临时目录
+# （0600）并交给 plugins/pack.sh，不进产物、不进日志。产物用于刷新
+# deploy/skiff-server/catalog/assets/official/ 与商店镜像，不替代 CI 的 pkg-chain 自检。
+name: Pack Official Plugins
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: plugins-pack
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  RUST_VERSION: "1.98.1"
+
+jobs:
+  pack:
+    name: 官方插件双架构打包（正式签名）
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - name: 走 crates.io（仓库里的 .cargo/config.toml 是给国内开发机用的镜像）
+        run: rm -f .cargo/config.toml
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cross
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: plugins-pack
+      - name: 准备插件签名私钥
+        env:
+          PLUGIN_KEY: ${{ secrets.PLUGIN_SIGNING_KEY }}
+        run: |
+          set -eu
+          if [ -z "$PLUGIN_KEY" ]; then
+            echo "::error::缺少 secrets.PLUGIN_SIGNING_KEY，无法给官方插件签名"
+            exit 1
+          fi
+          umask 077
+          printf '%s\n' "$PLUGIN_KEY" > "$RUNNER_TEMP/plugin-signing.key"
+          wc -c < "$RUNNER_TEMP/plugin-signing.key"
+      - name: 双架构打包官方插件
+        env:
+          CARGO: cross
+        run: |
+          set -eu
+          sh plugins/pack.sh --key "$RUNNER_TEMP/plugin-signing.key" \
+            --target x86_64-unknown-linux-musl \
+            --target aarch64-unknown-linux-musl \
+            --out "$RUNNER_TEMP/official"
+          ls -l "$RUNNER_TEMP/official"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: official-plugins
+          path: ${{ runner.temp }}/official/*
+          retention-days: 7
+          if-no-files-found: error
