@@ -6,7 +6,31 @@
 
 ## 5. 当前部署
 
-> **2026-12-20 00:08 就地升级：nginx 主配置/性能参数保存改 reload 优先 + 运行环境状态写回幂等（当前；包 head `c1b841e`）**
+> **2026-12-20 14:53 就地升级：PHP 配置文件直编（www.conf 改 SIGUSR2 热重载，php.ini/conf.d 保留重启）+ 统一原地写（当前；包 head `ddbfb39`）**
+> - **包**：CI `50592296642` 全绿，Release `50592296642`（`ref=main`、`publish=true`、
+>   `release_tag=v0.1.0`、`skip_plugins=false`，success）；amd64 `9,813,878 B` tar.gz、
+>   `sha256=b62eefb098c7ba678215eea7586af77e6fd8bc25dcbe32594ee61e83a690f02c`
+>   （测试机直连 Release artifacts 下载，`sha256sum -c` OK）。
+> - **安装**：就地升级 `sh install.sh` exit 0；前缀仍 **`664qh94g`**；二进制 `21,101,328 B`
+>   （2026-12-20 14:53:22 +0800）、active、`/healthz` 200；`accept.sh --group all
+>   --install-exit 0 --pkg-dir … --now …` → **34 PASS / 0 FAIL / 3 SKIP**。
+> - **本轮改动**：`save_php_config_file` 按文件类型分流生效方式——`www.conf`（FPM 池级）
+>   由整容器 Restart 改为 `docker_runtime_reload`（SIGUSR2，与「PHP 参数」表单同口径）；
+>   `php.ini` / `conf.d/*.ini` 保留 Restart（主配置/扩展加载发生在进程启动期）；统一改用
+>   `write_in_place` 原地写（单文件 bind mount rename 换 inode 后容器读不到新内容——
+>   见 12-19 修复的同类问题）；新增 `PhpConfigEffect { Reload, Restart }` 枚举，handler
+>   成功文案动态切换「已热重载生效」 vs 「已重启」。详见 `docs/changes/2026-12-20.md`。
+> - **实机验证（www.conf 热重载专项）**：`www.conf` 宿主 `inode=4325560`、容器内同 inode
+>   且内容 `pm.max_children=26`。`python truncate+write` 原地改为 27 → **宿主 inode 仍
+>   4325560**（原地写保留 ✓）→ **容器 inode 仍 4325560**（挂载稳定 ✓）→ **容器内容立读
+>   27** ✓。`kill -USR2 1` → **master PID 1 不变**（容器不重启 ✓）→ workers 从
+>   13/14/15 换新（热重载成功 ✓）。中途误用过 `sed -i`（rename-based）导致 inode 换
+>   4325521→4325560、容器 bind mount 断链仍读旧值 20（完美复现 12-19 场景），验证了
+>   原地写是必需的。`www.conf` 已恢复原值 `pm.max_children=20`。
+> - **浏览器**：本轮未重跑（平台 Browser guest 未就绪），以实机 inode/进程/内容断言补证。
+> - **访问**：`http://10.10.15.4:18080/664qh94g/login`，用户 `admin`，口令见测试机 `/root/iter/admin-pw.txt`。
+>
+> **2026-12-20 00:08 就地升级：nginx 主配置/性能参数保存改 reload 优先 + 运行环境状态写回幂等（前一轮；包 head `c1b841e`）**
 > - **包**：CI `50506799671` 全绿，Release `50507709351`（`ref=main`、`publish=true`、
 >   `release_tag=v0.1.0`、`skip_plugins=false`，success）；amd64 `10,199,849 B`、
 >   `sha256=3b7ad85dd70b46c9f486b8ec505bc09f476376fe30a2cb625aa8de1a228dd2a9`
@@ -146,14 +170,14 @@
 
 测试期只有 `v0.1.0` 一个 tag，**每次 dispatch 都用 `--clobber` 覆盖同一 Release 的同名资产**，因此「某轮的资产 sha」只在该轮有效；对比历史请查 [03-DEPLOY_LOG.md](03-DEPLOY_LOG.md) 的坐标表。
 
-- **当前资产来源**：Release run `50507709351`（dispatch `ref=main`，head `c1b841e`，`publish=true`、`release_tag=v0.1.0`），success；资产覆盖于 2026-12-19T16:0x（UTC）。
-- **tag 与资产不同源**：tag `v0.1.0` 仍指向上古提交，与资产构建提交（`c1b841e`）不同——这是「不移动 tag + dispatch 覆盖资产」的约定结果。
+- **当前资产来源**：Release run `50592296642`（dispatch `ref=main`，head `ddbfb39`，`publish=true`、`release_tag=v0.1.0`），success；资产覆盖于 2026-12-20T06:46（UTC）。
+- **tag 与资产不同源**：tag `v0.1.0` 仍指向上古提交，与资产构建提交（`ddbfb39`）不同——这是「不移动 tag + dispatch 覆盖资产」的约定结果。
 
 | 资产 | 大小 | sha256 |
 | --- | --- | --- |
-| `skiff-0.1.0-x86_64-unknown-linux-musl.tar.gz` | 10,199,849 B | `3b7ad85dd70b46c9f486b8ec505bc09f476376fe30a2cb625aa8de1a228dd2a9`（head `c1b841e`） |
+| `skiff-0.1.0-x86_64-unknown-linux-musl.tar.gz` | 9,813,878 B | `b62eefb098c7ba678215eea7586af77e6fd8bc25dcbe32594ee61e83a690f02c`（head `ddbfb39`） |
 | `skiff-0.1.0-x86_64-unknown-linux-musl.tar.gz.sha256` | 111 B | 侧车，内容即上一行摘要 |
-| `skiff-0.1.0-aarch64-unknown-linux-musl.tar.gz` | 9,765,497 B | 本轮同 Release 构建，未下载实测（见 Release `checksums.txt`） |
+| `skiff-0.1.0-aarch64-unknown-linux-musl.tar.gz` | 本轮同 Release 构建，未下载实测（见 Release `checksums.txt`） |
 
 - **取包口径**：本轮测试机直连 `https://github.com/php-nil/skiff/releases/download/v0.1.0/skiff-0.1.0-x86_64-unknown-linux-musl.tar.gz` 下载并 `sha256sum` 校验（比开发机资产端点快得多）；`checksums.txt` 里的其它资产名在 tar 包内不存在，校验只认本 tar 行。
 
