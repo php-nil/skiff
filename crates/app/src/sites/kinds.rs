@@ -277,6 +277,18 @@ pub struct PhpConfigFile {
     pub note: String,
     /// 保存时的容器校验警告（原文）。`PHP Warning` 不阻止保存，但要在界面回显。
     pub warnings: Vec<String>,
+    /// 保存后让配置生效的动作。`www.conf`（FPM 池）走 SIGUSR2 热重载，其他
+    /// （php.ini / conf.d 扩展）走整容器重启。
+    pub effect: PhpConfigEffect,
+}
+
+/// PHP 配置文件保存后的生效方式。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PhpConfigEffect {
+    /// 热重载：向 FPM master 发 SIGUSR2，worker 重建，容器不重启、无中断。
+    Reload,
+    /// 整容器重启：主配置与扩展加载发生在进程启动期，reload 无法刷新。
+    Restart,
 }
 
 /// 配置文件正文（打开编辑器时返回）。

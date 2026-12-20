@@ -421,7 +421,11 @@ pub async fn runtime_config_file_save(
     .await
     .map_err(AppError::from)
     .map_err(ApiError)?;
-    let mut message = format!("{} 已保存，PHP-FPM 已重启", file.label);
+    let effect_word = match file.effect {
+        skiff_app::sites::PhpConfigEffect::Reload => "PHP-FPM 已热重载生效",
+        skiff_app::sites::PhpConfigEffect::Restart => "PHP-FPM 已重启",
+    };
+    let mut message = format!("{} 已保存，{}", file.label, effect_word);
     if !file.warnings.is_empty() {
         message.push_str("；校验警告（不影响本次保存）：");
         message.push_str(&file.warnings.join("；"));

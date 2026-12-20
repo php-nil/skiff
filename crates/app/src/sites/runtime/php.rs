@@ -6,6 +6,8 @@ use std::path::{Path, PathBuf};
 use super::*;
 use crate::AppState;
 
+use crate::sites::kinds::PhpConfigEffect;
+
 impl AppState {
     pub fn php_config_mounts_current(&self, id: &str) -> Result<bool, SiteError> {
         let rt = self.php_runtime(id)?;
@@ -30,6 +32,7 @@ impl AppState {
                     "PHP 主配置；页面「PHP 参数」中的 memory_limit 等四项写在 FPM 池，优先级更高。"
                         .into(),
                 warnings: Vec::new(),
+                effect: PhpConfigEffect::Restart,
             },
             PhpConfigFile {
                 key: "www.conf".into(),
@@ -44,6 +47,7 @@ impl AppState {
                 note: "FPM 进程/监听配置；「PHP 参数」保存时会重写本文件（表单字段为权威）。"
                     .into(),
                 warnings: Vec::new(),
+                effect: PhpConfigEffect::Reload,
             },
         ];
         let confd = s.runtime_php_confd(&rt.kind, &rt.name);
@@ -62,6 +66,7 @@ impl AppState {
                     editable: true,
                     note: "宿主托管的扩展 ini，PHP 启动时在镜像 conf.d 之后扫描。".into(),
                     warnings: Vec::new(),
+                    effect: PhpConfigEffect::Restart,
                 });
             }
         }
@@ -190,38 +195,65 @@ impl AppState {
             }));
         }
         let warnings = php_validation_warnings(&out);
+
+        // --- 保存正文：原地写（所有 PHP 配置文件都是单文件或目录 bind mount，
+        // 原地写保留宿主 inode，避免容器重启/热重载时读不到最新内容）。
         let original = std::fs::read(&path).ok();
         self.admin_fs()
-            .write(actor, &path.display().to_string(), content)
+            .write_in_place(actor, &path.display().to_string(), content)
             .map_err(|e| SiteError::Internal(format!("写入 {key} 失败：{e}")))?;
-        // 重启后必须复核容器仍在 running：Docker restart 返回成功不代表 FPM
-        // 没被坏配置带崩（与 nginx 主配置保存同一条静默路径）。
-        let problem = match self.docker_runtime_action(&container, Verb::Restart).await {
-            Err(e) => Some(format!("{e}")),
-            Ok(()) => {
-                tokio::time::sleep(std::time::Duration::from_millis(800)).await;
-                match self.docker().list_containers().await {
-                    Ok(rows)
-                        if rows
-                            .iter()
-                            .any(|c| c.name == container && c.state == "running") =>
-                    {
-                        None
+
+        // --- 按文件类型选择生效方式：
+        // - www.conf → SIGUSR2 热重载（FPM 池级配置，master 重读 worker 重建，
+        //   容器不重启、站点无 3.2s 503 窗口）
+        // - php.ini / conf.d/*.ini → 整容器重启（PHP 主配置与扩展加载发生在
+        //   进程启动期，reload 无法刷新）
+        let effect = match key {
+            "www.conf" => PhpConfigEffect::Reload,
+            _ => PhpConfigEffect::Restart,
+        };
+
+        let problem = match effect {
+            PhpConfigEffect::Reload => {
+                // docker_runtime_reload：容器未运行时跳过（reload 对停着的容器
+                // 没意义，新配置已落盘留待下次启动生效），返回 Ok。
+                match self.docker_runtime_reload(&container).await {
+                    Ok(()) => None,
+                    Err(e) => Some(e.to_string()),
+                }
+            }
+            PhpConfigEffect::Restart => {
+                // 重启后必须复核容器仍在 running：Docker restart 返回成功不代表
+                // FPM 没被坏配置带崩（与 nginx 主配置保存同一条静默路径）。
+                match self.docker_runtime_action(&container, Verb::Restart).await {
+                    Err(e) => Some(format!("{e}")),
+                    Ok(()) => {
+                        tokio::time::sleep(std::time::Duration::from_millis(800)).await;
+                        match self.docker().list_containers().await {
+                            Ok(rows)
+                                if rows
+                                    .iter()
+                                    .any(|c| c.name == container && c.state == "running") =>
+                            {
+                                None
+                            }
+                            Ok(_) => Some(
+                                "容器重启后未保持 running（配置可能导致 FPM 启动失败）".to_string(),
+                            ),
+                            Err(e) => Some(format!("重启后核对容器状态失败：{e}")),
+                        }
                     }
-                    Ok(_) => {
-                        Some("容器重启后未保持 running（配置可能导致 FPM 启动失败）".to_string())
-                    }
-                    Err(e) => Some(format!("重启后核对容器状态失败：{e}")),
                 }
             }
         };
+
         if let Some(reason) = problem {
             match &original {
                 Some(bytes) if !bytes.is_empty() => {
                     if let Ok(text) = std::str::from_utf8(bytes) {
                         if let Err(we) =
                             self.admin_fs()
-                                .write(actor, &path.display().to_string(), text)
+                                .write_in_place(actor, &path.display().to_string(), text)
                         {
                             tracing::error!(path = %path.display(), error = %we, "回滚站点配置写入失败");
                         }
@@ -233,16 +265,22 @@ impl AppState {
                     }
                 }
             }
-            if let Err(e) = self.docker_runtime_action(&container, Verb::Restart).await {
-                tracing::error!(error = %e, runtime = %container, "回滚 PHP 配置后重启运行环境失败");
+            // Reload 失败只回滚文件内容，不做自动 restart 兜底——
+            // 与 edit.rs::save_php_runtime_config 同一条口径：避免用户以为热重载
+            // 却出现隐性停机。Restart 失败仍兜底重启一次容器拉起服务。
+            if matches!(effect, PhpConfigEffect::Restart) {
+                if let Err(e) = self.docker_runtime_action(&container, Verb::Restart).await {
+                    tracing::error!(error = %e, runtime = %container, "回滚 PHP 配置后重启运行环境失败");
+                }
             }
             return Err(SiteError::Unavailable(format!(
-                "保存后重启 PHP-FPM 失败，已回滚 {key}：{reason}"
+                "保存后 PHP-FPM 生效失败，已回滚 {key}：{reason}"
             )));
         }
         Ok(PhpConfigFile {
             exists: true,
             warnings,
+            effect,
             ..meta
         })
     }
@@ -368,6 +406,10 @@ impl AppState {
                 )
             }
         };
+        let effect = match key {
+            "www.conf" => PhpConfigEffect::Reload,
+            _ => PhpConfigEffect::Restart,
+        };
         Ok((
             path.clone(),
             PhpConfigFile {
@@ -379,6 +421,7 @@ impl AppState {
                 editable: true,
                 note: note.to_string(),
                 warnings: Vec::new(),
+                effect,
             },
         ))
     }
