@@ -2563,7 +2563,7 @@
     }
     runtime.openLayer(
       { title: 'RPC · ' + method, preset: 'sm', body: layer },
-      { scope: runtime.deriveScope({}, null) }
+      { scope: runtime.deriveScope({}, null), node: { path: routePath(), type: 'plugin-rpc' } }
     );
   }
 

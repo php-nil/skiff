@@ -1880,3 +1880,11 @@ fn budding_boot_runtime_version_sources() {
         assert!(js.contains(needle), "运行环境版本来源缺失：{needle}");
     }
 }
+
+/// budding 1.9.x 的 `openLayer` 会读 `context.node.path` 并从 `context.scope`
+/// 派生图层作用域；只传 `scope` 会在点击插件探针（testkit inspect）时抛异常。
+#[test]
+fn budding_boot_rpc_result_layer_has_node_path() {
+    let js = include_str!("../../static/budding/budding-boot.js");
+    assert!(js.contains("node: { path: routePath(), type: 'plugin-rpc' }"));
+}

@@ -152,7 +152,9 @@ pub const BUDDING_ICONS_VERSION: &str = "1.9.11";
 ///   入口（`skiffPluginUpload`），确认页按 `from` 区分商店安装与本地上传。
 /// v73：上游 budding 升 1.9.6（新增 markdown Pack 与 `markdown` 组件）；
 ///   壳侧 `PACK_TYPES` 补注册 `markdown`（`types: ['markdown']`），按类型懒加载。
-pub const SHELL_VERSION: &str = "73";
+/// v74：上游 budding 升 1.9.11（本地行/候选项迁 `data.items`，1.9.11 移除 `loop`/`service`）；
+///   `showRpcResult` 的 `openLayer` 补全 `{ scope, node }` 上下文（缺失 `node.path` 会抛异常）。
+pub const SHELL_VERSION: &str = "74";
 
 /// 稳定别名 → 版本化真实文件名：别名不复制第二份字节，只做映射（SDUI D11）。
 fn resolve_alias(rel: &str) -> String {
