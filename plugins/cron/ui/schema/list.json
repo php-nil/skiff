@@ -81,11 +81,11 @@
                               },
                               {
                                 "type": "select",
+                                "data": { "items": "{{data.targets.target_options}}" },
                                 "props": {
                                   "name": "target_plugin",
                                   "label": "目标插件",
-                                  "defaultValue": "{{data.detail.target_default}}",
-                                  "items": "{{data.targets.target_options}}"
+                                  "defaultValue": "{{data.detail.target_default}}"
                                 }
                               },
                               {
@@ -169,14 +169,14 @@
                               },
                               {
                                 "type": "select",
+                                "data": { "items": [
+                                    { "title": "跳过重叠", "value": "skip" },
+                                    { "title": "排队一次", "value": "queue_one" }
+                                  ] },
                                 "props": {
                                   "name": "concurrency",
                                   "label": "并发策略",
-                                  "defaultValue": "skip",
-                                  "items": [
-                                    { "title": "跳过重叠", "value": "skip" },
-                                    { "title": "排队一次", "value": "queue_one" }
-                                  ]
+                                  "defaultValue": "skip"
                                 }
                               },
                               {
@@ -209,8 +209,8 @@
           "body": [
             {
               "type": "table",
+              "data": { "items": "{{data.jobs.jobs}}" },
               "props": {
-                "items": "{{data.jobs.jobs}}",
                 "rowKey": "id",
                 "pagination": true,
                 "perPage": 20,
@@ -335,11 +335,11 @@
                 },
                 {
                   "type": "select",
+                  "data": { "items": "{{data.targets.target_options}}" },
                   "props": {
                     "name": "target_plugin",
                     "label": "目标插件",
-                    "defaultValue": "{{data.detail.target_default}}",
-                    "items": "{{data.targets.target_options}}"
+                    "defaultValue": "{{data.detail.target_default}}"
                   }
                 },
                 {
@@ -423,14 +423,14 @@
                 },
                 {
                   "type": "select",
+                  "data": { "items": [
+                      { "title": "跳过重叠", "value": "skip" },
+                      { "title": "排队一次", "value": "queue_one" }
+                    ] },
                   "props": {
                     "name": "concurrency",
                     "label": "并发策略",
-                    "defaultValue": "skip",
-                    "items": [
-                      { "title": "跳过重叠", "value": "skip" },
-                      { "title": "排队一次", "value": "queue_one" }
-                    ]
+                    "defaultValue": "skip"
                   }
                 },
                 {

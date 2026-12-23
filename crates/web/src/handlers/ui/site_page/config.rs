@@ -24,15 +24,15 @@ pub fn section(data: &SiteDetailData) -> Vec<Value> {
         if is_php {
             fields.push(json!({
                 "type": "select",
+                "data": { "items": [
+                    { "title": "无（默认）", "value": "none" },
+                    { "title": "WordPress", "value": "wordpress" },
+                    { "title": "Laravel", "value": "laravel" },
+                    { "title": "ThinkPHP", "value": "thinkphp" }
+                ] },
                 "props": {
                     "name": "rewrite",
                     "label": "伪静态",
-                    "items": [
-                        { "title": "无（默认）", "value": "none" },
-                        { "title": "WordPress", "value": "wordpress" },
-                        { "title": "Laravel", "value": "laravel" },
-                        { "title": "ThinkPHP", "value": "thinkphp" }
-                    ],
                     "defaultValue": rewrite
                 }
             }));

@@ -120,7 +120,8 @@ fn create_dialog(catalog: &Value) -> Value {
     // 拉不到时回退内置副本（PHP）或目录大版本——清单少几版必须能解释，不能静默。
     let mut fields = vec![json!({
         "type": "select",
-        "props": { "name": "kind", "label": "类型", "items": kinds }
+        "data": { "items": kinds },
+        "props": { "name": "kind", "label": "类型" }
     })];
     let mut initial = serde_json::Map::new();
     initial.insert("kind".into(), json!(default_kind));
@@ -143,10 +144,10 @@ fn create_dialog(catalog: &Value) -> Value {
         fields.push(json!({
             "type": "select",
             "visibleOn": format!("${{kind === '{key}'}}"),
+            "data": { "items": versions.items },
             "props": {
                 "name": format!("version_{key}"),
                 "label": format!("版本（{label}）"),
-                "items": versions.items,
                 "hint": format!(
                     "{}。清单里没有的版本，填下方「自定义版本」。",
                     versions.note
@@ -169,11 +170,11 @@ fn create_dialog(catalog: &Value) -> Value {
     ));
     fields.push(json!({
         "type": "select",
+        "data": { "items": mirrors },
         "props": {
             "name": "apk_mirror",
             "label": "软件包源（仅 PHP 生效）",
-            "hint": "自动 = 安装时在容器内实测各源吞吐后择快；选错源会让装扩展直接失败（不只是慢）。",
-            "items": mirrors
+            "hint": "自动 = 安装时在容器内实测各源吞吐后择快；选错源会让装扩展直接失败（不只是慢）。"
         }
     }));
     initial.insert("apk_mirror".into(), json!(default_mirror));
@@ -837,7 +838,7 @@ mod tests {
         let field = find(&list, "version_php");
         assert_eq!(field["type"], "select");
         assert_eq!(field["visibleOn"], "${kind === 'php'}");
-        let items = field["props"]["items"].as_array().expect("必须有选项");
+        let items = field["data"]["items"].as_array().expect("必须有选项");
         assert_eq!(items.len(), 3);
         assert_eq!(items[0]["value"], "8.5.13");
         assert!(
@@ -858,7 +859,7 @@ mod tests {
         let node = find(&list, "version_node");
         assert_eq!(node["type"], "select");
         assert_eq!(node["visibleOn"], "${kind === 'node'}");
-        let values: Vec<&str> = node["props"]["items"]
+        let values: Vec<&str> = node["data"]["items"]
             .as_array()
             .expect("node 必须有选项")
             .iter()
@@ -868,7 +869,7 @@ mod tests {
 
         let rust = find(&list, "version_rust");
         assert_eq!(rust["visibleOn"], "${kind === 'rust'}");
-        let values: Vec<&str> = rust["props"]["items"]
+        let values: Vec<&str> = rust["data"]["items"]
             .as_array()
             .expect("rust 必须有选项")
             .iter()
@@ -902,7 +903,7 @@ mod tests {
     fn empty_index_falls_back_to_catalog_versions() {
         let cat = catalog(&[], "", "", true);
         let list = dialog_fields(&cat);
-        let items = find(&list, "version_php")["props"]["items"]
+        let items = find(&list, "version_php")["data"]["items"]
             .as_array()
             .expect("回退也要有选项")
             .clone();
@@ -951,7 +952,7 @@ mod tests {
         let mut cat = catalog(&["8.5.13", "8.4.28", "8.3.37"], "registry", "", false);
         cat["version_indexes"]["php"]["eol"] = json!(["8.3.37"]);
         let list = dialog_fields(&cat);
-        let items = find(&list, "version_php")["props"]["items"]
+        let items = find(&list, "version_php")["data"]["items"]
             .as_array()
             .expect("必须有选项")
             .clone();

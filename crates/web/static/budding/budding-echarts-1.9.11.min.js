@@ -24540,16 +24540,18 @@ function eM(e, t, n) {
 	return i;
 }
 function tM(e) {
-	if (Array.isArray(e)) return e.map((e) => tM(e) ?? null);
-	if (typeof e == "object" && e) {
-		let t = {};
-		for (let [n, r] of Object.entries(e)) {
-			let e = tM(r);
-			e !== void 0 && (t[n] = e);
+	if (typeof e != "function") {
+		if (Array.isArray(e)) return e.map((e) => tM(e) ?? null);
+		if (typeof e == "object" && e) {
+			let t = {};
+			for (let [n, r] of Object.entries(e)) {
+				let e = tM(r);
+				e !== void 0 && (t[n] = e);
+			}
+			return t;
 		}
-		return t;
+		return e;
 	}
-	return e;
 }
 function nM(e, t, n) {
 	if (n == null) return;
@@ -24561,7 +24563,7 @@ function rM(e) {
 	let t = e.dataset;
 	return t == null || (Array.isArray(t) ? t : [t]).every((e) => typeof e != "object" || !e || e.source !== void 0);
 }
-// packages/echarts/src/payload.ts
+// packages/packs/echarts/src/payload.ts
 var iM = [
 	"componentType",
 	"seriesType",
@@ -24584,7 +24586,7 @@ function aM(e) {
 	for (let e of iM) e in t && (n[e] = t[e]);
 	return n;
 }
-// packages/echarts/src/theme.ts
+// packages/packs/echarts/src/theme.ts
 function oM(e) {
 	let t = e ?? null;
 	for (; t;) {
@@ -24677,7 +24679,7 @@ function pM(e) {
 		timeAxis: t
 	};
 }
-// packages/echarts/src/Chart.vue?vue&type=script&setup=true&lang.ts
+// packages/packs/echarts/src/Chart.vue?vue&type=script&setup=true&lang.ts
 var mM = ["aria-label", "aria-describedby"], hM = {
 	key: 0,
 	class: "bud-chart-empty"
@@ -24847,7 +24849,7 @@ var mM = ["aria-label", "aria-describedby"], hM = {
 				"aria-describedby": se.value
 			}, null, 8, mM), [[y, !d.value && !l.value]]), d.value || l.value ? (te(), E("div", hM, [d.value && !l.value ? ne(e.$slots, "empty", {}, () => [O(S(M.value), 1)], !0, 0) : (te(), E(C, { key: 1 }, [O(S(l.value ? oe.value : M.value), 1)], 64))])) : T("", !0)], 4));
 		}
-	}), [["__scopeId", "data-v-6850e504"]]),
+	}), [["__scopeId", "data-v-9ba9b861"]]),
 	slots: [{
 		name: "empty",
 		shape: "single",
@@ -24896,4 +24898,4 @@ var mM = ["aria-label", "aria-describedby"], hM = {
 })];
 export { Jj as loadECharts, Yj as registerChartTheme, gM as renderers, d as runtimeId };
 
-;(function(){if(typeof document==='undefined')return;var id='budding-pack-echarts';if(document.querySelector('style[data-budding-pack="'+id+'"]'))return;var style=document.createElement('style');style.dataset.buddingPack=id;style.textContent=".bud-chart[data-v-6850e504]{width:100%;position:relative}.bud-chart-canvas[data-v-6850e504]{width:100%;height:100%}.bud-chart-empty[data-v-6850e504]{width:100%;height:100%;color:rgba(var(--v-theme-on-surface,17, 24, 39), .6);background:rgba(var(--v-theme-on-surface,17, 24, 39), .03);border:1px dashed rgba(var(--v-theme-on-surface,17, 24, 39), .18);border-radius:8px;justify-content:center;align-items:center;font-size:14px;display:flex}\n/*$vite$:1*/";document.head.appendChild(style)})();
+;(function(){if(typeof document==='undefined')return;var id='budding-pack-echarts';if(document.querySelector('style[data-budding-pack="'+id+'"]'))return;var style=document.createElement('style');style.dataset.buddingPack=id;style.textContent=".bud-chart[data-v-9ba9b861]{width:100%;position:relative}.bud-chart-canvas[data-v-9ba9b861]{width:100%;height:100%}.bud-chart-empty[data-v-9ba9b861]{width:100%;height:100%;color:rgba(var(--v-theme-on-surface,17, 24, 39), .6);background:rgba(var(--v-theme-on-surface,17, 24, 39), .03);border:1px dashed rgba(var(--v-theme-on-surface,17, 24, 39), .18);border-radius:8px;justify-content:center;align-items:center;font-size:14px;display:flex}\n/*$vite$:1*/";document.head.appendChild(style)})();

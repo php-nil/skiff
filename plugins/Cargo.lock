@@ -834,7 +834,7 @@ dependencies = [
 
 [[package]]
 name = "skiff-plugin-cron"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "chrono",
  "serde_json",
@@ -845,7 +845,7 @@ dependencies = [
 
 [[package]]
 name = "skiff-plugin-firewall"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "serde_json",
  "skiff-plugin-common",
@@ -854,7 +854,7 @@ dependencies = [
 
 [[package]]
 name = "skiff-plugin-ftp"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "serde_json",
  "skiff-plugin-common",
@@ -863,7 +863,7 @@ dependencies = [
 
 [[package]]
 name = "skiff-plugin-guard"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "serde_json",
  "skiff-plugin-common",
@@ -872,7 +872,7 @@ dependencies = [
 
 [[package]]
 name = "skiff-plugin-monitor"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "serde_json",
  "skiff-plugin-common",
@@ -881,14 +881,14 @@ dependencies = [
 
 [[package]]
 name = "skiff-plugin-realm"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "skiff-plugin-sources"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "serde_json",
  "skiff-plugin-common",
@@ -898,7 +898,7 @@ dependencies = [
 
 [[package]]
 name = "skiff-plugin-testkit"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "serde_json",
  "skiff-sdk",

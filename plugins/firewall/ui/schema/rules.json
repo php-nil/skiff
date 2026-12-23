@@ -94,15 +94,15 @@
                               },
                               {
                                 "type": "select",
-                                "props": {
-                                  "name": "protocol",
-                                  "label": "协议",
-                                  "defaultValue": "tcp",
-                                  "items": [
+                                "data": { "items": [
                                     { "title": "TCP", "value": "tcp" },
                                     { "title": "UDP", "value": "udp" },
                                     { "title": "TCP + UDP", "value": "both" }
-                                  ]
+                                  ] },
+                                "props": {
+                                  "name": "protocol",
+                                  "label": "协议",
+                                  "defaultValue": "tcp"
                                 }
                               }
                             ]
@@ -152,27 +152,27 @@
                             "body": [
                               {
                                 "type": "select",
+                                "data": { "items": [
+                                    { "title": "放行", "value": "accept" },
+                                    { "title": "拦截", "value": "drop" }
+                                  ] },
                                 "props": {
                                   "name": "action",
                                   "label": "动作",
-                                  "defaultValue": "accept",
-                                  "items": [
-                                    { "title": "放行", "value": "accept" },
-                                    { "title": "拦截", "value": "drop" }
-                                  ]
+                                  "defaultValue": "accept"
                                 }
                               },
                               {
                                 "type": "select",
-                                "props": {
-                                  "name": "protocol",
-                                  "label": "协议",
-                                  "defaultValue": "tcp",
-                                  "items": [
+                                "data": { "items": [
                                     { "title": "TCP", "value": "tcp" },
                                     { "title": "UDP", "value": "udp" },
                                     { "title": "全部", "value": "all" }
-                                  ]
+                                  ] },
+                                "props": {
+                                  "name": "protocol",
+                                  "label": "协议",
+                                  "defaultValue": "tcp"
                                 }
                               },
                               {
@@ -220,8 +220,8 @@
           "body": [
             {
               "type": "table",
+              "data": { "items": "{{data.rules.items}}" },
               "props": {
-                "items": "{{data.rules.items}}",
                 "rowKey": "id",
                 "pagination": true,
                 "perPage": 50,

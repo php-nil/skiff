@@ -24,15 +24,17 @@ const CACHE_NO_CACHE: &str = "no-cache";
 /// 入库的 budding 产物版本：文件名与 `crates/web/static/budding/budding-<ver>.min.*` 一致，
 /// 壳页引用与别名映射共用这一个来源（升级时只改这里）。
 ///
-/// 上游 2026-12-18 发布 1.9.6：主包 1,141,340 B、CSS 604,324 B，图标子集 4,753 B /
-/// woff2 4,048 B。新增 `markdown` 组件（独立 `@budding/markdown` 按需包）与
-/// `fragment` 组件（1.9.5）；`service` 自 1.9.5 起弃用（仅负责动态 Schema，取数用
-/// 节点级 `source`）；沿用 1.9.1 的官方 Pack 身份导出与内联 `packs` 类型路由。
-/// 分包从 `packs/*.mjs` 复制并改名为 `.min.js`（ESM，含 1.9.6 新增的 markdown）。
-pub const BUDDING_VERSION: &str = "1.9.6";
+/// 上游 2026-12-23 发布 1.9.11：主包 1,191,991 B、CSS 614,698 B，图标子集 4,867 B /
+/// woff2 4,108 B。1.9.7 起本地列表 / 候选选项由 `props.items` 迁入节点数据域
+/// `data.items` / `dataExp.items`（宿主与插件 Schema 同步迁移）；1.9.7 新增
+/// `tree-view`、`transfer`、`menu` 动作与 `ARRAY_PLUCK`；1.9.9 新增 `bytes` / `ago`
+/// 过滤器并调整 HTTP 非 2xx 错误文案；1.9.10 支持 `assetVersion` 自动附加 `?v=`；
+/// 1.9.11 移除已废弃的 `loop` 与 `service` 组件。
+/// 分包从 `packs/*.mjs` 复制并改名为 `.min.js`（ESM，含 markdown）。
+pub const BUDDING_VERSION: &str = "1.9.11";
 
 /// 入库的包内图标字体版本（`budding-icons-<ver>.min.css` / `.woff2`）。
-pub const BUDDING_ICONS_VERSION: &str = "1.9.6";
+pub const BUDDING_ICONS_VERSION: &str = "1.9.11";
 
 /// 壳页自有资产（`skiff-shell.css` / `budding-boot.js` / `form-enter-submit.js`）的缓存版本。
 ///

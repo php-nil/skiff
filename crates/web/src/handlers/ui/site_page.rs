@@ -86,13 +86,13 @@ pub fn sites_page_schema(
     let row_url = format!("{prefix}/sites/${{id}}");
     let mut table = json!({
         "type": "table",
+        "data": { "items": [] },
         "source": {
             "url": format!("{}/sites", kit::API_BASE),
             "params": {},
             "dataPath": "data"
         },
         "props": {
-            "items": [],
             "columns": [
                 { "key": "domain", "label": "域名" },
                 { "key": "type_label", "label": "类型", "width": 110 },
@@ -152,14 +152,14 @@ pub fn sites_page_schema(
             fields: vec![
                 json!({
                     "type": "select",
+                    "data": { "items": [
+                        { "title": "启动", "value": "start" },
+                        { "title": "停止", "value": "stop" }
+                    ] },
                     "props": {
                         "name": "action",
                         "label": "操作",
-                        "defaultValue": "start",
-                        "items": [
-                            { "title": "启动", "value": "start" },
-                            { "title": "停止", "value": "stop" }
-                        ]
+                        "defaultValue": "start"
                     }
                 }),
                 json!({
@@ -211,24 +211,24 @@ pub(super) fn site_create_fields(runtime_items: Vec<Value>) -> Vec<Value> {
     vec![
         json!({
             "type": "select",
+            "data": { "items": [
+                { "title": "运行环境（PHP / Node）", "value": "runtime" },
+                { "title": "静态站点", "value": "static" },
+                { "title": "反向代理", "value": "proxy" }
+            ] },
             "props": {
                 "name": "site_type",
-                "label": "站点类型",
-                "items": [
-                    { "title": "运行环境（PHP / Node）", "value": "runtime" },
-                    { "title": "静态站点", "value": "static" },
-                    { "title": "反向代理", "value": "proxy" }
-                ]
+                "label": "站点类型"
             }
         }),
         kit::required_input("domain", "域名（必填）", "请输入域名"),
         kit::text_input("root_dir", "站点目录（可留空，由系统生成）"),
         json!({
             "type": "select",
+            "data": { "items": runtime_items },
             "props": {
                 "name": "runtime_id",
-                "label": "运行环境（runtime 类型必选）",
-                "items": runtime_items
+                "label": "运行环境（runtime 类型必选）"
             }
         }),
         kit::text_input(

@@ -25,11 +25,7 @@
           "body": [
             {
               "type": "table",
-              "props": {
-                "rowKey": "check",
-                "pagination": false,
-                "density": "compact",
-                "items": [
+              "data": { "items": [
                   {
                     "check": "ping",
                     "expect": "成功",
@@ -65,7 +61,11 @@
                     "expect": "视安装",
                     "why": "目标已装且授予 plugin: 才成功，否则是预期失败"
                   }
-                ],
+                ] },
+              "props": {
+                "rowKey": "check",
+                "pagination": false,
+                "density": "compact",
                 "columns": [
                   { "key": "check", "label": "检查项" },
                   { "key": "expect", "label": "预期" },

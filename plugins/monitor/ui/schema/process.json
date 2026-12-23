@@ -51,8 +51,8 @@
           "body": [
             {
               "type": "table",
+              "data": { "items": "{{data.processes.items}}" },
               "props": {
-                "items": "{{data.processes.items}}",
                 "rowKey": "pid",
                 "pagination": true,
                 "perPage": 50,

@@ -10,7 +10,7 @@
 # 只读展示。`scheduler:admin` 只授予这个内核指定 UI，用于看全量任务。
 id = "com.skiff.cron"
 name = "计划任务"
-version = "0.1.1"
+version = "0.1.2"
 # 占位：打包时由 `skiff-plugin stamp --key <发布私钥>` 回填。
 key_id = "0000000000000000000000000000000000000000000000000000000000000000"
 api = "1.3"

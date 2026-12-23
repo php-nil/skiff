@@ -736,7 +736,7 @@ fn build_logs(query: &Value, body: &mut Vec<Value>) -> (Value, Value) {
             "content": { "body": [
                 {
                     "type": "each",
-                    "props": { "items": "${status_counts}" },
+                    "dataExp": { "items": "${status_counts}" },
                     "body": [
                         { "type": "chip", "props": { "text": "${item.label} × ${item.count}", "variant": "tonal", "size": "small" } }
                     ]
@@ -1128,7 +1128,7 @@ mod tests {
             .iter()
             .find(|n| n["type"] == "table")
             .expect("进度卡必须给出步骤表");
-        assert_eq!(table["props"]["items"], json!("${steps}"));
+        assert_eq!(table["dataExp"]["items"], json!("${steps}"));
         assert!(
             table.get("source").is_none(),
             "步骤表就地渲染，不再单独请求远端接口"
@@ -1194,7 +1194,7 @@ mod tests {
             .iter()
             .find(|n| n["type"] == "table")
             .expect("失败态也要给出步骤表");
-        assert_eq!(table["props"]["items"][0]["state"], json!("failed"));
+        assert_eq!(table["data"]["items"][0]["state"], json!("failed"));
         assert!(
             table.get("source").is_none(),
             "失败态步骤表直接使用快照，不再轮询或请求远端接口"

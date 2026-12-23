@@ -55,8 +55,8 @@
           "body": [
             {
               "type": "table",
+              "data": { "items": "{{data.history.rows}}" },
               "props": {
-                "items": "{{data.history.rows}}",
                 "rowKey": "t",
                 "pagination": false,
                 "density": "compact",

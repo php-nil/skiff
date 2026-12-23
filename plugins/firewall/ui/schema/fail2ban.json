@@ -162,15 +162,15 @@
                 },
                 {
                   "type": "select",
-                  "props": {
-                    "name": "backend",
-                    "label": "backend",
-                    "defaultValue": "systemd",
-                    "items": [
+                  "data": { "items": [
                       { "title": "systemd", "value": "systemd" },
                       { "title": "auto", "value": "auto" },
                       { "title": "polling", "value": "polling" }
-                    ]
+                    ] },
+                  "props": {
+                    "name": "backend",
+                    "label": "backend",
+                    "defaultValue": "systemd"
                   }
                 },
                 {
@@ -254,8 +254,8 @@
           "body": [
             {
               "type": "table",
+              "data": { "items": "{{data.status.jail_rows}}" },
               "props": {
-                "items": "{{data.status.jail_rows}}",
                 "rowKey": "name",
                 "pagination": false,
                 "density": "compact",
@@ -325,8 +325,8 @@
             },
             {
               "type": "table",
+              "data": { "items": "{{data.banned.items}}" },
               "props": {
-                "items": "{{data.banned.items}}",
                 "rowKey": "ip",
                 "pagination": true,
                 "perPage": 50,

@@ -28,8 +28,8 @@
             },
             {
               "type": "table",
+              "data": { "items": "{{data.status.apk_rows}}" },
               "props": {
-                "items": "{{data.status.apk_rows}}",
                 "rowKey": "base",
                 "density": "compact",
                 "emptyText": "没有候选源",
@@ -149,8 +149,8 @@
             },
             {
               "type": "table",
+              "data": { "items": "{{data.status.reg_rows}}" },
               "props": {
-                "items": "{{data.status.reg_rows}}",
                 "rowKey": "base",
                 "density": "compact",
                 "emptyText": "没有候选源",

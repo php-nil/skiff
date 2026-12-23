@@ -74,14 +74,14 @@ pub fn section(data: &SiteDetailData) -> Vec<Value> {
                 vec![
                     json!({
                         "type": "select",
+                        "data": { "items": [
+                            { "title": "每天", "value": "daily" },
+                            { "title": "每周一", "value": "weekly" },
+                            { "title": "每月 1 日", "value": "monthly" }
+                        ] },
                         "props": {
                             "name": "interval",
                             "label": "备份间隔",
-                            "items": [
-                                { "title": "每天", "value": "daily" },
-                                { "title": "每周一", "value": "weekly" },
-                                { "title": "每月 1 日", "value": "monthly" }
-                            ],
                             "defaultValue": interval
                         }
                     }),

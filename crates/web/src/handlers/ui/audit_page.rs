@@ -212,7 +212,7 @@ mod tests {
     #[test]
     fn rows_carry_server_side_time_label() {
         let schema = audit_page_schema(&[item(7)], "", None, false, None, "/p");
-        let row = &schema["body"][1]["props"]["items"][0];
+        let row = &schema["body"][1]["data"]["items"][0];
         assert_eq!(row["ts_label"], "2026-11-22 08:00:00");
         assert_eq!(row["category_label"], "站点");
         assert_eq!(row["key"], "7");

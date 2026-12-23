@@ -9,7 +9,7 @@
 # 不经过内核 firewall 能力面。
 id = "com.skiff.firewall"
 name = "防火墙"
-version = "0.1.1"
+version = "0.1.2"
 # 占位：打包时由 `skiff-plugin stamp --key <发布私钥>` 回填。
 key_id = "0000000000000000000000000000000000000000000000000000000000000000"
 api = "1.3"

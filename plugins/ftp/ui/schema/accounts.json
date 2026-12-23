@@ -68,10 +68,10 @@
                             "body": [
                               {
                                 "type": "select",
+                                "data": { "items": "{{data.sites.options}}" },
                                 "props": {
                                   "name": "site",
-                                  "label": "站点",
-                                  "items": "{{data.sites.options}}"
+                                  "label": "站点"
                                 }
                               },
                               {
@@ -145,11 +145,11 @@
                             "body": [
                               {
                                 "type": "select",
+                                "data": { "items": "{{data.accounts.login_options}}" },
                                 "props": {
                                   "name": "login",
                                   "label": "账号",
-                                  "defaultValue": "{{query.login}}",
-                                  "items": "{{data.accounts.login_options}}"
+                                  "defaultValue": "{{query.login}}"
                                 }
                               },
                               {
@@ -214,8 +214,8 @@
           "body": [
             {
               "type": "table",
+              "data": { "items": "{{data.accounts.accounts}}" },
               "props": {
-                "items": "{{data.accounts.accounts}}",
                 "rowKey": "login",
                 "pagination": true,
                 "perPage": 50,

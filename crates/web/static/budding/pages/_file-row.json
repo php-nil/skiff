@@ -456,10 +456,7 @@
                   },
                   {
                     "type": "select",
-                    "props": {
-                      "name": "format",
-                      "label": "格式",
-                      "defaultValue": "tar.gz",
+                    "data": {
                       "items": [
                         {
                           "title": "tar.gz",
@@ -470,6 +467,11 @@
                           "value": "zip"
                         }
                       ]
+                    },
+                    "props": {
+                      "name": "format",
+                      "label": "格式",
+                      "defaultValue": "tar.gz"
                     }
                   },
                   {

@@ -41,8 +41,8 @@
             },
             {
               "type": "table",
+              "data": { "items": "{{data.status.events}}" },
               "props": {
-                "items": "{{data.status.events}}",
                 "rowKey": "t",
                 "pagination": false,
                 "density": "compact",

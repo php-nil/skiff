@@ -83,8 +83,8 @@
             { "type": "text", "props": { "text": "当前：{{data.status.state_text}}" } },
             {
               "type": "table",
+              "data": { "items": "{{data.status.detail_rows}}" },
               "props": {
-                "items": "{{data.status.detail_rows}}",
                 "rowKey": "label",
                 "pagination": false,
                 "density": "compact",
@@ -169,8 +169,8 @@
             },
             {
               "type": "table",
+              "data": { "items": "{{data.banned.items}}" },
               "props": {
-                "items": "{{data.banned.items}}",
                 "rowKey": "ip",
                 "pagination": true,
                 "perPage": 50,

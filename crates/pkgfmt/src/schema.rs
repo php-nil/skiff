@@ -228,7 +228,7 @@ fn validate_node(node: &Value, depth: usize, budget: &mut usize, ctx: Ctx) -> Re
     for key in obj.keys() {
         if !matches!(
             key.as_str(),
-            "type" | "props" | "body" | "content" | "onEvent" | "when"
+            "type" | "props" | "data" | "dataExp" | "body" | "content" | "onEvent" | "when"
         ) {
             return Err(invalid(format!("节点不允许字段 {key:?}")));
         }
@@ -247,7 +247,29 @@ fn validate_node(node: &Value, depth: usize, budget: &mut usize, ctx: Ctx) -> Re
         validate_when(s)?;
     }
     if let Some(props) = obj.get("props") {
+        // budding 1.9.7 起 table / select / checkbox 的本地行与候选选项改读节点
+        // 数据域 `data.items` / `dataExp.items`，旧的 `props.items` 会被忽略。
+        if matches!(ty, "table" | "select" | "checkbox")
+            && props
+                .as_object()
+                .is_some_and(|map| map.contains_key("items"))
+        {
+            return Err(invalid(format!(
+                "{ty} 不再支持 props.items（budding 1.9.7 起改用节点 data.items / dataExp.items）"
+            )));
+        }
         validate_props(props, depth, budget, ctx)?;
+    }
+    for key in ["data", "dataExp"] {
+        if let Some(value) = obj.get(key) {
+            let map = value
+                .as_object()
+                .ok_or_else(|| invalid(format!("节点 {key} 必须是对象")))?;
+            if map.is_empty() {
+                return Err(invalid(format!("节点 {key} 不能为空对象")));
+            }
+            validate_value(value, depth, budget, 0, ctx)?;
+        }
     }
     if let Some(body) = obj.get("body") {
         validate_nodes(body, depth + 1, budget, ctx)?;
@@ -580,8 +602,8 @@ mod tests {
                 "body": [
                     {
                         "type": "table",
+                        "data": { "items": "{{data.status.containers}}" },
                         "props": {
-                            "items": "{{data.status.containers}}",
                             "rowKey": "name",
                             "pagination": false,
                             "columns": [
@@ -827,5 +849,37 @@ mod tests {
             "body": [ { "type": "input-text", "props": { "name": "q" } } ]
         }] } });
         validate_schema(&layout_only).unwrap();
+    }
+
+    /// 1.9.7 起 table / select / checkbox 不再接受 props.items，必须写节点数据域。
+    #[test]
+    fn rejects_legacy_props_items_and_accepts_node_data() {
+        let mut bad = sample();
+        bad["page"]["body"][0]["props"]["items"] = json!("{{data.status.containers}}");
+        let e = validate_schema(&bad).unwrap_err().to_string();
+        assert!(e.contains("data.items"), "{e}");
+
+        let mut bad_select = sample();
+        bad_select["page"]["body"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({
+                "type": "select",
+                "props": { "name": "mode", "items": ["a", "b"] }
+            }));
+        let e = validate_schema(&bad_select).unwrap_err().to_string();
+        assert!(e.contains("select") && e.contains("props.items"), "{e}");
+
+        let mut ok_exp = sample();
+        ok_exp["page"]["body"].as_array_mut().unwrap().push(json!({
+            "type": "select",
+            "dataExp": { "items": "${rows}" },
+            "props": { "name": "mode" }
+        }));
+        validate_schema(&ok_exp).unwrap();
+
+        let mut bad_data = sample();
+        bad_data["page"]["body"][0]["data"] = json!({ "items": "https://evil.example/x" });
+        assert!(validate_schema(&bad_data).is_err());
     }
 }

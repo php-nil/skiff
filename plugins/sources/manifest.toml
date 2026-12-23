@@ -5,7 +5,7 @@
 # 不参与任何自动决策（设计见 docs/impl/SOURCE_MIRRORS.md）。
 id = "com.skiff.sources"
 name = "软件源"
-version = "0.1.1"
+version = "0.1.2"
 # 占位：打包时由 `skiff-plugin stamp --key <发布私钥>` 回填。
 key_id = "0000000000000000000000000000000000000000000000000000000000000000"
 api = "1.3"

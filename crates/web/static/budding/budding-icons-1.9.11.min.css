@@ -1,7 +1,7 @@
 /* Budding 内建图标子集：由 scripts/build-embed-icons.mjs 生成，勿手改。 */
 @font-face {
   font-family: "Budding Icons";
-  src: url("./budding-icons-1.9.6.woff2") format("woff2");
+  src: url("./budding-icons-1.9.11.woff2") format("woff2");
   font-weight: normal;
   font-style: normal;
   font-display: block;
@@ -28,6 +28,10 @@
 
 .mdi-alert-circle::before {
   content: "\F0028";
+}
+
+.mdi-alert-circle-outline::before {
+  content: "\F05D6";
 }
 
 .mdi-apple-keyboard-command::before {
@@ -204,6 +208,10 @@
 
 .mdi-image-outline::before {
   content: "\F0976";
+}
+
+.mdi-inbox-outline::before {
+  content: "\F1274";
 }
 
 .mdi-information::before {

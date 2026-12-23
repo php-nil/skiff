@@ -353,9 +353,9 @@ fn temp_catalog() -> Result<tempfile::TempDir> {
         serde_json::to_vec_pretty(&plugin)?,
     )?;
     fs::copy(
-        catalog().join("assets/official/com.skiff.cron-0.1.1.wbpkg"),
+        catalog().join("assets/official/com.skiff.cron-0.1.2.wbpkg"),
         dir.path()
-            .join("assets/official/com.skiff.cron-0.1.1.wbpkg"),
+            .join("assets/official/com.skiff.cron-0.1.2.wbpkg"),
     )?;
     Ok(dir)
 }

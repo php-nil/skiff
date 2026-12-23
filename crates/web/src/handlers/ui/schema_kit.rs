@@ -265,17 +265,21 @@ pub fn textarea(name: &str, label: &str, rows: i64) -> Value {
 }
 
 /// 下拉选择；`items` 为 `(标题, 值)`。
+///
+/// 1.9.7 起 `select` 不再接受 `props.items`，候选项统一读节点数据域 `data.items`。
 pub fn select(name: &str, label: &str, default: &str, items: Vec<(&str, &str)>) -> Value {
     json!({
         "type": "select",
-        "props": {
-            "name": name,
-            "label": label,
-            "defaultValue": default,
+        "data": {
             "items": items
                 .into_iter()
                 .map(|(title, value)| json!({ "title": title, "value": value }))
                 .collect::<Vec<_>>()
+        },
+        "props": {
+            "name": name,
+            "label": label,
+            "defaultValue": default
         }
     })
 }
@@ -385,6 +389,9 @@ pub struct TableOpts {
 }
 
 /// 表格节点：行数据由调用方一次给全（详情页的本地数组）。
+///
+/// 1.9.7 起本地行数组不再走 `props.items`：字面数组写节点 `data.items`，
+/// 表达式（如 `${steps}`）写 `dataExp.items`。
 pub fn table(columns: Value, items: Value, row_key: &str, opts: TableOpts) -> Value {
     let TableOpts {
         empty_text,
@@ -393,7 +400,6 @@ pub fn table(columns: Value, items: Value, row_key: &str, opts: TableOpts) -> Va
     } = opts;
     let empty_text = empty_text.unwrap_or_else(|| "暂无数据".to_string());
     let mut props = json!({
-        "items": items,
         "columns": columns,
         "rowKey": row_key,
         "pagination": false,
@@ -407,6 +413,11 @@ pub fn table(columns: Value, items: Value, row_key: &str, opts: TableOpts) -> Va
         props["height"] = json!(height);
     }
     let mut node = json!({ "type": "table", "props": props });
+    if items.is_string() {
+        node["dataExp"] = json!({ "items": items });
+    } else {
+        node["data"] = json!({ "items": items });
+    }
     if let Some(expand) = expand {
         // 1.9.4 起展开行同样只读节点顶层 `content.expand`。
         node["content"] = json!({ "expand": expand });
@@ -426,6 +437,7 @@ pub fn list_table(
     // 1.9.4 起 table 远程模式只读节点数据域的约定键 `items` / `total` / `next_cursor`，
     // 旧的 `props.itemsPath` / `totalPath` / `cursorPath` 已不再生效；用
     // `source.dataPath = "data"` 把接口的 `data` 整段写进节点数据域。
+    // 1.9.7 起本地初始行同样在 `data.items`（`table` 已按数组写入）。
     node["source"] = json!({
         "url": format!("{API_BASE}{path}"),
         "params": params,

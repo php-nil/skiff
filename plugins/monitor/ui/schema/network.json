@@ -45,8 +45,8 @@
           "body": [
             {
               "type": "table",
+              "data": { "items": "{{data.network.items}}" },
               "props": {
-                "items": "{{data.network.items}}",
                 "rowKey": "key",
                 "pagination": true,
                 "perPage": 50,

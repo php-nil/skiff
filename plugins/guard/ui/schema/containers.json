@@ -76,8 +76,8 @@
             },
             {
               "type": "table",
+              "data": { "items": "{{data.status.containers}}" },
               "props": {
-                "items": "{{data.status.containers}}",
                 "rowKey": "name",
                 "pagination": false,
                 "density": "compact",
