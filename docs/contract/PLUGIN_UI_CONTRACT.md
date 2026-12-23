@@ -123,8 +123,8 @@ schema = "list.json"
     "body": [
       {
         "type": "table",
+        "data": { "items": "{{data.status.rows}}" },
         "props": {
-          "items": "{{data.status.rows}}",
           "rowKey": "name",
           "columns": [{ "key": "name", "label": "名称" }]
         }
@@ -145,7 +145,7 @@ schema = "list.json"
 }
 ```
 
-- 绑定：`{{data.<path>}}` 取 `data.<name>` 的 RPC 结果，`{{query.<key>}}` 取地址栏参数；`when` 支持 `{{data.x}}` / `!{{data.x}}`。budding 的 `${row.field}` 行内插值保持原样（包括 `params` / `query` 里的嵌套值）。弹窗表单推荐把保存 / 重置放 `content.footer`，表单本身只保留字段（见 §4.0「弹窗与页脚提交」）。
+- 绑定：`{{data.<path>}}` 取 `data.<name>` 的 RPC 结果，`{{query.<key>}}` 取地址栏参数；`when` 支持 `{{data.x}}` / `!{{data.x}}`。budding 的 `${row.field}` 行内插值保持原样（包括 `params` / `query` 里的嵌套值）。`table` / `select` / `checkbox` 的本地行与候选项写节点数据域 `data.items`（1.9.7 起旧 `props.items` 已移除）。弹窗表单推荐把保存 / 重置放 `content.footer`，表单本身只保留字段（见 §4.0「弹窗与页脚提交」）。
 - 数据源只声明 `method` 与 `params`；壳页统一调 `POST /{p}/plugins/{id}/rpc`（CSRF + 权限 + 审计）。`skiffPluginView` 可用 `query`（仅标量键值）做同插件只读下钻，例如 `query: { jail: "${name}" }`，壳页只把它拼到当前插件页的 query，不接受 URL。
 - 页面/槽位的 schema 文件名在 manifest 中显式声明；`api < 1.3` 的包行为不变。
 

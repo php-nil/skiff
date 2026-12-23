@@ -1,6 +1,6 @@
 # 上游 budding 需求与建议（处理台账）
 
-> 基线：`1.9.6`（上游 2026-12-18 升版：新增 `markdown` 组件与 `@budding/markdown` 按需包，1.9.5 新增 `fragment` 并弃用 `service`；沿用 1.9.4 的 `status` / `badge` 组件与 `redirect.to.replace`、官方 Pack 身份导出 / 内联 `packs` 类型路由、`table.showLoadMoreEnd`、`code.status`、`source.reloadOn`、`admin.theme` 完整令牌，`loop` 自 1.9.3 起弃用）。上游回执见 [`tests/BUDDING_UPSTREAM_BACKLOG_UP.md`](../../tests/BUDDING_UPSTREAM_BACKLOG_UP.md)——**逐条答复的原文在那里**，本文只记「还要不要做、我们怎么处置」，不复制回执正文。
+> 基线：`1.9.11`（上游 2026-12-23 升版：1.9.7 本地列表与候选项迁入节点 `data.items` / `dataExp.items` 并新增 `transfer` / `menu` / `ARRAY_PLUCK` / 表格空错态与 `exportCsv`，1.9.8 新增 `tree-view`，1.9.9 新增 `bytes` / `ago` 与 `ARRAY_MAP` / `WHERE` / `CONCAT_WS` / `OBJECT_ENTRIES` / `OBJECT_JOIN` 并调整 HTTP 错误文案，1.9.10 新增 `assetVersion` 自动版本参数，1.9.11 移除 `loop` / `service`；沿用 1.9.6 的 `markdown` 组件、1.9.5 的 `fragment`、1.9.4 的 `status` / `badge` 与 `redirect.to.replace`、官方 Pack 身份导出 / 内联 `packs` 类型路由、`table.showLoadMoreEnd`、`code.status`、`source.reloadOn`、`admin.theme` 完整令牌）。上游回执见 [`tests/BUDDING_UPSTREAM_BACKLOG_UP.md`](../../tests/BUDDING_UPSTREAM_BACKLOG_UP.md)——**逐条答复的原文在那里**，本文只记「还要不要做、我们怎么处置」，不复制回执正文。
 > 口径：§一 是上游侧事项（有回执即标状态）；§二 是宿主自己该补的（K 编号）；§三 是仍然开放、下一轮该提的。编号不复用。
 > 用法摘录见 [BUDDING_INTERACTION_CAPABILITIES.md](BUDDING_INTERACTION_CAPABILITIES.md)；接入边界见 [SDUI_BUDDING_INTEGRATION.md](SDUI_BUDDING_INTEGRATION.md)。
 
@@ -60,3 +60,4 @@
 | 1.9.0 新增能力 | `embed().instance`（宿主桥不再反查 provides）、根节点 `className` / `brandLogo`、`tabs(direction: vertical)` 原生左右布局、`form.actionsSticky`、字符串裸 `/` 不再误判为正则起始符 |
 | 1.9.4 新增能力 | `status` / `badge` 组件与 `redirect.to.replace`；`loop` 自 1.9.3 起弃用（改用 `each`，宿主未使用 `loop`，无需迁移）。沿用 1.9.1 的官方 Pack 身份导出 / 内联 `packs` 类型路由、`table.showLoadMoreEnd`、`code.status`、`source.reloadOn`、`admin.theme` 完整令牌（宿主仍用内联主题 CSS 保证首帧与登录页一致，见 09-JSON_PAGES §9.4） |
 | 1.9.5 / 1.9.6 新增能力 | `fragment` 组件（`source` 响应体作为 Schema，规范 `write: false`）；`service` 自 1.9.5 起弃用（仅承载动态 Schema，取数回归节点级 `source`，宿主 Web 日志 / 模块进度已迁）；1.9.6 新增实验性 `markdown` 组件与独立 `@budding/markdown` 按需包（宿主已入库并按类型懒加载） |
+| 1.9.7–1.9.11 新增能力 | 1.9.7 本地列表 / 候选项由 `props.items` 迁入节点 `data.items` / `dataExp.items`（宿主与随包插件 Schema 已迁移，`skiff-pkgfmt` 改为拒收旧写法）；新增 `transfer`、`menu` 动作、`ARRAY_PLUCK`、`dialog` 头部槽与 `flush`、表格空 / 错态与 `exportCsv`、`useRendererContext`；1.9.8 新增 `tree-view` 与 `query-table.bulkActionsVisibleOn`；1.9.9 新增 `bytes` / `ago` 与 `ARRAY_MAP` / `WHERE` / `CONCAT_WS` / `OBJECT_ENTRIES` / `OBJECT_JOIN`，HTTP 非 2xx 错误文案改服务端原文；1.9.10 新增 `assetVersion` 并自动继承启动脚本 `?v=`；1.9.11 移除 `loop` 与 `service`（宿主均未残留） |
