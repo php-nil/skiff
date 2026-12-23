@@ -6,6 +6,7 @@
 
 | 日期 | 场景 | 版本 / 坐标 | 结论 |
 | --- | --- | --- | --- |
+| 2026-12-23 22:52 | **还原干净首装 + budding 1.9.11 + 插件 0.1.2 + RPC 图层修复** | `1e03c62` CI `51346562614` / Release `51346610355` → 补修 `e83189c` CI `51358295287` 绿 / Release `51358296941`，amd64 `10,235,149 B` / `23904c9b…f482`，新前缀 `zxt7vf9v` | ✅ 首装 exit 0、`accept.sh` **50/0/2 SKIP**；升级后 **49/0/3 SKIP**、8 官方插件全 `0.1.2`、27 宿主 + 17 插件 Schema 200 且无旧 `props.items`/`loop`/`service`；headless Chromium 9 组浏览器流程通过（testkit ping 修复复验）；`changes/2026-12-23.md` |
 | 2026-12-20 14:53 | **PHP 配置热重载 + 统一原地写** | CI `50592296642` 绿 / Release `50592296642`（head `ddbfb39`）amd64 `b62eefb0…2c`，前缀 `664qh94g` | ✅ 就地升级 exit 0、`accept.sh` **34/0/3 SKIP**；www.conf 原地写 inode 不变、PHP `kill -USR2 1` 热重载生效；`changes/2026-12-20.md` |
 | 2026-12-20 00:08 | **nginx 主配置 reload 优先 + 运行环境状态写回幂等** | CI `50506799671` 绿 / Release `50507709351`（head `c1b841e`）amd64 `3b7ad85d…d2a9`，前缀 `664qh94g` | ✅ 就地升级 exit 0、`accept.sh` **49/0/3 SKIP**；静态站点 3 次保存 reload 生效、`updated_at` 稳定；`changes/2026-12-19.md` |
 | 2026-12-19 23:12 | **PHP 参数 SIGUSR2 热重载 + 单文件 bind mount 原地写修复** | 补修 `3f1469c`（`WriteMode::ReplaceInPlace`）/ CI `50501208452` 绿 / Release `50501819548`（head `3f1469c`）amd64 `f8b4a557…a998`，前缀 `664qh94g` | ✅ 就地升级 exit 0、`accept.sh` **49/0/3 SKIP**；PHP 站点保存 320M、worker 轮换、宿主与容器内容一致；`changes/2026-12-19.md` |

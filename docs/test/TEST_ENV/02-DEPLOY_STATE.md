@@ -6,7 +6,15 @@
 
 ## 5. 当前部署
 
-> **2026-12-20 14:53 就地升级：PHP 配置文件直编（www.conf 改 SIGUSR2 热重载，php.ini/conf.d 保留重启）+ 统一原地写（当前；包 head `ddbfb39`）**
+> **2026-12-23 22:52 还原后干净首装 + budding 1.9.11 同步（`data.items` 迁移 / 插件 0.1.2）+ 壳页 RPC 图层修复（当前；终包 head `e83189c`）**
+> - **包**：首轮 `1e03c62` CI `51346562614` 全绿 / Release `51346610355`（`ref=main`、`publish=true`、`release_tag=v0.1.0`、`skip_plugins=false`，success）；浏览器实测发现 testkit ping 探针抛 `reading 'path'` 后补修 `e83189c`（`budding-boot.js` openLayer 补 `node.path` + `SHELL_VERSION 74`）→ 终轮 **CI `51358295287` 全绿 / Release `51358296941` success**；终包 amd64 `10,235,149 B`、`sha256=23904c9b706a8404e3f217e74d0c993790dbb56d48685e0340316e67f64af482`（开发机经 GitHub API asset 下载后 scp 到测试机，`sha256sum -c` OK；本轮测试机直连 GitHub 与 raw 仅约 8–11 KB/s）。
+> - **安装**：2026-12-23 22:03 还原后干净首装 `sh install.sh --listen 0.0.0.0:18080 --tls off --no-start` exit 0，新前缀 **`zxt7vf9v`**，`accept.sh --group all` → **50 PASS / 0 FAIL / 2 SKIP**；22:52 终包 `sh install.sh` 就地升级 exit 0，前缀仍 `zxt7vf9v`，配置保留（`sha256=a7dcdfd1…5983`），二进制 `21,170,064 B`（2026-12-23 22:52:30 +0800）、active、`/healthz` 200，`accept.sh --group all --install-exit 0 --password …` → **49 PASS / 0 FAIL / 3 SKIP**。
+> - **本轮改动**：① budding `1.9.6 → 1.9.11`（主包 1,191,991 B / CSS 614,698 B / 图标 4,867 B + woff2 4,108 B / 6 个 Pack；1.9.11 移除 `loop`/`service`，仓内无残留）；② 1.9.7 破坏性迁移：宿主 `schema_kit`、`runtimes/site/config/backup/web_page`、`_file-row.json` 与 12 份插件 Schema 全部由 `props.items` 迁到 `data.items`（表达式走 `dataExp.items`），`skiff-pkgfmt` 白名单新增 `data`/`dataExp` 并拒收旧写法；③ 官方插件 `0.1.1 → 0.1.2`，catalog `seq=6`，`deploy/mirror/` 14 个 blob 重签刷新（`skiff-server check --require-signature` 通过）；④ 壳页 `showRpcResult` 的 `openLayer` 补 `{ scope, node }` 上下文；详见 `docs/changes/2026-12-23.md`。
+> - **实机验证**：商店 `GET /ui/v1/store?scope=plugins&refresh=1` → `seq=6 / total=8` 全 `0.1.2`；8 个官方插件经 prepare→confirm 全部安装成功（guard/monitor/realm running）；宿主 27 个 `skiff:page`/静态 Schema 与 17 个插件视图 Schema 全 200 且 0 条旧 `props.items`/`loop`/`service`；测试机原 `raw` 慢流导致 ftp 包超时，显式配置 `[catalog].mirrors = [jsDelivr, raw]` 后装齐（仅本机网络适配，默认顺序不变）。
+> - **浏览器**：平台 `browser_use` 子代理返回 `Browser guest is not ready`（阻塞，不继续重试）；改用本机 headless Chromium + CDP 模拟登录/页面切换/弹窗/下拉/插件探针，9 组流程零 console error、零失败请求；截图（`.workbuddy/screens/` 临时目录，不入库）核对概览、网站新建弹窗与站点类型 3 选项、审计表 6 行、testkit 自检表与 `RPC · ping` + `pong` 图层、计划任务动态表、防火墙协议 3 选项、插件市场 8×`0.1.2`、文件列表均正常。
+> - **访问**：`http://10.10.15.4:18080/zxt7vf9v/login`，用户 `admin`，口令见测试机 `/root/iter/admin-pw.txt`。
+>
+> **2026-12-20 14:53 就地升级：PHP 配置文件直编（www.conf 改 SIGUSR2 热重载，php.ini/conf.d 保留重启）+ 统一原地写（前一轮；包 head `ddbfb39`）**
 > - **包**：CI `50592296642` 全绿，Release `50592296642`（`ref=main`、`publish=true`、
 >   `release_tag=v0.1.0`、`skip_plugins=false`，success）；amd64 `9,813,878 B` tar.gz、
 >   `sha256=b62eefb098c7ba678215eea7586af77e6fd8bc25dcbe32594ee61e83a690f02c`

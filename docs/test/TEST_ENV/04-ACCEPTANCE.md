@@ -4,9 +4,19 @@
 
 ---
 
-## 8. 最近一次验收结论（截至 2026-12-20 00:10：nginx 主配置/性能参数保存改 reload 优先）
+## 8. 最近一次验收结论（截至 2026-12-23 22:54：还原干净首装 + budding 1.9.11 同步 + 插件 0.1.2）
 
-**2026-12-20 00:08 就地升级（当前包 head `c1b841e`）：nginx 主配置/性能参数保存改 reload 优先 + 运行环境状态写回幂等 PASS**
+**2026-12-23 22:52 还原后干净首装 + 终包就地升级（head `e83189c`）：budding 1.9.11 同步 + `data.items` 迁移 + 官方插件 0.1.2 + 壳页 RPC 图层修复 PASS**
+
+- **CI/Release（通过）**：首轮 `1e03c62` CI `51346562614` 全绿 / Release `51346610355` success；浏览器实测发现 testkit ping 异常后补修 `e83189c`，终轮 CI `51358295287` 全绿 / Release `51358296941`（head `e83189c`，`publish=true`）success；amd64 `10,235,149 B` / `23904c9b706a8404e3f217e74d0c993790dbb56d48685e0340316e67f64af482`，测试机 `sha256sum -c` OK。
+- **部署（通过）**：还原后干净首装 exit 0，新前缀 `zxt7vf9v`，`accept.sh --group all` → **50 PASS / 0 FAIL / 2 SKIP**；终包就地升级 exit 0，配置保留（`sha256=a7dcdfd1…5983`）、前缀仍 `zxt7vf9v`，二进制 `21,170,064 B`（2026-12-23 22:52:30 +0800）、active、`/healthz` 200；`accept.sh --group all --pkg-dir … --password … --install-exit 0 --now …` → **49 PASS / 0 FAIL / 3 SKIP**（B4 限流与 PF4 在无 --with-rate-limit 时 SKIP）。
+- **budding 1.9.11 与 Schema 迁移（通过）**：主包/主 CSS/6 个 Pack/图标 CSS+woff2 均 200 且版本名 `1.9.11`，`budding-boot.js?v=74`；宿主 27 个 `skiff:page` + 静态 Schema 与 17 个插件视图 Schema 全 200，遍历无 `props.items`（迁移受影响节点）、无 `loop`/`service` 残留；插件包内 18 处 `data.items` 绑定经插件 `pluginResolve` 实测生效。
+- **商店与插件（通过）**：catalog `seq=6` / mirror 14 blobs / `skiff-server check --require-signature` 通过；`GET /ui/v1/store?scope=plugins&refresh=1` → `total=8` 全 `0.1.2`；8 个官方插件 prepare→confirm 装齐；测试机原 raw 慢流（约 11 KB/s）导致 ftp 包超时，配置 `[catalog].mirrors` 将 jsDelivr 置前（约 78 KB/s）后全部成功；默认镜像顺序未改。
+- **浏览器模拟与截图（通过）**：平台 `browser_use` 子代理返回 `Browser guest is not ready`（环境阻塞，未重试）；改用本机 headless Chromium + CDP 真实鼠标/键盘事件验证：登录/概览、网站新建弹窗（`站点类型` 下拉 3 项）、Web 日志页、审计本地表（6 行）、testkit 自检表（7 行）与 ping 图层（`RPC · ping` + `pong`，修复前抛 `reading 'path'`）、计划任务动态表与新建弹窗、防火墙协议下拉 3 项、插件中心/市场（8×`0.1.2`）、文件列表，9 组流程均零 console error / 零失败请求；截图在临时目录 `.workbuddy/screens/`。
+- **访问**：`http://10.10.15.4:18080/zxt7vf9v/login`，用户 `admin`，口令见 `/root/iter/admin-pw.txt`。
+- **前一轮（2026-12-20 00:08 就地升级，head `c1b841e`）**：nginx 主配置/性能参数保存改 reload 优先 + 运行环境状态写回幂等 PASS；首档 2026-12-20 14:53 轮次为 PHP 配置热重载 + 统一原地写（`accept.sh` 34/0/3 SKIP，见 `docs/changes/2026-12-20.md`）。
+
+**2026-12-20 00:08 就地升级（前一包 head `c1b841e`）：nginx 主配置/性能参数保存改 reload 优先 + 运行环境状态写回幂等 PASS**
 
 - **CI/Release（通过）**：CI `50506799671` 全绿、Release `50507709351`（head `c1b841e`，
   `publish=true`）success；amd64 `10,199,849 B` /
