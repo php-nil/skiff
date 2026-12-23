@@ -1,6 +1,6 @@
 {
   "schema": "skiff.mirror.docker-apps/v1",
-  "generated_at": "2026-12-19T00:00:00Z",
+  "generated_at": "2026-12-23T00:00:00Z",
   "categories": [
     {
       "id": "数据库",
@@ -27,7 +27,7 @@
           "compose_sha256": "5329005979f29ee3309ec99d0d7e9f7da9a4e7a85fc079ab40fa91f77d3b6b59",
           "compose_url": "blobs/sha256/5329005979f29ee3309ec99d0d7e9f7da9a4e7a85fc079ab40fa91f77d3b6b59",
           "size": 251,
-          "published_at": "2026-12-19T00:00:00Z",
+          "published_at": "2026-12-23T00:00:00Z",
           "yanked": false
         }
       ]
@@ -57,7 +57,7 @@
           "compose_sha256": "59771b87fda4f6f6bab9cb36e531b71e55d84890b29f5034ec134d138327a9d9",
           "compose_url": "blobs/sha256/59771b87fda4f6f6bab9cb36e531b71e55d84890b29f5034ec134d138327a9d9",
           "size": 221,
-          "published_at": "2026-12-19T00:00:00Z",
+          "published_at": "2026-12-23T00:00:00Z",
           "yanked": false
         }
       ]
@@ -88,7 +88,7 @@
           "compose_sha256": "004e095677b89d742fe2147b68c280b4033a0e638dd1069d1eb1209b2f029b9e",
           "compose_url": "blobs/sha256/004e095677b89d742fe2147b68c280b4033a0e638dd1069d1eb1209b2f029b9e",
           "size": 153,
-          "published_at": "2026-12-19T00:00:00Z",
+          "published_at": "2026-12-23T00:00:00Z",
           "yanked": false
         }
       ]
@@ -118,7 +118,7 @@
           "compose_sha256": "be454dece432b21082ca22491db037726c9586e898b46f641b398be71f5dd299",
           "compose_url": "blobs/sha256/be454dece432b21082ca22491db037726c9586e898b46f641b398be71f5dd299",
           "size": 262,
-          "published_at": "2026-12-19T00:00:00Z",
+          "published_at": "2026-12-23T00:00:00Z",
           "yanked": false
         }
       ]
@@ -148,7 +148,7 @@
           "compose_sha256": "b9703d8f61a09988427a17d77a491ff0b6765285ba71832ada57411ebd8da972",
           "compose_url": "blobs/sha256/b9703d8f61a09988427a17d77a491ff0b6765285ba71832ada57411ebd8da972",
           "size": 191,
-          "published_at": "2026-12-19T00:00:00Z",
+          "published_at": "2026-12-23T00:00:00Z",
           "yanked": false
         }
       ]

@@ -2,27 +2,27 @@
   "schema": "skiff.mirror/v1",
   "id": "skiff-official",
   "channel": "stable",
-  "generated_at": "2026-12-19T00:00:00Z",
-  "seq": 5,
+  "generated_at": "2026-12-23T00:00:00Z",
+  "seq": 6,
   "components": {
     "docker_apps": {
       "url": "docker-apps.json",
-      "sha256": "0f639145ae99ad96b478fc70d2298e9d1f77eb413dc7885faa6a3249ffd6f314",
+      "sha256": "f8b6bb4d4aab381d9a18309a6672f3432e612d371f84bc3d427092d0ddb40b30",
       "size": 4291
     },
     "kernel_upgrades": {
       "url": "kernel-upgrades.json",
-      "sha256": "d2af9b4296745d76f78a2261940997216cd17d0d40bd7543deae00657c39fc72",
+      "sha256": "6397090e49c6bb7babaf5c4272b1d6f4c696c04ce10e23e2ae32f99f15ebeb2c",
       "size": 498
     },
     "plugins": {
       "url": "plugins.json",
-      "sha256": "3c39fe51bda24f7102d555ffc7385a68e6f0119acf34875bb7bcfda7d36fd1e3",
+      "sha256": "a029d36b90ff885b353afc1eac94adb09b94a74e4bbccfe034b678bf309fb137",
       "size": 6356
     },
     "runtime_images": {
       "url": "runtime-images.json",
-      "sha256": "faff2a8284341cf87109877c06b3b880ece1b93377561b61e5a226db81e08423",
+      "sha256": "5398f4954a002191493669ec6db8a4ef85da57352edb07f245b7a126f3516a5c",
       "size": 6791
     }
   }
