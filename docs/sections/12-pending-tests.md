@@ -21,12 +21,9 @@
 - 发布 tar.gz / Docker 包的 detached `SHA-256` 摘要与**解包前摘要不符即退出**的安装链路（M5）。发布物**不做签名**（§11 决策 12，2026-11-01），原「独立签名 / 验签失败即退出」项随链路移除一并作废。
 - Docker 引导脚本（`docker-bootstrap.sh`）在真实 Linux 上仅做过 Windows 分支级验证（mock daemon），以下均未实测：全新安装走 apt/dnf + LinuxMirrors `docker.sh`、Alpine 走 `apk`、无 tty 环境下不卡交互；以及「已有 docker 不重装」「已有 docker 且 daemon 挂时拒绝安装（exit 3）」两条行为（M5，交叉 §5.1）。
 
-## 12.1 架构层缺口（本轮审查补充，未实测前同样不得当事实引用）
+## 12.1 架构层缺口（已收口）
 
-这 5 项不是既有方案的实测点，而是**方案里尚未闭合的架构条件**，不定下来会影响 M1/M4 的编码与验收口径。
+原 5 项已于 2026-12-27 定稿，不再作为未决缺口：
 
-- **最小内核 + 发行版支持矩阵未定义**：landlock 需内核 ≥5.13、`openat2` 需 ≥5.6、cgroups v2 需可 delegation、project quota 需 ext4/xfs。四项组合才是真实门槛，目前分散在 §4.2 与 §5.5，需给出一张「不满足时产品可用到什么程度」的降级表（M1）。
-- **运行时授权的语义未定**：landlock 规则在进程启动时设定、运行期不可追加，因此 admin 新增授权目录**必然要求重启该插件进程**。需确认 UI 与文档把它写成设计行为（授权→提示重启→生效），否则会被当成 bug（M1）。
-- **`RLIMIT_AS` 与 cgroup `memory.max` 双轨冲突**：一个限虚拟地址空间、一个限物理内存，同时设置会互相误伤（托管运行时尤其明显）。建议 cgroups 管实际用量、`RLIMIT_AS` 只对声明 C/Rust 的插件设，待 M4 支持矩阵确认（M4，交叉 §10 风险 14）。
-- **cgroup 进程树清理方式**：`cgroup.kill`（需 ≥5.14）比遍历 `/proc` 杀子孙更可靠，但同属内核门槛，须并入上面的支持矩阵一并判定（M4，交叉 §4.2）。
-- **插件 UI 资源访问**：旧 iframe 工作台与 `/{p}/plugins/{id}/ui/*` 已删除；该条随兼容分支一并失效（M4）。
+- 最小内核 + 发行版支持矩阵、运行期授权语义、`RLIMIT_AS` 与 cgroup 双轨、cgroup 进程树清理：见 [PLUGIN_SANDBOX_DESIGN.md](../plugin/PLUGIN_SANDBOX_DESIGN.md)（设计定稿，**未实现**；落地与验收挂 M4，对应 §12 清单中的 landlock / cgroups / nftables / project quota 实测项）。
+- 插件 UI 资源访问：旧 iframe 工作台已删除，条目失效。

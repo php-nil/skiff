@@ -18,3 +18,4 @@
 | [HOST_EXEC_DESIGN.md](plugin/HOST_EXEC_DESIGN.md) | `exec` 能力面（粗授权 + 全审计 + 运行记录）——宿主命令怎么授权、怎么判、审计与运行记录各记什么；新增宿主特权功能先读（分 2 册） |
 | [IPC_OPTIMIZATION.md](plugin/IPC_OPTIMIZATION.md) | 插件 ↔ 内核 IPC 优化方案（UDS + HTTP/1.1 子集）——二次审查结论、鉴权快照、在途 RPC 保护、长轮询、连接复用与暂缓项 |
 | [PLUGIN_SERVICE_DESIGN.md](plugin/PLUGIN_SERVICE_DESIGN.md) | 内核给插件作为服务本体的**最小原语集**：P1 拉起回收 / P2 setuid+隔离 / P3 data/cache/run 三目录 / P4 config 持久化 / P5 ambient CAP_NET_BIND_SERVICE + `exec_replace`（纯 exec 插件跳过 /healthz）+ resident 看门狗。**已落地**，`plugins/realm/`（vendor realm v2.9.6）作为完整示例 |
+| [PLUGIN_SANDBOX_DESIGN.md](plugin/PLUGIN_SANDBOX_DESIGN.md) | 插件沙箱支持矩阵与降级表：机制基线、L2/L1/L0 等级、降级策略、运行期授权语义与出网模型（设计定稿，未实现） |
