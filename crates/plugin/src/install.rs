@@ -202,17 +202,25 @@ pub fn install_package(
             )));
         }
     }
-    // 沙箱降级：landlock/cgroups 未实现，完整沙箱插件默认拒装，allow_reduced_sandbox 打开后放行
-    let reduced_sandbox = !meta.manifest.requires_full_sandbox;
-    if meta.manifest.requires_full_sandbox && !opts.allow_reduced_sandbox {
-        return Err(PluginError::Rejected(
-            "该插件要求完整沙箱（requires_full_sandbox = true），当前实现尚未提供 landlock/cgroups；\
-             需 admin 显式开启 allow_reduced_sandbox 才可降级安装"
-                .into(),
-        ));
+    // 沙箱等级：landlock 已接入，cgroups/nftables 未实现 → 当前最高 L1；完整沙箱插件默认拒装，
+    // allow_reduced_sandbox 打开后放行并告警（支持矩阵与降级表见 PLUGIN_SANDBOX_DESIGN.md）。
+    let sandbox = crate::sandbox::SandboxCapability::probe(data_dir);
+    let reduced_sandbox = !sandbox.allows_full();
+    if meta.manifest.requires_full_sandbox && !sandbox.allows_full() && !opts.allow_reduced_sandbox
+    {
+        return Err(PluginError::Rejected(format!(
+            "该插件要求完整沙箱（requires_full_sandbox = true），当前沙箱等级 {}（缺少: {}）；\
+             需 admin 显式开启 allow_reduced_sandbox 才可降级安装",
+            sandbox.level().as_str(),
+            sandbox.missing().join(", ")
+        )));
     }
-    if meta.manifest.requires_full_sandbox && opts.allow_reduced_sandbox {
-        warnings.push("沙箱降级：仅独立 UID + 文件权限（landlock/cgroups 未实现）".into());
+    if meta.manifest.requires_full_sandbox && !sandbox.allows_full() && opts.allow_reduced_sandbox {
+        warnings.push(format!(
+            "沙箱降级：当前等级 {}，缺少 {}（详见插件沙箱支持矩阵）",
+            sandbox.level().as_str(),
+            sandbox.missing().join(", ")
+        ));
     }
     if !meta.signature_verified {
         warnings.push("包未经验签（allow_unsigned）：仅限开发调试，生产环境必须导入公钥".into());

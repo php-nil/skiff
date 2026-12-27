@@ -2,10 +2,11 @@
 //!
 //! 拉起顺序（§4.2）：预建 `/run/skiff/plugins/{id}/`（0700）→ 继承 stdin 一次性交付
 //! 身份 token → `setgid`/`setuid` 到插件独立 UID → `PR_SET_NO_NEW_PRIVS` +
-//! `PR_SET_PDEATHSIG` + `setrlimit` → 5s 内 `GET /healthz` 不通过即判失败。
+//! `PR_SET_PDEATHSIG` + `setrlimit` → landlock 文件白名单（Linux）→ 5s 内
+//! `GET /healthz` 不通过即判失败。
 //!
-//! **未实现的沙箱能力**（landlock / cgroups v2 / nftables 出网收口）见 crate 文档；
-//! 本模块只承诺「独立 UID + 文件权限 + 资源上限」这一层。
+//! 沙箱等级与降级表见 `docs/plugin/PLUGIN_SANDBOX_DESIGN.md`：当前已接入 landlock，
+//! cgroups v2 限额与 nftables 出网收口**尚未实现**。
 
 #[cfg(unix)]
 use super::output;
@@ -30,11 +31,24 @@ impl Supervisor {
     ) -> Result<Running, SupervisorError> {
         use std::process::Stdio;
 
-        if !self.cfg.allow_reduced_sandbox && manifest.requires_full_sandbox {
-            return Err(SupervisorError::Unsupported(
-                "landlock/cgroups 尚未实现，拒绝以非降级方式拉起要求完整沙箱的插件".into(),
-            ));
+        let sandbox = crate::sandbox::SandboxCapability::probe(&self.cfg.data_root);
+        if !self.cfg.allow_reduced_sandbox
+            && manifest.requires_full_sandbox
+            && !sandbox.allows_full()
+        {
+            return Err(SupervisorError::Unsupported(format!(
+                "插件要求完整沙箱（requires_full_sandbox = true），当前沙箱等级 {}（缺少: {}）；\
+                 需 admin 显式开启 allow_reduced_sandbox 才可降级拉起",
+                sandbox.level().as_str(),
+                sandbox.missing().join(", ")
+            )));
         }
+        tracing::debug!(
+            plugin = %rec.id,
+            level = sandbox.level().as_str(),
+            missing = ?sandbox.missing(),
+            "沙箱能力探测"
+        );
 
         let bin =
             crate::install::plugin_version_dir(&self.cfg.data_root, &rec.id, &rec.active_version)
@@ -141,6 +155,27 @@ impl Supervisor {
         // permitted 才含 CAP_NET_BIND_SERVICE。ambient 跨 setuid 与 execve 保留，
         // 且不受 NO_NEW_PRIVS 影响（NNP 只拦「文件授予」路径，设计 §3.1）。
         let cap_bind = manifest.requires_cap_net_bind_service;
+        // landlock 规则在父进程算好并打开 O_PATH fd，子进程 pre_exec 只做 syscall。
+        #[cfg(target_os = "linux")]
+        let landlock_rules = match sandbox.landlock_abi {
+            Some(abi) => {
+                let run_plugin_dir = socket
+                    .parent()
+                    .map(|p| p.to_path_buf())
+                    .unwrap_or_else(|| root.join("run"));
+                let plan = crate::sandbox::landlock::plan(
+                    &root,
+                    &run_plugin_dir,
+                    &rec.grants,
+                    &self.cfg.data_root,
+                    abi,
+                );
+                let opened = crate::sandbox::landlock::open_rules(&plan)
+                    .map_err(|e| SupervisorError::Spawn(format!("landlock 规则准备失败: {e}")))?;
+                Some((abi, opened))
+            }
+            None => None,
+        };
         // SAFETY: pre_exec 中只调用 async-signal-safe 的系统调用。
         unsafe {
             cmd.pre_exec(move || {
@@ -230,6 +265,10 @@ impl Supervisor {
                     if libc::setrlimit(res, &rl) != 0 {
                         return Err(std::io::Error::last_os_error());
                     }
+                }
+                #[cfg(target_os = "linux")]
+                if let Some((abi, rules)) = landlock_rules.as_ref() {
+                    crate::sandbox::landlock::restrict(rules, *abi)?;
                 }
                 libc::umask(0o077);
                 Ok(())

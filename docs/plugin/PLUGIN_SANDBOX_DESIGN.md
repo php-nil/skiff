@@ -1,6 +1,6 @@
 # 插件沙箱支持矩阵与降级表（设计稿）
 
-> 状态：**设计定稿，未实现**（2026-12-27）。收口 [§12.1](../sections/12-pending-tests.md) 的四个架构缺口（内核基线、运行期授权语义、RLIMIT_AS 与 cgroup 双轨、cgroup 进程树清理）；落地顺序与验收挂 §9.1 M4。**本文所有能力声明在实现并实测前均为设计目标，不得当已验证事实引用。**
+> 状态：**设计定稿；landlock 已实现（Linux），cgroups v2 限额与 nftables 出网收口未实现**（2026-12-27）。收口 [§12.1](../sections/12-pending-tests.md) 的四个架构缺口（内核基线、运行期授权语义、RLIMIT_AS 与 cgroup 双轨、cgroup 进程树清理）；落地顺序与验收挂 §9.1 M4。**尚未实现/未实测的能力声明均为设计目标，不得当已验证事实引用。**
 
 ## 1. 目标与边界
 
@@ -12,7 +12,7 @@
 | 机制 | 作用 | 最低要求 | 不可用时的表现 | 现状 |
 | --- | --- | --- | --- | --- |
 | 独立 UID/GID + 0600/0711 | 进程身份隔离、封死旁路 | 非 root 宿主 | 非 root 开发机无法降权 | 已实现 |
-| landlock ABI v1 | 文件白名单（自身目录 + 授权目录） | Linux ≥5.13 且 LSM 列表含 `landlock` | 文件白名单不生效，仅剩 UID + 文件权限 | 未实现 |
+| landlock ABI v1 | 文件白名单（自身目录 + 授权目录） | Linux ≥5.13 且 LSM 列表含 `landlock` | 文件白名单不生效，仅剩 UID + 文件权限 | 已实现（`crates/plugin/src/sandbox/landlock.rs`，待 CI 验收） |
 | cgroups v2 限额 | `memory.max` / `pids.max` / `cpu.max` | cgroup2fs 统一挂载，控制器 `memory`/`pids`/`cpu` 可委托 | 限额不生效，回落 `setrlimit` | 未实现 |
 | `cgroup.kill` | 整棵进程树清理 | Linux ≥5.14 | 回落遍历 `cgroup.procs` + 子 cgroup 逐个 SIGKILL | 未实现 |
 | nftables owner-match | 按插件 UID 默认拒绝出网 | 内核 nftables + 用户态 `nft` | 出网默认拒绝不生效（不伪装） | 未实现 |
@@ -35,7 +35,7 @@
 
 - `requires_full_sandbox = true`（manifest 默认）：**仅 L2 可无配置安装/拉起**；L1/L0 下默认拒装/拒拉起，`allow_reduced_sandbox = true` 显式开启后放行，并在安装结果、启动日志与审计 `detail` 中写明实际等级与缺失项。
 - `requires_full_sandbox = false`：按探测到的等级运行；若 `network_egress` 非空而出网收口不可用，插件状态页显式告警「network_egress 未生效」，不静默假装生效。
-- 非 root 运行（开发机/CI）：等级 L0；用例显式开启 `allow_reduced_sandbox`。
+- 非 root 运行（开发机/CI）：降权/cgroup/nft 不可用，landlock 仍可无特权生效 → L1（landlock 可用）否则 L0；用例显式开启 `allow_reduced_sandbox`。
 
 ## 4. 降级表
 
@@ -45,7 +45,7 @@
 | cgroup v2 非统一挂载、控制器不可委托、无写权限 | 内存/进程数/CPU 限额 | 同上 | 同上 | 列缺失控制器 | `setrlimit`（`RLIMIT_AS` 默认 256MB，`memory_limit_mb` 可调；`RLIMIT_NPROC`） |
 | `nft` 缺失或 nftables 不可用 | 出网默认拒绝 | 同上 | 同上 | 列「出网收口不可用」 | 无（不伪装） |
 | project quota 不支持 | 磁盘硬限额 | 不降级 | — | 配额处标「仅软限额」 | 软限额统计与告警 |
-| 非 root 运行 | 降权、cgroup、nft | L0 | 拒装/拒拉起，除非 `allow_reduced_sandbox` | 启动日志告警 | 无 |
+| 非 root 运行 | 降权、cgroup、nft | L1（landlock 无特权可用）否则 L0 | 拒装/拒拉起，除非 `allow_reduced_sandbox` | 启动日志告警 | 无 |
 | `cgroup.kill` 不存在（5.13） | 进程树清理方式 | 不降级 | — | 无 | 遍历 `cgroup.procs` + 子 cgroup SIGKILL |
 
 ## 5. 运行期语义决策
@@ -58,8 +58,8 @@
 
 ## 6. 探测与展示面
 
-- 内核在启动、安装前、拉起前探测并输出 `SandboxCapability { landlock, cgroup, nft, quota }` 与等级；探测结果只读、不缓存为长期事实。
-- 安装确认页与插件状态页显示当前等级与缺失项；`allow_reduced_sandbox` 仍为显式配置开关（默认 false）。
+- 内核在安装前、拉起前探测并输出 `SandboxCapability { landlock, cgroup, nft, quota }` 与等级；探测结果只读、不缓存为长期事实，**只反映已启用能力**（未实现的 cgroups/nftables 不因内核支持而计入）。
+- 安装拒绝/降级告警与拉起日志已带等级与缺失项；安装确认页与插件状态页的等级展示待接入。`allow_reduced_sandbox` 仍为显式配置开关（默认 false）。
 - 审计与日志在 `detail` 中带 `sandbox_level` 与缺失项，不新增表结构。
 
 ## 7. 验收口径（M4）
