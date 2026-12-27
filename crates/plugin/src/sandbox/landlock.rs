@@ -323,6 +323,7 @@ pub unsafe fn restrict(rules: &[(OwnedFd, u64)], abi: u32) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::os::unix::process::CommandExt;
 
     #[test]
     fn masks_follow_abi() {
