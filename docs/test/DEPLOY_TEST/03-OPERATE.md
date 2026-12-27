@@ -174,15 +174,24 @@ ps -o user,group,args -p $(systemctl show -p MainPID --value skiff)
 - 归档含 `conf/` 与 `ssl/`，所以恢复成功后内核会**自动让 nginx 按磁盘配置生效一次**（reload 优先，必要时重启）；重载失败会写进审计 detail，此时手动保存一次站点配置或重启 nginx 容器即可。
 - 恢复后检查：站点访问是否正常；`sites.restore` 审计一条（含是否重载成功）；同目录出现 `-pre-restore.tar`；PHP 站点若有 opcache，等待 revalidate 周期（默认 2 秒）即会读到新文件。
 
-**数据库备份**（`skiff backup`）**没有自动恢复**，这是有意为之：运行中替换 `skiff.db` 会和活动连接、WAL 文件打架。需要回到某次备份时：
+**数据库备份**（`skiff backup`）**没有自动恢复**，这是有意为之：运行中替换 `skiff.db` 会和活动连接、WAL 文件打架。备份会同时复制各插件 `data/` 到 `<备份名>.plugins/<插件 id>/`（cache/run 不卷入；备份库 0600、目录 0700，插件数据按插件 UID 归属落盘）。需要回到某次备份时：
 
 ```sh
 systemctl stop skiff
-cp /www/skiff/data/skiff.db /root/skiff.db.before-restore-$(date +%s)   # 先留现库
-cp <备份文件> /www/skiff/data/skiff.db
-rm -f /www/skiff/data/skiff.db-wal /www/skiff/data/skiff.db-shm        # 旧 WAL 必须清掉
-chown root:root /www/skiff/data/skiff.db && chmod 600 /www/skiff/data/skiff.db
+cp /www/skiff/skiff.db /root/skiff.db.before-restore-$(date +%s)   # 先留现库
+cp <备份文件> /www/skiff/skiff.db
+rm -f /www/skiff/skiff.db-wal /www/skiff/skiff.db-shm        # 旧 WAL 必须清掉
+chown root:root /www/skiff/skiff.db && chmod 600 /www/skiff/skiff.db
+# 插件 data/ 恢复：<备份名>.plugins/<插件 id>/ → /www/skiff/plugins/<插件 id>/data/
+# （新环境需先装好同版本或更新的二进制与插件，再停服替换）
+for d in <备份名>.plugins/*; do
+  id=$(basename "$d")
+  mkdir -p "/www/skiff/plugins/$id/data"
+  cp -a "$d/." "/www/skiff/plugins/$id/data/"
+done
 systemctl start skiff && skiff health
 ```
 
+> 插件数据属主必须是该插件的独立 UID（与现有 `plugins/<id>/data` 属主一致，`chown -R <uid>:<uid>`），否则插件进程无权写入。2026-12-27 之前的备份未保留插件属主，恢复后需手动 chown。插件 `data/` 是运行中直拷，写入中的文件可能不一致。
+>
 > schema 迁移只向前：恢复旧库后启动会跑一次迁移，恢复新库到旧二进制则直接 `SchemaTooNew` 退出——先换回同版本或更新的二进制。

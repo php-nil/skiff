@@ -48,6 +48,17 @@ curl -s -o /dev/null -w 'rust=%{http_code}\n' -H 'Host: audit-rust.local' http:/
 | PERF-08 | ☑通过 | 临时文件与新增 `access.log.1` 已删；三容器 Up、两站 200；插件/授权/任务计数与压测前一致；`integrity=ok`、`user_version` 与压测前一致（当轮 11，现 v15）；`NRestarts=0`；`MemAvailable` 约 3301 MB、`load1` 回落 |
 | PERF-01 备注 | — | 首轮 `collect` 采样脚本变量被覆盖导致无数据，已修复；`load.py` 曾把 nginx `keepalive_requests` 到期断连计为 error，已改计 `reconnects` |
 
+**M5 闲置态 30 分钟采样（2026-12-27，测试机 10.10.15.4，4 vCPU / 3.9 GB，Debian 13 / 6.12.113）**
+
+- **方法**：对主实例 `skiff.service` 的 systemd cgroup 每 2 s 采样，共 892 个样本 / 1799.9 s；期间无面板请求、无 Docker 操作，`load1` 最大 0.09，主进程 PID 未变（3839）。当时 8 个官方插件已装，常驻进程 realm / guard / monitor 合计 RSS 2.14 MB。
+- **结果**：
+  - skiff 主进程 RSS：p50 17.07 MB / p95 17.08 MB / max 17.08 MB（目标 ≤25MB，达标）。
+  - cgroup `memory.current`（含插件与页缓存）：p50 25.95 MB / p95 26.19 MB。
+  - CPU（单核占比）：cgroup 30 min 均值 0.343%（skiff 0.333% + 插件 0.010%），2 s 间隔 p50 0.243% / p95 0.738% / max 1.487%；目标 <0.3%，略超 +14%，未触发 >30% 复审阈值。
+- **冷启动**：隔离恢复实例 3 次「spawn → `/healthz` 200」= 20.2 / 11.3 / 45.0 ms（中位 20.2 ms，目标 <200ms 达标；非 systemd restart 口径）。
+- **首屏**：登录页 + 直接引用静态资源（`Accept-Encoding: gzip`，wire bytes）合计 **481,332 B（470.1 KiB）**：budding JS 380,625 B、budding CSS 73,062 B、skiff.css 19,809 B、HTML 3,054 B（未压缩）、其余 4,782 B；目标 ≤100KB gzip，超 4.8 倍，**口径待决策**（budding 全量包迁移前设定）。
+- **未覆盖**：单浏览会话 ≤40MB、镜像 ≤25MB、systemd 重启口径冷启动。
+
 ## K. FTP 与宿主机文件服务
 
 > 重跑触发：改了 `ftp` 能力面（`crates/plugin/src/ftp.rs`，内核侧只剩 `crates/core/src/kernel/ftp.rs` 的 grants/审计/特权通道）、`com.skiff.ftp` 插件、pure-ftpd 配置键、站点统一身份（`skiff-web` 201000:201000）/`MinUID`/`Umask`、站点目录对齐或 fail2ban 策略。

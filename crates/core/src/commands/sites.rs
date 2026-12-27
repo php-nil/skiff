@@ -228,6 +228,11 @@ fn rollback(changed: &[(PathBuf, u32, u32)]) {
 
 pub(crate) fn copy_plugin_data(src: &Path, dest: &Path) -> Result<()> {
     std::fs::create_dir_all(dest)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(dest, std::fs::Permissions::from_mode(0o700));
+    }
     for entry in std::fs::read_dir(src)? {
         let entry = entry?;
         let id = entry.file_name();
@@ -236,25 +241,48 @@ pub(crate) fn copy_plugin_data(src: &Path, dest: &Path) -> Result<()> {
         }
         let data = entry.path().join("data");
         if data.is_dir() {
-            copy_dir(&data, &dest.join(&id))?;
+            let uid = skiff_plugin::install::plugin_uid(&id.to_string_lossy());
+            let target = dest.join(&id);
+            copy_dir(&data, &target, uid)?;
+            chown_plugin(&target, uid);
         }
     }
     Ok(())
 }
 
-fn copy_dir(src: &Path, dest: &Path) -> Result<()> {
+fn copy_dir(src: &Path, dest: &Path, uid: u32) -> Result<()> {
     std::fs::create_dir_all(dest)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(dest, std::fs::Permissions::from_mode(0o700));
+    }
+    chown_plugin(dest, uid);
     for entry in std::fs::read_dir(src)? {
         let entry = entry?;
         let path = entry.path();
         let target = dest.join(entry.file_name());
         if path.is_dir() {
-            copy_dir(&path, &target)?;
+            copy_dir(&path, &target, uid)?;
         } else if path.is_file() {
             std::fs::copy(&path, &target)?;
+            chown_plugin(&target, uid);
         }
     }
     Ok(())
+}
+
+/// 备份里的插件数据按插件 UID 归属落盘（root 下生效；非 root 忽略）。
+/// 否则原样拷回新环境后文件归 root，独立 UID 的插件进程无法写入（2026-12-27 恢复演练实测）。
+fn chown_plugin(path: &Path, uid: u32) {
+    #[cfg(unix)]
+    {
+        let _ = std::os::unix::fs::chown(path, Some(uid), Some(uid));
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (path, uid);
+    }
 }
 
 pub(crate) fn prune_backups(dir: &Path, keep: usize) -> Result<()> {
@@ -281,4 +309,47 @@ pub(crate) fn is_tty() -> bool {
 #[cfg(not(unix))]
 pub(crate) fn is_tty() -> bool {
     false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn backup_copies_plugin_data_and_restricts_permissions() {
+        let base = tempfile::tempdir().unwrap();
+        let src = base.path().join("plugins");
+        let data = src.join("com.example.p").join("data");
+        std::fs::create_dir_all(&data).unwrap();
+        std::fs::write(data.join("a.json"), b"{}").unwrap();
+        let dest = base.path().join("bk.plugins");
+        copy_plugin_data(&src, &dest).unwrap();
+        assert_eq!(
+            std::fs::read(dest.join("com.example.p/a.json")).unwrap(),
+            b"{}"
+        );
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt;
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&dest).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode, 0o700);
+            let dir_mode = std::fs::metadata(dest.join("com.example.p"))
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o777;
+            assert_eq!(dir_mode, 0o700);
+            // root 下才验证属主保留（CI 非 root 时 chown 被忽略）。
+            // SAFETY: geteuid 只读进程凭证。
+            if unsafe { libc::geteuid() } == 0 {
+                assert_eq!(
+                    std::fs::metadata(dest.join("com.example.p/a.json"))
+                        .unwrap()
+                        .uid(),
+                    skiff_plugin::install::plugin_uid("com.example.p")
+                );
+            }
+        }
+    }
 }

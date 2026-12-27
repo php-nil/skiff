@@ -4,7 +4,17 @@
 
 ---
 
-## 8. 最近一次验收结论（截至 2026-12-23 22:54：还原干净首装 + budding 1.9.11 同步 + 插件 0.1.2）
+## 8. 最近一次验收结论（截至 2026-12-27 15:50：M5 首轮实测 + 备份恢复演练 + 沙箱 landlock）
+
+**2026-12-27 M5 首轮实测与备份恢复演练（无新部署；测试机主实例未变更）**
+
+- **沙箱设计 + landlock（通过）**：新增 `docs/plugin/PLUGIN_SANDBOX_DESIGN.md`（支持矩阵 / L2-L1-L0 等级 / 降级表 / 运行期语义）；`crates/plugin/src/sandbox` 接入能力探测与 landlock 文件白名单；CI `52075175998`（head `91f8e36`）全绿，含 Linux 单测的「未授权目录被拒、授权目录可读」真实 `restrict` 用例。
+- **§7 闲置态 30 min 采样（已回填，部分达标）**：主实例 systemd cgroup 每 2 s 采样 892 点 / 1799.9 s，`load1` 最大 0.09，主进程 PID 稳定。skiff 主进程 RSS p50 17.07 / p95 17.08 MB（≤25MB 达标）；cgroup `memory.current` p50 25.95 / p95 26.19 MB；CPU 均值 0.343%（skiff 0.333% + 插件 0.010%，目标 <0.3%，略超 +14%，未触发 30% 复审阈值）；冷启动 20.2 / 11.3 / 45.0 ms（中位 20.2 ms，<200ms 达标）；首屏 481,332 B gzip（470.1 KiB，超 ≤100KB 目标 4.8 倍，**口径待决策**）。详见 [05-PERF_FTP_PANEL.md](../TEST_MATRIX/05-PERF_FTP_PANEL.md) J 节。
+- **备份→恢复演练（通过，修复 2 项）**：`skiff backup --out` 生成 7,700,480 B 库（`integrity_check=ok`、`user_version=22`、users 1 / plugins 8 / settings 3 / plugin_grants 63）+ 8 插件 data；隔离数据根恢复后库 sha256 与备份一致、插件 data 逐文件一致，登录 / session / 插件列表（8×0.1.2 enabled）/ 安全设置均 200，realm 常驻进程拉起。发现：备份的插件 data 属主变 root（恢复后插件 UID 不可写）、`--out` 备份库 0644 → 已修 `copy_plugin_data` 保留插件 UID 属主、目录 0700、备份库 0600；并修正 [03-OPERATE.md](../DEPLOY_TEST/03-OPERATE.md) §2.11 恢复路径（`/www/skiff/data/skiff.db` → `/www/skiff/skiff.db`）与插件数据恢复步骤。测试机临时隔离目录已清理，主实例仅新增一条 `backup` 审计。
+- **未闭环**：单浏览会话 ≤40MB、镜像 ≤25MB、systemd 重启口径冷启动、默认目录保留 3 份轮转（本轮 `--out`）、F3 活动库 tar。
+- **待决策**：首屏 ≤100KB gzip 目标与 budding 全量包（470KB gzip）不匹配——建议按实际口径修订为「壳页 + budding 主包 ≤500KB gzip」，或推进上游拆分 / 懒加载。
+
+**2026-12-23 22:52 还原后干净首装 + 终包就地升级（head `e83189c`）：budding 1.9.11 同步 + `data.items` 迁移 + 官方插件 0.1.2 + 壳页 RPC 图层修复 PASS**
 
 **2026-12-23 22:52 还原后干净首装 + 终包就地升级（head `e83189c`）：budding 1.9.11 同步 + `data.items` 迁移 + 官方插件 0.1.2 + 壳页 RPC 图层修复 PASS**
 

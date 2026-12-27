@@ -54,6 +54,13 @@ pub fn backup(cfg: &Config, out: Option<PathBuf>) -> Result<()> {
         std::fs::create_dir_all(parent)?;
     }
     db.backup_to(&dest)?;
+    // 备份含口令哈希与插件数据：默认目录 0700，自定义 --out 落点也收紧文件权限。
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700));
+        let _ = std::fs::set_permissions(&dest, std::fs::Permissions::from_mode(0o600));
+    }
     db.audit(
         "cli",
         "local",
