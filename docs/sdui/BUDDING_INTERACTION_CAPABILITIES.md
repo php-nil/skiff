@@ -1,9 +1,9 @@
 # budding 交互能力速查
 
-> 来源：budding 官方产品产物实拉（2026-11-14 经 MCP `@budding/mcp-server` 0.2.0，2026-11-16 按上游 `a707369` 的 `catalog.json` / `examples.json` / `guide.json` 复核），2026-12-08 按上游 `http://10.10.10.8:4173/` 复拉：`catalogVersion=1.9.4`，组件目录新增 `status` / `badge`，`loop` 自 1.9.3 起弃用（改用 `each`）；2026-12-18 再拉 `catalogVersion=1.9.6`：1.9.5 新增 `fragment`、弃用 `service`，1.9.6 新增 `markdown` 组件与 `@budding/markdown` 按需包；2026-12-23 再拉 `catalogVersion=1.9.11`：1.9.7 本地列表 / 候选项改读节点 `data.items` / `dataExp.items`、新增 `transfer` / `menu` 动作 / `ARRAY_PLUCK` / `dialog` 头部与 `flush`、表格空/错态与 `exportCsv`，1.9.8 新增 `tree-view` 与 `query-table.bulkActionsVisibleOn`，1.9.9 新增 `bytes` / `ago` 过滤器与 `ARRAY_MAP` / `WHERE` / `CONCAT_WS` / `OBJECT_ENTRIES` / `OBJECT_JOIN`、HTTP 非 2xx 错误文案改服务端原文，1.9.10 新增 `assetVersion` 自动版本参数，1.9.11 移除 `loop` 与 `service`；2026-11-15 上游答复（1.9.0）补充了 `confirm` 图层字段、`property` 组件、表单 `setErrors` 与 `createUi(options)` / `setLocale` / `registerTheme`；2026-11-16 补充浮层归属图层根（§1 末尾）。仓内产物版本以 `crates/web/src/assets.rs::BUDDING_VERSION` 为准（当前 `1.9.11`，2026-12-23 同步上游升版；宿主与随包插件 Schema 已按 1.9.7 迁移到 `data.items` / `dataExp.items`，未使用 `loop` / `service`；沿用 1.9.4 的 `status` / `badge` 组件与 `redirect.to.replace`、1.9.6 的 `markdown` 组件、1.9.5 的 `fragment`、1.9.1 的官方 Pack 身份导出与内联 `packs` 类型路由、`table.showLoadMoreEnd`、`code.status`、`source.reloadOn` 与 `admin.theme` 完整令牌；1.9.0 起 `embed().instance`、根节点 `className` / `brandLogo`、原生纵向 `tabs` 与 `form.actionsSticky`；1.8.10 起 `source.initialFetch`、内核动作 `refreshPage` 与 `code` 组件 `saveApi` 编辑保存；1.8.9 起含 `echarts` / `office` / `pdf` 三个可选 Pack）。
+> 来源：budding 官方产品产物实拉（2026-11-14 经 MCP `@budding/mcp-server` 0.2.0，2026-11-16 按上游 `a707369` 的 `catalog.json` / `examples.json` / `guide.json` 复核），2026-12-08 按上游 `http://10.10.10.8:4173/` 复拉：`catalogVersion=1.9.4`，组件目录新增 `status` / `badge`，`loop` 自 1.9.3 起弃用（改用 `each`）；2026-12-18 再拉 `catalogVersion=1.9.6`：1.9.5 新增 `fragment`、弃用 `service`，1.9.6 新增 `markdown` 组件与 `@budding/markdown` 按需包；2026-12-23 再拉 `catalogVersion=1.9.11`：1.9.7 本地列表 / 候选项改读节点 `data.items` / `dataExp.items`、新增 `transfer` / `menu` 动作 / `ARRAY_PLUCK` / `dialog` 头部与 `flush`、表格空/错态与 `exportCsv`，1.9.8 新增 `tree-view` 与 `query-table.bulkActionsVisibleOn`，1.9.9 新增 `bytes` / `ago` 过滤器与 `ARRAY_MAP` / `WHERE` / `CONCAT_WS` / `OBJECT_ENTRIES` / `OBJECT_JOIN`、HTTP 非 2xx 错误文案改服务端原文，1.9.10 新增 `assetVersion` 自动版本参数，1.9.11 移除 `loop` 与 `service`；2026-12-30 再拉 `catalogVersion=1.9.21`：1.9.12 图层 / snackbar 呈现壳改由 basic 组装配，1.9.13–1.9.15 新增 `transfer` 树模式与 `tree-view` / `transfer` 的 `loadChildren`，1.9.16 升级 vue 3.5.48 / vuetify 4.4.2，1.9.17 新增 `tree-select`，1.9.18–1.9.19 新增 `repeater` 与 `minItems` / `maxItems`，1.9.20 移除 `empty-state`（改用 `result`）并改 `time` 字段，1.9.21 起 `outlet` 默认 `keepAlive: true`；2026-11-15 上游答复（1.9.0）补充了 `confirm` 图层字段、`property` 组件、表单 `setErrors` 与 `createUi(options)` / `setLocale` / `registerTheme`；2026-11-16 补充浮层归属图层根（§1 末尾）。仓内产物版本以 `crates/web/src/assets.rs::BUDDING_VERSION` 为准（当前 `1.9.21`，2026-12-30 同步上游升版；宿主与随包插件 Schema 已按 1.9.7 迁移到 `data.items` / `dataExp.items`，未使用 `loop` / `service` / `empty-state`；壳页 `outlet` 显式 `keepAlive: false` 保持切页重新加载；沿用 1.9.4 的 `status` / `badge` 组件与 `redirect.to.replace`、1.9.6 的 `markdown` 组件、1.9.5 的 `fragment`、1.9.1 的官方 Pack 身份导出与内联 `packs` 类型路由、`table.showLoadMoreEnd`、`code.status`、`source.reloadOn` 与 `admin.theme` 完整令牌；1.9.0 起 `embed().instance`、根节点 `className` / `brandLogo`、原生纵向 `tabs` 与 `form.actionsSticky`；1.8.10 起 `source.initialFetch`、内核动作 `refreshPage` 与 `code` 组件 `saveApi` 编辑保存；1.8.9 起含 `echarts` / `office` / `pdf` 三个可选 Pack）。
 > 分工：接入边界、版本事实与 JSON 契约只在 [SDUI_BUDDING_INTEGRATION.md](SDUI_BUDDING_INTEGRATION.md) 维护；上游缺口与宿主待补契约见 [BUDDING_UPSTREAM_BACKLOG.md](BUDDING_UPSTREAM_BACKLOG.md)；本文只做「怎么用」的摘录，不复述契约全文。
 > 校验：文中 dialog+form、confirm+request+invoke、table 游标分页、virtual-list 四段完整 Schema 已用 MCP `validateSchema` 校验通过（`ok: true`，非 strict）。
-> 更名（2026-11-22 核对）：写请求动作 `ajax` 已由上游改名 **`request`**（提交 `1120d2`，2026-11-20），旧名无别名，写 `ajax` 运行时按「未知动作类型」拒绝；本仓自带 bundle（`budding-1.9.11.min.js`，上游 1.9.11）与上游现行 `catalog.json` 均以 `request` 为准。
+> 更名（2026-11-22 核对）：写请求动作 `ajax` 已由上游改名 **`request`**（提交 `1120d2`，2026-11-20），旧名无别名，写 `ajax` 运行时按「未知动作类型」拒绝；本仓自带 bundle（`budding-1.9.21.min.js`，上游 1.9.21）与上游现行 `catalog.json` 均以 `request` 为准。
 
 ## 0. MCP 接入方式
 
@@ -163,6 +163,7 @@ MCP 是上游仓库的开发期只读查询层，**不是 Skiff 的运行时依�
 ## 3.5 页面骨架与页头主操作
 
 - 页面根节点 `page`：`props.title` / `subtitle` 展示标题与说明，`content.body` 放正文。
+- 出口 `outlet`（1.9.21 起）：`props.keepAlive` 默认 `true`（切页保留页面实例 / 状态 / 不重发 `source`，缓存键为 `$route.path`，LRU 10）；需要旧的「切回页面必重新加载」行为时写 `props: { keepAlive: false }`。Skiff 壳页已显式关闭（后台数据需要切回即刷新）。
 - 列表页的「新建 / 拉取 / 创建」与详情页的启停 / 删除等主操作写 `content.actions`（1.8.7 起）：与标题同行、右对齐，窄宽度换行到标题下方；不要再在正文顶部另起一行右对齐，也不要单独放「操作」卡。
 - `actions` 节点按页面作用域求值，可用 `visibleOn` 按 `data.can_admin` 显隐；只有 actions 没有标题时，页头只渲染按钮。
 - 稳定锚点 `data-bud-role="page-header"` / `"page-actions"`；标题与副标题仍是 `.bud-page-title` / `.bud-page-subtitle`。壳层三级菜单不再插 DOM，而是由服务端输出原生 `btn-toggle` 节点放在页面 schema 的 `body` 首块（页头之后），外观只走组件 props，不写自定义 CSS。
@@ -228,7 +229,7 @@ MCP 是上游仓库的开发期只读查询层，**不是 Skiff 的运行时依�
 | `alert` | 信息提示条，四种语义、紧凑模式、可关闭、自定义图标 |
 | `progress` | 线性 / 环形、确定 / 不确定、百分比、条纹、缓冲 |
 | `skeleton` | 加载占位；容器自带加载态已改用骨架 |
-| `empty-state` | 图标/图片 + 标题 + 说明 + 一个动作按钮 |
+| `result` | 结果 / 空态占位：图标或图片 + 标题 + 说明 + 一个动作按钮（1.9.20 起取代已移除的 `empty-state`，字段同名，另支持 `type` 语义级别） |
 | 表单反馈 | `successMessage` / `errorMessage`；失败类动作默认也会弹「操作失败，请稍后重试」 |
 
 约定：

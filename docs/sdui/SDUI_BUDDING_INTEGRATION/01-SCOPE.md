@@ -78,7 +78,7 @@ D7 定案为**一次性切换**：所有内核页面同批交付，不存在「�
 | 构建 | `pnpm build:package`；要求 Node ≥ 24 |
 | 产物 | `budding-<ver>.min.js`（IIFE）+ `budding-<ver>.min.css`，**无内容 hash** |
 | 稳定别名 | `budding.min.js` / `budding.css`，**由 `assets.rs` 路由映射，不复制第二份字节** |
-| 体积 | 入库 `1.9.11` 实测：JS 1,191,991 B；CSS 614,698 B（上游 2026-12-23 升版；1.9.7 本地列表与候选项迁入节点 `data.items` / `dataExp.items` 并新增 `transfer` / `menu` 动作 / `ARRAY_PLUCK` / 表格空错态与 `exportCsv`，1.9.8 新增 `tree-view`，1.9.9 新增 `bytes` / `ago` 与 `ARRAY_*` 助手并调整 HTTP 错误文案，1.9.10 新增 `assetVersion` 自动版本参数，1.9.11 移除 `loop` / `service`；沿用 1.9.6 的 `markdown` 组件与 `@budding/markdown` 按需包、1.9.5 的 `fragment`、1.9.4 的 `status` / `badge` 与 `redirect.to.replace`、1.9.1 的官方 Pack 身份导出 / 内联 `packs` 类型路由、尾提示与 code 状态条开关、`source.reloadOn` 与完整主题令牌） |
+| 体积 | 入库 `1.9.21` 实测：JS 1,284,607 B；CSS 639,714 B（上游 2026-12-30 升版；1.9.12 图层 / snackbar 呈现壳改由 basic 组装配，1.9.13–1.9.15 新增 `transfer` 树模式与 `tree-view` / `transfer` 的 `loadChildren`，1.9.16 升级 vue 3.5.48 / vuetify 4.4.2，1.9.17 新增 `tree-select`，1.9.18–1.9.19 新增 `repeater` 与 `minItems` / `maxItems`，1.9.20 移除 `empty-state`（改用 `result`）并改 `time` 字段，1.9.21 起 `outlet` 默认 `keepAlive: true`；沿用 1.9.11 移除 `loop` / `service`、1.9.7 本地列表与候选项迁入节点 `data.items` / `dataExp.items` 并新增 `transfer` / `menu` 动作 / `ARRAY_PLUCK` / 表格空错态与 `exportCsv`、1.9.8 `tree-view`、1.9.9 `bytes` / `ago` 与 `ARRAY_*` 助手并调整 HTTP 错误文案、1.9.10 `assetVersion` 自动版本参数、1.9.6 的 `markdown` 组件与 `@budding/markdown` 按需包、1.9.5 的 `fragment`、1.9.4 的 `status` / `badge` 与 `redirect.to.replace`、1.9.1 的官方 Pack 身份导出 / 内联 `packs` 类型路由、尾提示与 code 状态条开关、`source.reloadOn` 与完整主题令牌） |
 | 消费方式 | `<script src>` + 挂载点 + `BuddingSDK.embed(target, schema, opts)`；加载后不自动渲染。`opts` 支持扁平 `locale` / `theme` / `messages` / `uiDefaults`（1.9.0） |
 | CSS 加载 | 运行时按 `document.currentScript` 推导目录并插入 `<link>`，**同目录即可** |
 | 路由 | 默认 hash；history 模式需 `routerBase` |
@@ -94,7 +94,7 @@ D7 定案为**一次性切换**：所有内核页面同批交付，不存在「�
 - `RustEmbed` 在编译期把目录打进二进制，对外路径 `/{p}/static/budding/<file>`。
 - `crates/web/build.rs` 会为每个文件生成 `.gz` 变体，`assets.rs` 按 `Accept-Encoding` 协商；新增产物自动获得 gzip 能力，**不需要改部署脚本**。
 - 现有测试 `every_static_asset_has_gzip_variant` 会覆盖新文件，构建期自动校验。
-- 体积影响（`1.9.11` 实测）：budding 三件（JS/CSS/启动脚本）raw 约 1.89 MB（gzip 后 JS 380,625 B / CSS 73,062 B，以 `build.rs` 的 flate2 产物为准）；单二进制目标已按 2026-12-19 实测修订为 ELF ≤22MB / tar.gz ≤11MB（见 §7）。
+- 体积影响（`1.9.21` 实测）：budding 三件（JS/CSS/启动脚本）raw 约 2.0 MB（gzip 后 JS 约 415 KB / CSS 约 77 KB，以 `build.rs` 的 flate2 产物为准）；单二进制目标已按 2026-12-19 实测修订为 ELF ≤22MB / tar.gz ≤11MB（见 §7）。
 
 ### 2.3 壳页形态
 
@@ -121,8 +121,10 @@ D13 已定案（2026-11-12）：采用 **history 路由 + 白名单前缀回落*
 壳页挂载的是一个 `admin` Schema，而不是单页卡片：
 
 ```text
-{ type: 'admin', props: { title, brandTitle, bar: false }, content: { body: [{ type: 'outlet' }] } }
+{ type: 'admin', props: { title, brandTitle, bar: false }, content: { body: [{ type: 'outlet', props: { keepAlive: false } }] } }
 ```
+
+> 1.9.21 起 `outlet` 默认 `keepAlive: true`（切页保留实例与旧数据）；壳页显式关闭，保持切回页面重新取数 / 重建 Schema 的原有语义。
 
 - **菜单与路由同源**：`GET /ui/v1/routes` 投影 `skiff_app::menu::build` 的菜单树（L1/L2 归属、顺序、角色与能力门、用户隐藏偏好都在内核判定），并**直接产出 budding `routes`**——路径、标题、图标、隐藏标记、侧栏高亮落点、页面来源都在服务端算好。`GET /ui/v1/menu` 仍在（菜单设置页与旧消费方用），两者同源，不另造第二套菜单语义。
 - **路由表形态**：分组节点用入口前缀下的保留段（`/{p}/__menu/<key>`）承载层级，子项使用绝对路径 `/{p}/...`；详情页与 L3 子视图是隐藏路由（`hidden: true`），参数段（`:id`）留给 budding 路由匹配。插件菜单项按 manifest 的 `plugin_id` / `views` 生成 `/plugins/<id>/<view>`；没有页面来源的旧页仍回落到内核深链（`href` + `target: _self`）。
@@ -131,7 +133,7 @@ D13 已定案（2026-11-12）：采用 **history 路由 + 白名单前缀回落*
 - **壳层 chrome（2026-11-17 起）**：`bar: false` 关掉 budding 默认顶栏（品牌 / 页面标题 / 账号 / 退出登录），`breadcrumbs: false` 关掉整块原生面包屑（1.8.4 起 `content.breadcrumbs` 插槽已移除，只能用该 props）。账号与退出登录移入「设置」页「当前账号」区块（仍走 `POST /ui/v1/session/logout` 与同一 CSRF 头）；固定页插件槽位（`[[mount]]`）的 schema 渲染待槽位 API 落地，当前仍不渲染。
 - **页内三级菜单（2026-12-02 改为页面输出）**：`GET /ui/v1/page` 直接返回可渲染的 budding 节点 `subnav`（原生 `btn-toggle`：`modelValue`=当前项绝对地址、`items`=`{label,value}`、`change`→内置 `navigate`）；壳脚本 `withSubnav` 只把它前插到页面 schema 的 `body` 首块。壳脚本不判断路径、不拼样式、不插入 DOM、不覆写 `history`、不用 MutationObserver 补挂；外观全部来自组件 props，**不写自定义 CSS**，**是菜单就全量平铺**——没有子视图（或只有一个）就整块不出现。
 - **三级子视图登记**：核心页 L3 只在服务端 `handlers/ui/shell/` 的 `SUBVIEWS` 登记（隐藏路由与 `subnav` 匹配同源），模式支持参数段（`:id`）与 `blocked` 排除（`/sites/new` 等）。口径与路径同前：Web 服务 → 状态 / 配置 / 日志 / 模块（`/{p}/sites/web/{,config,logs,modules}`）；站点详情 → 概览 / 域名 / 配置 / 证书 / 备份 / 日志（`/{p}/sites/<域名>/{,domains,config,ssl,backup,logs}`）；运行环境详情 → 基础信息 / 配置 / 扩展 / 站点 / 管理 / 日志（`/{p}/sites/runtimes/<id>/{,config,extensions,sites,manage,logs}`）。数据仍由一次父接口取齐，切子视图只换渲染块。插件多视图同样在 `/ui/v1/page` 里按插件元数据算好（`/plugins/<id>/<view>`），壳脚本零分支；随包 schema 缺失的视图直接展示错误，不再回落 iframe。
-- **图标**：1.8.0 起 budding 官方包自带 `Budding Icons` 子集字体，壳页 `<link>` 引入宿主入库的版本化图标 CSS/woff2（§2.4）；1.9.11 子集为 `budding-icons-1.9.11.woff2`（4,108 B）与 `css`（4,867 B，仅字体 URL 版本化）；菜单语义名直接映射到 mdi 名（含 `mdi-image-outline` / `mdi-harddisk` / `mdi-folder-outline`），不再做近似兜底或留空。
+- **图标**：1.8.0 起 budding 官方包自带 `Budding Icons` 子集字体，壳页 `<link>` 引入宿主入库的版本化图标 CSS/woff2（§2.4）；1.9.21 子集为 `budding-icons-1.9.21.woff2`（4,108 B）与 `css`（4,867 B，仅字体 URL 版本化）；菜单语义名直接映射到 mdi 名（含 `mdi-image-outline` / `mdi-harddisk` / `mdi-folder-outline`），不再做近似兜底或留空。
 - **侧栏品牌标记（2026-12-04 改用原生字段）**：1.9.0 起 `admin` 支持 `brandLogo`（`mdi-` 前缀按图标名渲染，其余按图片地址渲染）；壳页直接传 `brandLogo: <前缀>/static/favicon.svg`，与浏览器标签页、登录页同一图形，不再用 CSS 覆写 `.bud-admin__mark`。
 
 ### 2.4 缓存与版本（D11 定案）
@@ -150,7 +152,7 @@ D13 已定案（2026-11-12）：采用 **history 路由 + 白名单前缀回落*
 - **CSS 必须用版本化真实文件名**：budding 按 `document.currentScript` 推导目录加载 CSS，若其实现丢弃查询串，仅靠脚本上的 `?v=` 会让 CSS 继续命中旧缓存。该行为**待实测**。
 - 稳定别名只作兼容入口，壳页不得引用它。
 - 独立 Pack（`budding-{code,terminal,echarts,office,pdf,markdown}-<ver>.min.js`）同样按版本化文件名入库，启动脚本带 `?v=<ver>` 引用，命中 immutable；升级时与主包一起替换。
-- **图标资产随包版本化**：`budding-icons-1.9.11.min.css`（4,867 字节，字体 URL 已指向版本化文件名）与 `budding-icons-1.9.11.woff2`（4,108 字节）取自官方包，由壳页 `<link>` 引入，带 `?v=1.9.11` 时返回 `immutable`（woff2 也按版本化文件名命中 `immutable`，`assets.rs` 已识别 `.woff2` 后缀）。`Budding Icons` 子集共 83 个字形（CSS `::before` 83 条），含镜像 / 磁盘 / 文件夹等业务语义图标，宿主不再另存完整 @mdi/font。woff2 本身已压缩，`build.rs` 跳过它的 `.gz` 生成（再压只会增加字节）；体积按原始字节计，不存在「gzip 后很小」的收益。
+- **图标资产随包版本化**：`budding-icons-1.9.21.min.css`（4,867 字节，字体 URL 已指向版本化文件名）与 `budding-icons-1.9.21.woff2`（4,108 字节）取自官方包，由壳页 `<link>` 引入，带 `?v=1.9.21` 时返回 `immutable`（woff2 也按版本化文件名命中 `immutable`，`assets.rs` 已识别 `.woff2` 后缀）。`Budding Icons` 子集共 83 个字形（CSS `::before` 83 条），含镜像 / 磁盘 / 文件夹等业务语义图标，宿主不再另存完整 @mdi/font。woff2 本身已压缩，`build.rs` 跳过它的 `.gz` 生成（再压只会增加字节）；体积按原始字节计，不存在「gzip 后很小」的收益。
 
 ### 2.4.1 浮层层级归属（`1.8.0-r7` 起的结构契约）
 
