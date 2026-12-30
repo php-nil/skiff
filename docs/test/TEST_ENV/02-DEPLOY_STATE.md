@@ -6,7 +6,15 @@
 
 ## 5. 当前部署
 
-> **2026-12-23 22:52 还原后干净首装 + budding 1.9.11 同步（`data.items` 迁移 / 插件 0.1.2）+ 壳页 RPC 图层修复（当前；终包 head `e83189c`）**
+> **2026-12-30 21:40 还原后干净首装 + budding 1.9.21 同步（当前；包 head `1e5e136`）**
+> - **包**：CI `52758925029` 全绿（head `1e5e136`）/ Release `52759800678`（`ref=main`、`publish=true`、`release_tag=v0.1.0`、`skip_plugins=false`，success；资产覆盖于 2026-12-30T13:34:50Z）；amd64 `10,292,062 B`、`sha256=1125e6afd81090a86178e31bb0245d10d47a53b33c4054d9971e14e53dc8a3ce`（开发机经 GitHub API asset 下载后 scp 到测试机，`sha256sum -c` OK）。
+> - **安装**：2026-12-30 21:40 还原后干净首装 `sh install.sh --listen 0.0.0.0:18080 --tls off --no-start` exit 0，新前缀 **`w493qsmh`**，配置追加 `allow_insecure_http` / `allow_reduced_sandbox` / `[catalog].mirrors=[jsDelivr, raw]`（`sha256=abeb2e460ba1bd5753244b6b639ea97a21cf7a3e2269de6b6792074477f4083a`），`systemctl start skiff` active、`/healthz` 200，二进制 `21,305,232 B`（2026-12-30 21:40:31 +0800）；`accept.sh --group all --install-exit 0 --pkg-dir … --now …` → **50 PASS / 0 FAIL / 2 SKIP**。
+> - **本轮改动**：budding `1.9.11 → 1.9.21`（主包 `1,284,607 B` / CSS `639,714 B` / 图标 `4,867 B` + woff2 `4,108 B` / 6 个 Pack；1.9.12 呈现壳改由 basic 组装配，1.9.17 `tree-select`，1.9.18–1.9.19 `repeater` + `minItems`/`maxItems`，1.9.20 移除 `empty-state` 改 `result`，1.9.21 `outlet` 默认 `keepAlive: true`）；壳页 `outlet` 显式 `keepAlive: false` 保持切回页面重新取数，`SHELL_VERSION 74 → 75`；仓内无 `empty-state` / `loop` / `service` 残留；详见 `docs/changes/2026-12-30.md`。
+> - **实机验证**：主包/CSS/图标/6 个 Pack 均 200 且版本名 `1.9.21`，壳页含 `v=75`；`GET /ui/v1/store?scope=plugins&refresh=1` → `seq=6 / total=8` 全 `0.1.2`，8 个官方插件经 prepare→confirm 装齐；`/ui/v1/session` 与 `/ui/v1/routes` 200。
+> - **浏览器**：本机 headless Chromium + CDP 真实鼠标/键盘事件：登录/概览、网站列表与新建弹窗（`站点类型` 下拉 3 项）、Web 日志、审计表（6 行）、testkit 自检表（7 行）与 `RPC · ping` + `pong` 图层、计划任务动态表与新建弹窗、防火墙协议下拉 3 项、插件中心/市场（8×`0.1.2`）、文件列表，10 组流程零 console error / 零失败请求；另专项验证 SPA 切到 Docker「容器」再回「网站列表」重新请求 `/ui/v1/page?path=%2Fsites`（`keepAlive: false` 生效、整页不刷新）与配额校验 toast（`.v-snackbar__content` 正常渲染）；截图在 `.workbuddy/screens-1.9.21/`（临时目录，不入库）。
+> - **访问**：`http://10.10.15.4:18080/w493qsmh/login`，用户 `admin`，口令见测试机 `/root/iter/admin-pw.txt`。
+>
+> **2026-12-23 22:52 还原后干净首装 + budding 1.9.11 同步（`data.items` 迁移 / 插件 0.1.2）+ 壳页 RPC 图层修复（前一轮；终包 head `e83189c`）**
 > - **包**：首轮 `1e03c62` CI `51346562614` 全绿 / Release `51346610355`（`ref=main`、`publish=true`、`release_tag=v0.1.0`、`skip_plugins=false`，success）；浏览器实测发现 testkit ping 探针抛 `reading 'path'` 后补修 `e83189c`（`budding-boot.js` openLayer 补 `node.path` + `SHELL_VERSION 74`）→ 终轮 **CI `51358295287` 全绿 / Release `51358296941` success**；终包 amd64 `10,235,149 B`、`sha256=23904c9b706a8404e3f217e74d0c993790dbb56d48685e0340316e67f64af482`（开发机经 GitHub API asset 下载后 scp 到测试机，`sha256sum -c` OK；本轮测试机直连 GitHub 与 raw 仅约 8–11 KB/s）。
 > - **安装**：2026-12-23 22:03 还原后干净首装 `sh install.sh --listen 0.0.0.0:18080 --tls off --no-start` exit 0，新前缀 **`zxt7vf9v`**，`accept.sh --group all` → **50 PASS / 0 FAIL / 2 SKIP**；22:52 终包 `sh install.sh` 就地升级 exit 0，前缀仍 `zxt7vf9v`，配置保留（`sha256=a7dcdfd1…5983`），二进制 `21,170,064 B`（2026-12-23 22:52:30 +0800）、active、`/healthz` 200，`accept.sh --group all --install-exit 0 --password …` → **49 PASS / 0 FAIL / 3 SKIP**。
 > - **本轮改动**：① budding `1.9.6 → 1.9.11`（主包 1,191,991 B / CSS 614,698 B / 图标 4,867 B + woff2 4,108 B / 6 个 Pack；1.9.11 移除 `loop`/`service`，仓内无残留）；② 1.9.7 破坏性迁移：宿主 `schema_kit`、`runtimes/site/config/backup/web_page`、`_file-row.json` 与 12 份插件 Schema 全部由 `props.items` 迁到 `data.items`（表达式走 `dataExp.items`），`skiff-pkgfmt` 白名单新增 `data`/`dataExp` 并拒收旧写法；③ 官方插件 `0.1.1 → 0.1.2`，catalog `seq=6`，`deploy/mirror/` 14 个 blob 重签刷新（`skiff-server check --require-signature` 通过）；④ 壳页 `showRpcResult` 的 `openLayer` 补 `{ scope, node }` 上下文；详见 `docs/changes/2026-12-23.md`。
@@ -178,16 +186,16 @@
 
 测试期只有 `v0.1.0` 一个 tag，**每次 dispatch 都用 `--clobber` 覆盖同一 Release 的同名资产**，因此「某轮的资产 sha」只在该轮有效；对比历史请查 [03-DEPLOY_LOG.md](03-DEPLOY_LOG.md) 的坐标表。
 
-- **当前资产来源**：Release run `50592296642`（dispatch `ref=main`，head `ddbfb39`，`publish=true`、`release_tag=v0.1.0`），success；资产覆盖于 2026-12-20T06:46（UTC）。
-- **tag 与资产不同源**：tag `v0.1.0` 仍指向上古提交，与资产构建提交（`ddbfb39`）不同——这是「不移动 tag + dispatch 覆盖资产」的约定结果。
+- **当前资产来源**：Release run `52759800678`（dispatch `ref=main`，head `1e5e136`，`publish=true`、`release_tag=v0.1.0`），success；资产覆盖于 2026-12-30T13:34:50Z。
+- **tag 与资产不同源**：tag `v0.1.0` 仍指向上古提交，与资产构建提交（`1e5e136`）不同——这是「不移动 tag + dispatch 覆盖资产」的约定结果。
 
 | 资产 | 大小 | sha256 |
 | --- | --- | --- |
-| `skiff-0.1.0-x86_64-unknown-linux-musl.tar.gz` | 9,813,878 B | `b62eefb098c7ba678215eea7586af77e6fd8bc25dcbe32594ee61e83a690f02c`（head `ddbfb39`） |
+| `skiff-0.1.0-x86_64-unknown-linux-musl.tar.gz` | 10,292,062 B | `1125e6afd81090a86178e31bb0245d10d47a53b33c4054d9971e14e53dc8a3ce`（head `1e5e136`） |
 | `skiff-0.1.0-x86_64-unknown-linux-musl.tar.gz.sha256` | 111 B | 侧车，内容即上一行摘要 |
 | `skiff-0.1.0-aarch64-unknown-linux-musl.tar.gz` | 本轮同 Release 构建，未下载实测（见 Release `checksums.txt`） |
 
-- **取包口径**：本轮测试机直连 `https://github.com/php-nil/skiff/releases/download/v0.1.0/skiff-0.1.0-x86_64-unknown-linux-musl.tar.gz` 下载并 `sha256sum` 校验（比开发机资产端点快得多）；`checksums.txt` 里的其它资产名在 tar 包内不存在，校验只认本 tar 行。
+- **取包口径**：2026-12-30 本轮由开发机经 GitHub API asset 端点 `gh release download` 下载后 scp 到测试机，`sha256sum -c` OK（测试机直连 GitHub 仍慢）；`checksums.txt` 里的其它资产名在 tar 包内不存在，校验只认本 tar 行。
 
 ### 6.1 镜像侧产物（仓库 `deploy/mirror/`，v2，2026-12-09 更新）
 

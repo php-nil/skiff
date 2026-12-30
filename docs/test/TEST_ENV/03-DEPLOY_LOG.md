@@ -6,6 +6,7 @@
 
 | 日期 | 场景 | 版本 / 坐标 | 结论 |
 | --- | --- | --- | --- |
+| 2026-12-30 21:40 | **还原干净首装 + budding 1.9.21 同步（`outlet.keepAlive=false`）** | CI `52758925029` 绿 / Release `52759800678`（head `1e5e136`）amd64 `10,292,062 B` / `1125e6af…a3ce`，新前缀 `w493qsmh` | ✅ 首装 exit 0、`accept.sh` **50/0/2 SKIP**；8 官方插件全 `0.1.2`、静态资产全 1.9.21 且 `v=75`；headless Chromium 10 组流程 + SPA 切页重取数 + toast 专项通过；`changes/2026-12-30.md` |
 | 2026-12-23 22:52 | **还原干净首装 + budding 1.9.11 + 插件 0.1.2 + RPC 图层修复** | `1e03c62` CI `51346562614` / Release `51346610355` → 补修 `e83189c` CI `51358295287` 绿 / Release `51358296941`，amd64 `10,235,149 B` / `23904c9b…f482`，新前缀 `zxt7vf9v` | ✅ 首装 exit 0、`accept.sh` **50/0/2 SKIP**；升级后 **49/0/3 SKIP**、8 官方插件全 `0.1.2`、27 宿主 + 17 插件 Schema 200 且无旧 `props.items`/`loop`/`service`；headless Chromium 9 组浏览器流程通过（testkit ping 修复复验）；`changes/2026-12-23.md` |
 | 2026-12-20 14:53 | **PHP 配置热重载 + 统一原地写** | CI `50592296642` 绿 / Release `50592296642`（head `ddbfb39`）amd64 `b62eefb0…2c`，前缀 `664qh94g` | ✅ 就地升级 exit 0、`accept.sh` **34/0/3 SKIP**；www.conf 原地写 inode 不变、PHP `kill -USR2 1` 热重载生效；`changes/2026-12-20.md` |
 | 2026-12-20 00:08 | **nginx 主配置 reload 优先 + 运行环境状态写回幂等** | CI `50506799671` 绿 / Release `50507709351`（head `c1b841e`）amd64 `3b7ad85d…d2a9`，前缀 `664qh94g` | ✅ 就地升级 exit 0、`accept.sh` **49/0/3 SKIP**；静态站点 3 次保存 reload 生效、`updated_at` 稳定；`changes/2026-12-19.md` |

@@ -4,7 +4,17 @@
 
 ---
 
-## 8. 最近一次验收结论（截至 2026-12-27 15:50：M5 首轮实测 + 备份恢复演练 + 沙箱 landlock）
+## 8. 最近一次验收结论（截至 2026-12-30 21:48：budding 1.9.21 同步 + 还原干净首装）
+
+**2026-12-30 21:40 还原后干净首装（head `1e5e136`）：budding 1.9.21 同步 + 壳页 `outlet.keepAlive=false` PASS**
+
+- **CI/Release（通过）**：CI `52758925029` 全绿（head `1e5e136`）/ Release `52759800678`（`ref=main`、`publish=true`、`release_tag=v0.1.0`、`skip_plugins=false`）success；amd64 `10,292,062 B` / `1125e6afd81090a86178e31bb0245d10d47a53b33c4054d9971e14e53dc8a3ce`，测试机 `sha256sum -c` OK。
+- **部署（通过）**：还原后干净首装 `sh install.sh --listen 0.0.0.0:18080 --tls off --no-start` exit 0，新前缀 `w493qsmh`，配置追加 `allow_insecure_http` / `allow_reduced_sandbox` / `[catalog].mirrors=[jsDelivr, raw]`（`sha256=abeb2e46…083a`），active、`/healthz` 200，二进制 `21,305,232 B`（2026-12-30 21:40:31 +0800）；`accept.sh --group all --install-exit 0 --pkg-dir … --now …` → **50 PASS / 0 FAIL / 2 SKIP**。
+- **budding 1.9.21 与资产（通过）**：主包 `1,284,607 B` / CSS `639,714 B` / 图标 CSS `4,867 B` + woff2 `4,108 B` / 6 个 Pack 全 200 且版本名 `1.9.21`，壳页含 `budding-boot.js?v=75` 与 `budding-1.9.21.min.js`；旧 1.9.11 产物已删除；仓内无 `empty-state` / `loop` / `service` 残留。
+- **商店与插件（通过）**：`GET /ui/v1/store?scope=plugins&refresh=1` → `seq=6 / total=8` 全 `0.1.2`；8 个官方插件经 prepare→confirm 全部安装成功；`/ui/v1/plugins`、`/ui/v1/session`、`/ui/v1/routes` 均 200。
+- **浏览器模拟与截图（通过）**：本机 headless Chromium + CDP 真实鼠标/键盘事件：登录/概览、网站列表与新建弹窗（`站点类型` 下拉 3 项）、Web 日志、审计表（6 行）、testkit 自检表（7 行）与 `RPC · ping` + `pong` 图层、计划任务动态表与新建弹窗、防火墙协议下拉 3 项、插件中心/市场（8×`0.1.2`）、文件列表，10 组流程零 console error / 零失败请求；专项验证：① SPA 侧栏切到 Docker「容器」再回「网站列表」，重新发起 `/ui/v1/page?path=%2Fsites`（`keepAlive: false` 生效）且 `window.__skiffMarker` 保留（无整页刷新）；② 配额表单空上限触发 `skiffQuotaWrite` 警告 toast，`.v-snackbar__content` 正常渲染（1.9.12 呈现壳装配正常）；截图在 `.workbuddy/screens-1.9.21/`。
+- **访问**：`http://10.10.15.4:18080/w493qsmh/login`，用户 `admin`，口令见 `/root/iter/admin-pw.txt`。
+- **前一轮（2026-12-23 22:52，head `e83189c`）**：budding 1.9.11 同步 + `data.items` 迁移 + 官方插件 0.1.2 + 壳页 RPC 图层修复 PASS（详见 `docs/changes/2026-12-23.md`）。
 
 **2026-12-27 M5 首轮实测与备份恢复演练（无新部署；测试机主实例未变更）**
 
