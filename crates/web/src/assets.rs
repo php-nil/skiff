@@ -24,17 +24,18 @@ const CACHE_NO_CACHE: &str = "no-cache";
 /// 入库的 budding 产物版本：文件名与 `crates/web/static/budding/budding-<ver>.min.*` 一致，
 /// 壳页引用与别名映射共用这一个来源（升级时只改这里）。
 ///
-/// 上游 2026-12-23 发布 1.9.11：主包 1,191,991 B、CSS 614,698 B，图标子集 4,867 B /
-/// woff2 4,108 B。1.9.7 起本地列表 / 候选选项由 `props.items` 迁入节点数据域
-/// `data.items` / `dataExp.items`（宿主与插件 Schema 同步迁移）；1.9.7 新增
-/// `tree-view`、`transfer`、`menu` 动作与 `ARRAY_PLUCK`；1.9.9 新增 `bytes` / `ago`
-/// 过滤器并调整 HTTP 非 2xx 错误文案；1.9.10 支持 `assetVersion` 自动附加 `?v=`；
-/// 1.9.11 移除已废弃的 `loop` 与 `service` 组件。
+/// 上游 2026-12-30 发布 1.9.21：主包 1,284,607 B、CSS 639,714 B，图标子集 4,867 B /
+/// woff2 4,108 B。1.9.12 图层 / snackbar 呈现壳改由 basic 组装配；1.9.13 起 `transfer`
+/// 树模式与 `tree-view` / `transfer` 的 `loadChildren`；1.9.16 升级 vue 3.5.48 /
+/// vuetify 4.4.2；1.9.17 新增 `tree-select`；1.9.18–1.9.19 新增 `repeater` 与
+/// `minItems` / `maxItems`；1.9.20 移除已废弃的 `empty-state`（改用 `result`）并改
+/// `time` 字段；1.9.21 起 `outlet` 默认 `keepAlive: true`（切页保留挂载与状态），
+/// 需要旧的「切回页面必重新加载」行为须显式写 `props.keepAlive: false`。
 /// 分包从 `packs/*.mjs` 复制并改名为 `.min.js`（ESM，含 markdown）。
-pub const BUDDING_VERSION: &str = "1.9.11";
+pub const BUDDING_VERSION: &str = "1.9.21";
 
 /// 入库的包内图标字体版本（`budding-icons-<ver>.min.css` / `.woff2`）。
-pub const BUDDING_ICONS_VERSION: &str = "1.9.11";
+pub const BUDDING_ICONS_VERSION: &str = "1.9.21";
 
 /// 壳页自有资产（`skiff-shell.css` / `budding-boot.js` / `form-enter-submit.js`）的缓存版本。
 ///
@@ -154,7 +155,9 @@ pub const BUDDING_ICONS_VERSION: &str = "1.9.11";
 ///   壳侧 `PACK_TYPES` 补注册 `markdown`（`types: ['markdown']`），按类型懒加载。
 /// v74：上游 budding 升 1.9.11（本地行/候选项迁 `data.items`，1.9.11 移除 `loop`/`service`）；
 ///   `showRpcResult` 的 `openLayer` 补全 `{ scope, node }` 上下文（缺失 `node.path` 会抛异常）。
-pub const SHELL_VERSION: &str = "74";
+/// v75：上游 budding 升 1.9.21（`outlet` 默认 `keepAlive: true` 会保留切走的页面实例与数据，
+///   后台管理页需要切回即重新取数，壳页 outlet 显式写 `props: { keepAlive: false }`）。
+pub const SHELL_VERSION: &str = "75";
 
 /// 稳定别名 → 版本化真实文件名：别名不复制第二份字节，只做映射（SDUI D11）。
 fn resolve_alias(rel: &str) -> String {

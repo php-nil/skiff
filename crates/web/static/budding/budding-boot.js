@@ -559,7 +559,9 @@
         tabsMode: 'single',
         breadcrumbs: false
       },
-      content: { body: [{ type: 'outlet' }] }
+      // 1.9.21 起 outlet 默认 keepAlive: true（切页保留实例与旧数据），后台页面需要
+      // 切回即重新取数 / 重建 Schema，显式关闭以保持原有加载语义。
+      content: { body: [{ type: 'outlet', props: { keepAlive: false } }] }
     };
   }
 

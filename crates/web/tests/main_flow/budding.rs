@@ -1888,3 +1888,14 @@ fn budding_boot_rpc_result_layer_has_node_path() {
     let js = include_str!("../../static/budding/budding-boot.js");
     assert!(js.contains("node: { path: routePath(), type: 'plugin-rpc' }"));
 }
+
+/// 1.9.21 起 `outlet` 默认 `keepAlive: true`（切页保留旧页面实例与数据）；
+/// 后台管理页需要切回即重新加载，壳页必须显式关闭。
+#[test]
+fn budding_boot_outlet_disables_keep_alive() {
+    let js = include_str!("../../static/budding/budding-boot.js");
+    assert!(
+        js.contains("type: 'outlet', props: { keepAlive: false }"),
+        "壳页 outlet 必须显式 keepAlive: false（budding 1.9.21 默认保活切页）"
+    );
+}
